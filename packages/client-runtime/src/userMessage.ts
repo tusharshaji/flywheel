@@ -59,6 +59,11 @@ export function resolveUserMessageFileCards(message: {
   return remaining.trim() === "" ? files : null;
 }
 
+// Flywheel appends an agent-only contract to the first message and sends iteration prompts
+// between turns; people see their own words and a folded iteration instead.
+const FLYWHEEL_SESSION_BLOCK = /\s*<flywheel-session>[\s\S]*?<\/flywheel-session>\s*/g;
+const FLYWHEEL_ITERATION_ONLY = /^\s*<flywheel-iteration[^>]*>([\s\S]*?)<\/flywheel-iteration>\s*$/;
+
 export function resolveUserMessagePresentation(message: {
   readonly id?: string;
   readonly role: string;
@@ -105,9 +110,19 @@ export function resolveUserMessagePresentation(message: {
       scheduledTaskId: legacyTaskId === undefined ? undefined : ScheduledTaskId.make(legacyTaskId),
     };
   }
+  const flywheelIteration = FLYWHEEL_ITERATION_ONLY.exec(message.text);
+  if (flywheelIteration !== null) {
+    return {
+      text: flywheelIteration[1]!.trim(),
+      attribution: "automation",
+      scheduledTaskId: undefined,
+    };
+  }
+  const withoutContract = message.text.replace(FLYWHEEL_SESSION_BLOCK, "\n").trimEnd();
+  const text = withoutContract.trim() ? withoutContract : message.text;
   return {
     // The agent needs words to start a turn; people sent only the attachments.
-    text: isAttachmentOnlyBootstrapPrompt(message.text) ? "" : message.text,
+    text: isAttachmentOnlyBootstrapPrompt(text) ? "" : text,
     attribution:
       message.createdBy !== "agent"
         ? null

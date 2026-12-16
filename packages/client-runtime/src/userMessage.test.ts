@@ -91,3 +91,23 @@ describe("resolveUserMessagePresentation", () => {
     ).toEqual({ text: "Why?", attribution: "guest", scheduledTaskId: undefined, guestName: "Sam" });
   });
 });
+
+describe("Flywheel messages", () => {
+  it("shows the user's words without the session contract", () => {
+    const text =
+      "Build the checkout page\n\n<flywheel-session>\nYou are the lead.\n</flywheel-session>";
+    expect(resolveUserMessagePresentation({ role: "user", text })).toMatchObject({
+      text: "Build the checkout page",
+      attribution: null,
+    });
+  });
+
+  it("folds an iteration prompt as automation", () => {
+    const text =
+      '<flywheel-iteration n="3">\nFlywheel iteration 3. About 20 min remain.\n</flywheel-iteration>';
+    expect(resolveUserMessagePresentation({ role: "user", text })).toMatchObject({
+      text: "Flywheel iteration 3. About 20 min remain.",
+      attribution: "automation",
+    });
+  });
+});

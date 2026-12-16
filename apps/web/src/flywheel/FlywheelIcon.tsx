@@ -1,14 +1,25 @@
+import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
 
+const SPIN_STYLE = { animationDuration: "3s" };
+
 /** Monochrome spoked flywheel; inherits the surrounding text color. */
-export function FlywheelIcon({ className }: { readonly className?: string }) {
+export function FlywheelIcon({
+  className,
+  spinning = false,
+}: {
+  readonly className?: string;
+  readonly spinning?: boolean;
+}) {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      className={cn("size-4 shrink-0", className)}
+      ref={spinning ? observeVisibleAnimation : undefined}
+      style={spinning ? SPIN_STYLE : undefined}
+      className={cn("size-4 shrink-0", spinning && "motion-safe:visible-animate-spin", className)}
     >
       <circle cx="12" cy="12" r="10.2" strokeWidth="2.8" />
       <path

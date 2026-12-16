@@ -19,9 +19,16 @@ export function readQuota(
     now,
     selection.model,
   );
-  const windows = (report?.accounts ?? []).flatMap((account) =>
-    account.limits.unavailable || account.limits.needsUsageAccess ? [] : account.limits.windows,
-  );
+  // A window past its reset no longer limits anything, and a model-scoped one only its models.
+  const windows = (report?.accounts ?? [])
+    .flatMap((account) =>
+      account.limits.unavailable || account.limits.needsUsageAccess ? [] : account.limits.windows,
+    )
+    .filter(
+      (window) =>
+        (window.resetsAt === undefined || Date.parse(window.resetsAt) > now) &&
+        (window.modelIds === undefined || window.modelIds.includes(selection.model)),
+    );
   const session = minOrNull(
     windows.filter((window) => window.kind === "session").map(remainingPercent),
   );

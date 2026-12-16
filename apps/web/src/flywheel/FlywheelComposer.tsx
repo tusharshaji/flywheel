@@ -11,6 +11,7 @@ import type {
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { createModelSelection } from "@t3tools/shared/model";
 import {
+  BotIcon,
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
@@ -42,6 +43,7 @@ import { useServerConfigs } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
 import {
+  belowReserve,
   BRIEF_SECTION_LABELS,
   BRIEF_SECTIONS,
   buildBriefSections,
@@ -142,7 +144,7 @@ export function FlywheelComposerButton(props: {
           />
         }
       >
-        <FlywheelIcon className="size-3.5" />
+        <FlywheelIcon className="size-3.5" spinning={run?.status === "running"} />
         <span className="hidden sm:inline">Flywheel</span>
         {live ? (
           <span
@@ -165,6 +167,7 @@ function TrayChip(props: {
   readonly icon: ReactNode;
   readonly label: string;
   readonly value?: ReactNode;
+  readonly valueClassName?: string;
   readonly children: ReactNode;
   readonly width?: "sm" | "md" | "lg";
 }) {
@@ -173,9 +176,12 @@ function TrayChip(props: {
     <Popover>
       <PopoverTrigger render={<Button type="button" variant="ghost-muted" size="xs" />}>
         <span className="text-muted-foreground [&>svg]:size-3.5">{props.icon}</span>
-        <span>{props.label}</span>
+        {/* The icon names the menu; the label stays for screen readers so the tray fits one row. */}
+        <span className={props.value === undefined ? undefined : "sr-only"}>{props.label}</span>
         {props.value !== undefined ? (
-          <span className="max-w-40 truncate text-foreground/80">{props.value}</span>
+          <span className={cn("max-w-36 truncate", props.valueClassName ?? "text-foreground/80")}>
+            {props.value}
+          </span>
         ) : null}
         <ChevronDownIcon className="size-3 opacity-60" />
       </PopoverTrigger>
@@ -299,21 +305,35 @@ function ProfileMenu({ idea }: { readonly idea: string }) {
   const unselected = FLYWHEEL_PROFILE_TASKS[profile].filter((task) => !tasks.includes(task));
   return (
     <div className="grid gap-3">
-      <div role="radiogroup" aria-label="Profile" className="grid gap-0.5">
+      <div className="grid gap-1.5">
         <SectionLabel>Profile</SectionLabel>
-        {FLYWHEEL_PROFILES.map((entry) => (
-          <Choice
-            key={entry.id}
-            selected={config.profile === entry.id}
-            title={
-              entry.id === "auto" && idea.trim() && suggestion !== "auto"
-                ? `Auto · ${profileLabel(suggestion)}`
-                : entry.label
-            }
-            description={entry.description}
-            onSelect={() => setConfig((current) => ({ ...current, profile: entry.id }))}
-          />
-        ))}
+        <div role="radiogroup" aria-label="Profile" className="grid grid-cols-2 gap-1 px-1">
+          {FLYWHEEL_PROFILES.map((entry) => {
+            const selected = config.profile === entry.id;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => setConfig((current) => ({ ...current, profile: entry.id }))}
+                className={cn(
+                  "h-7 truncate rounded-md border px-2 text-start text-xs",
+                  selected
+                    ? "border-foreground/30 bg-accent font-medium text-foreground"
+                    : "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                )}
+              >
+                {entry.id === "auto" && idea.trim() && suggestion !== "auto"
+                  ? `Auto · ${profileLabel(suggestion)}`
+                  : entry.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="px-1 text-muted-foreground text-xs">
+          {FLYWHEEL_PROFILES.find((entry) => entry.id === config.profile)?.description}
+        </p>
       </div>
       <div className="grid gap-1.5">
         <SectionLabel>{profileLabel(profile)} tasks</SectionLabel>
@@ -455,8 +475,8 @@ function DurationMenu() {
           label="Autonomy"
           value={config.autonomy}
           options={[
-            { value: "build", label: "Build autonomously" },
-            { value: "consult", label: "Consult only" },
+            { value: "build", label: "Build" },
+            { value: "consult", label: "Consult" },
           ]}
           onChange={(autonomy) => setConfig((current) => ({ ...current, autonomy }))}
         />
@@ -496,16 +516,35 @@ function SubagentsMenu() {
               min={1}
               max={12}
               onChange={(max) =>
-                setConfig((current) => ({ ...current, subagents: { ...subagents, max } }))
+                setConfig((current) => ({
+                  ...current,
+                  subagents: {
+                    mode: "limit",
+                    max,
+                    concurrent: Math.min(
+                      current.subagents.mode === "limit"
+                        ? current.subagents.concurrent
+                        : subagents.concurrent,
+                      max,
+                    ),
+                  },
+                }))
               }
             />
             <NumberInput
               label="At once"
               value={subagents.concurrent}
               min={1}
-              max={12}
+              max={subagents.max}
               onChange={(concurrent) =>
-                setConfig((current) => ({ ...current, subagents: { ...subagents, concurrent } }))
+                setConfig((current) => ({
+                  ...current,
+                  subagents: {
+                    mode: "limit",
+                    max: subagents.max,
+                    concurrent: Math.min(concurrent, subagents.max),
+                  },
+                }))
               }
             />
           </div>
@@ -914,10 +953,14 @@ function leadQuotaSummary(
   context: FlywheelPickerContext,
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
+  reserves: FlywheelConfig["reserves"],
 ) {
   const reading = readQuota(context.lead, providers, sources);
-  if (reading.unknown) return undefined;
-  return `${reading.session ?? "–"}% / ${reading.weekly ?? "–"}%`;
+  if (reading.unknown) return { value: undefined, belowReserve: false };
+  return {
+    value: `${reading.session ?? "–"}% / ${reading.weekly ?? "–"}%`,
+    belowReserve: belowReserve(reading, reserves) !== null,
+  };
 }
 
 export function FlywheelTray(props: {
@@ -929,6 +972,11 @@ export function FlywheelTray(props: {
   const { providers, sources } = useUsageInputs(props.context.environmentId);
   const profile = resolveProfile(config, props.idea);
   const enabledRoleCount = config.roles.filter((role) => role.enabled).length;
+  const quota = leadQuotaSummary(props.context, providers, sources, config.reserves);
+  const durationLabel =
+    config.maxIterations > 0
+      ? `${formatDuration(config.duration)} · ${config.maxIterations} iter`
+      : formatDuration(config.duration);
   return (
     <ComposerBanner.Attachment>
       <ComposerBanner.Root data-flywheel-tray="true" variant="default">
@@ -948,16 +996,11 @@ export function FlywheelTray(props: {
             >
               <ProfileMenu idea={props.idea} />
             </TrayChip>
-            <TrayChip
-              icon={<ClockIcon />}
-              label="Duration"
-              value={formatDuration(config.duration)}
-              width="sm"
-            >
+            <TrayChip icon={<ClockIcon />} label="Duration" value={durationLabel} width="sm">
               <DurationMenu />
             </TrayChip>
             <TrayChip
-              icon={<UsersIcon />}
+              icon={<BotIcon />}
               label="Subagents"
               value={formatSubagents(config.subagents)}
             >
@@ -965,8 +1008,9 @@ export function FlywheelTray(props: {
             </TrayChip>
             <TrayChip
               icon={<GaugeIcon />}
-              label="Usage"
-              value={leadQuotaSummary(props.context, providers, sources)}
+              label={quota.belowReserve ? "Usage · below reserve" : "Usage"}
+              value={quota.value}
+              {...(quota.belowReserve ? { valueClassName: "text-warning-foreground" } : {})}
               width="lg"
             >
               <UsageMenu context={props.context} />

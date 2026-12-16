@@ -7,9 +7,11 @@ import {
   decideReserveRoute,
   decodeFlywheelConfig,
   DEFAULT_FLYWHEEL_CONFIG,
+  defaultTasks,
   parseDecisions,
   parseLeadStatus,
   resolveRoleTargets,
+  stripLeadStatusLine,
   suggestProfile,
   type QuotaReading,
 } from "./flywheelModel";
@@ -24,6 +26,7 @@ describe("flywheel profiles and briefs", () => {
     ["Fix the crash when the login form submits", "debugging"],
     ["Write a cover letter for a design role", "writing"],
     ["Redesign the mobile checkout layout", "frontend"],
+    ["add a dark mode toggle to the settings page", "frontend"],
     ["Speed up the slow SQL query behind /api/orders", "backend"],
     ["Build a web app for tracking habits", "fullStack"],
     ["hello", "auto"],
@@ -80,7 +83,29 @@ describe("flywheel session contract", () => {
     expect(contract).toContain('providerInstanceId: "claudeAgent", model: "claude-opus-5-5"');
     expect(contract).toContain("UI specialist");
     expect(contract).not.toContain("Backend specialist");
+    expect(contract).not.toContain("same as lead");
+    expect(contract).toContain("start each delegate_task title with the role name and a colon");
+    expect(contract).toContain("get an independent review");
     expect(contract).toContain("FLYWHEEL: continue");
+  });
+
+  it("omits default auto focus areas and review instructions when subagents are disabled", () => {
+    const config = {
+      ...DEFAULT_FLYWHEEL_CONFIG,
+      subagents: { mode: "none" } as const,
+      maxIterations: 1,
+    };
+    const contract = buildFlywheelContract({
+      config,
+      profile: "auto",
+      tasks: defaultTasks("auto"),
+      roles: [],
+      leadLabel: "Codex · gpt-6.3-astra",
+    });
+    expect(contract).not.toContain("Focus areas:");
+    expect(contract).not.toContain("Team (");
+    expect(contract).not.toContain("independent review");
+    expect(contract).toContain("Stop after at most 1 iteration.");
   });
 });
 
@@ -94,7 +119,22 @@ describe("parsing the lead's replies", () => {
       status: "blocked",
       detail: "missing API key",
     });
+    expect(parseLeadStatus("**FLYWHEEL:** continue")).toEqual({ status: "continue", detail: null });
+    expect(parseLeadStatus("FLYWHEEL: blocked: `API_KEY` is missing")).toEqual({
+      status: "blocked",
+      detail: "`API_KEY` is missing",
+    });
     expect(parseLeadStatus("No marker here.")).toBeNull();
+  });
+
+  it.each([
+    ["Done.\n\n**FLYWHEEL: complete**", "Done."],
+    ["Need a token.\nFLYWHEEL: blocked: missing API key\n", "Need a token."],
+    ["FLYWHEEL: complete\nExtra line after.", "FLYWHEEL: complete\nExtra line after."],
+    ["Just normal text.", "Just normal text."],
+    ["FLYWHEEL: continue", ""],
+  ])("strips only a trailing status line for %j", (input, expected) => {
+    expect(stripLeadStatusLine(input)).toBe(expected);
   });
 
   it("extracts decision lines and their reasons", () => {
@@ -103,12 +143,17 @@ describe("parsing the lead's replies", () => {
       "> Decision: Defer the migration | Why: needs a backup first",
       "Decision: Keep the API",
       "Decision: Split the store. Why: two writers raced",
+      "Decision: Wrap `stripLeadStatusLine` in `TimelineAssistantRows`. Why: keeps `FLYWHEEL:` hidden",
     ].join("\n");
     expect(parseDecisions(text)).toEqual([
       { what: "Use the existing Button", why: "it already handles focus rings" },
       { what: "Defer the migration", why: "needs a backup first" },
       { what: "Keep the API", why: null },
       { what: "Split the store", why: "two writers raced" },
+      {
+        what: "Wrap stripLeadStatusLine in TimelineAssistantRows",
+        why: "keeps FLYWHEEL: hidden",
+      },
     ]);
   });
 });
@@ -169,5 +214,8 @@ describe("stored config", () => {
     expect(config.roles.find((role) => role.id === "ui")?.enabled).toBe(false);
     expect(config.roles.map((role) => role.name)).toContain("Security reviewer");
     expect(config.roles).toHaveLength(5);
+
+    const clamped = decodeFlywheelConfig({ subagents: { mode: "limit", max: 2, concurrent: 6 } });
+    expect(clamped.subagents).toEqual({ mode: "limit", max: 2, concurrent: 2 });
   });
 });

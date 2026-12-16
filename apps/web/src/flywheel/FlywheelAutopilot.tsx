@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ModelSelection, ServerProvider, UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -16,6 +17,7 @@ import {
   decideReserveRoute,
   parseDecisions,
   parseLeadStatus,
+  pluralize,
   type FlywheelConfig,
 } from "./flywheelModel";
 import { readQuota } from "./flywheelQuota";
@@ -25,22 +27,29 @@ import {
   withDecisions,
   withEvent,
   withHandled,
+  withStatus,
   type FlywheelRun,
 } from "./flywheelStore";
 
 const EMPTY_SOURCES: UsageLimitSourceSnapshots = [];
 
-/** Approved fallbacks first; otherwise each other ready provider's first model, then role models. */
+/**
+ * Approved fallbacks first; otherwise role models, then each ready provider's first model.
+ * Only providers this environment can run now qualify, so a switch never targets a dead one.
+ */
 export function reserveCandidates(
   config: FlywheelConfig,
   entries: ReadonlyArray<ProviderInstanceEntry>,
 ): ModelSelection[] {
-  if (config.fallbacks.length > 0) return [...config.fallbacks];
+  const ready = entries.filter((entry) => entry.enabled && entry.isAvailable);
+  const runnable = (selection: ModelSelection) =>
+    ready.some((entry) => entry.instanceId === selection.instanceId);
+  if (config.fallbacks.length > 0) return config.fallbacks.filter(runnable);
   const roleModels = config.roles.flatMap((role) =>
-    role.enabled && role.model ? [role.model] : [],
+    role.enabled && role.model && runnable(role.model) ? [role.model] : [],
   );
-  const providerDefaults = entries
-    .filter((entry) => entry.enabled && entry.isAvailable && entry.models.length > 0)
+  const providerDefaults = ready
+    .filter((entry) => entry.models.length > 0)
     .map(
       (entry) => ({ instanceId: entry.instanceId, model: entry.models[0]!.slug }) as ModelSelection,
     );
@@ -71,30 +80,46 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     (run ? serverConfigs.get(run.environmentId)?.usageLimitSources : undefined) ?? EMPTY_SOURCES;
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
+  // A lead that delegated parks at idle while its subagents work; the wake-up turn comes later.
   const busy =
     shell === null ||
     threadRuntimeIsActive(shell.runtime) ||
     shell.hasPendingApprovals ||
-    shell.hasPendingUserInput;
+    shell.hasPendingUserInput ||
+    shell.pendingSubagentRequest != null ||
+    (shell.runningSubagentCount ?? 0) > 0 ||
+    backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks);
   const messages = projection?.messages ?? [];
-  // Only replies after the latest Flywheel prompt count, so older turns never trigger a send.
-  const anchor = messages.findLastIndex(
-    (message) => message.role === "user" && /<flywheel-(session|iteration)/.test(message.text),
-  );
-  const latest =
+  // Count only this run's messages: from the one that carried its contract, after the latest
+  // Flywheel prompt. Until that message lands in the projection, nothing counts.
+  const start =
+    run?.startMessageId === undefined
+      ? 0
+      : messages.findIndex((message) => String(message.id) === run.startMessageId);
+  const anchor =
+    start < 0
+      ? -1
+      : messages.findLastIndex(
+          (message, index) =>
+            index >= start &&
+            message.role === "user" &&
+            /<flywheel-(session|iteration)/.test(message.text),
+        );
+  const replies =
     anchor < 0
-      ? undefined
+      ? []
       : messages
           .slice(anchor + 1)
-          .findLast((message) => message.role === "assistant" && !message.streaming);
+          .filter(
+            (message) =>
+              message.role === "assistant" &&
+              !message.streaming &&
+              !(run?.handledMessageIds.includes(String(message.id)) ?? false),
+          );
+  const latest = replies.at(-1);
   const latestId = latest ? String(latest.id) : null;
   const shouldAct =
-    run !== null &&
-    run.status === "running" &&
-    !busy &&
-    latest !== undefined &&
-    latestId !== null &&
-    !run.handledMessageIds.includes(latestId);
+    run !== null && run.status === "running" && !busy && latest !== undefined && latestId !== null;
   const shouldResume =
     run !== null && run.status === "running" && run.resumeRequested === true && !busy;
 
@@ -116,7 +141,11 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     const acting = shouldAct && latest !== undefined && latestId !== null;
     const status = acting ? parseLeadStatus(latest.text) : null;
     let next: FlywheelRun = acting
-      ? withDecisions(withHandled(run, latestId), parseDecisions(latest.text))
+      ? replies.reduce(
+          (current, reply) =>
+            withDecisions(withHandled(current, String(reply.id)), parseDecisions(reply.text)),
+          run,
+        )
       : { ...run, resumeRequested: false };
     if (acting && run.resumeRequested) next = { ...next, resumeRequested: false };
     const now = Date.now();
@@ -124,13 +153,13 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     const capped = run.maxIterations > 0 && run.iteration >= run.maxIterations;
     const end = (reason: string) =>
       update(() =>
-        withEvent({ ...next, status: "ended", statusDetail: reason }, "Session ended", reason),
+        withEvent(withStatus({ ...next, statusDetail: reason }, "ended"), "Session ended", reason),
       );
 
     if (status?.status === "blocked") {
       update(() =>
         withEvent(
-          { ...next, status: "paused", statusDetail: status.detail ?? "The lead needs you." },
+          withStatus({ ...next, statusDetail: status.detail ?? "The lead needs you." }, "paused"),
           "Paused: lead is blocked",
           status.detail,
         ),
@@ -141,7 +170,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     if (status?.status === "complete" && run.deadlineAt === null)
       return end("Objective complete and verified.");
     if (timeUp) return end("Time limit reached.");
-    if (capped) return end(`Reached ${run.maxIterations} iterations.`);
+    if (capped) return end(`Reached ${pluralize(run.maxIterations, "iteration")}.`);
 
     const route = decideReserveRoute({
       current: run.lead,
@@ -155,7 +184,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     if (route.kind === "pause") {
       update(() =>
         withEvent(
-          { ...next, status: "paused", statusDetail: route.reason },
+          withStatus({ ...next, statusDetail: route.reason }, "paused"),
           "Paused at reserve",
           route.reason,
         ),
@@ -165,12 +194,10 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     if (route.kind === "ask") {
       update(() =>
         withEvent(
-          {
-            ...next,
-            status: "awaitingApproval",
-            statusDetail: route.reason,
-            pendingSwitch: route.to,
-          },
+          withStatus(
+            { ...next, statusDetail: route.reason, pendingSwitch: route.to },
+            "awaitingApproval",
+          ),
           `Approve a switch to ${label(route.to)}?`,
           route.reason,
         ),
@@ -220,11 +247,16 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     }).then((result) => {
       if (result._tag !== "Failure") return;
       store.updateRun(threadKey, (current) =>
-        withEvent(
-          { ...current, status: "paused", statusDetail: "Could not start the next iteration." },
-          "Paused: send failed",
-          "Resume from the Flywheel panel to retry.",
-        ),
+        current.status !== "running"
+          ? current
+          : withEvent(
+              withStatus(
+                { ...current, statusDetail: "Could not start the next iteration." },
+                "paused",
+              ),
+              "Paused: send failed",
+              "Resume from the Flywheel panel to retry.",
+            ),
       );
     });
   }, [
@@ -234,6 +266,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     shouldResume,
     latest,
     latestId,
+    replies,
     providers,
     sources,
     threadKey,

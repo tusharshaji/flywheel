@@ -1,3 +1,4 @@
+import { minuteTick } from "@t3tools/client-runtime/clock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentId,
@@ -8,7 +9,7 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { ChevronDownIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
@@ -25,19 +26,19 @@ import {
   useFlywheelRun,
   useFlywheelStore,
   withEvent,
+  withStatus,
   type FlywheelRun,
 } from "./flywheelStore";
 
-/** Coarse clock for remaining time; a minute is the finest step the panel shows. */
+const subscribeNever = () => () => {};
+
+/** Coarse clock for remaining time; a minute is the finest step the panel shows. Idle when `active` is false. */
 function useMinuteClock(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- wall-clock time is external state; ticks only while a run is live
-  useEffect(() => {
-    if (!active) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [active]);
-  return now;
+  const minute = useSyncExternalStore(
+    active ? minuteTick.subscribe : subscribeNever,
+    minuteTick.getSnapshot,
+  );
+  return Date.parse(`${minute}:00Z`);
 }
 
 function formatMinutes(ms: number) {
@@ -46,8 +47,27 @@ function formatMinutes(ms: number) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+function formatRunTime(run: FlywheelRun, now: number) {
+  if (run.status === "ended") {
+    const endedAt = run.endedAt ?? run.events[0]?.at ?? now;
+    return `Ran ${formatMinutes(endedAt - run.startedAt)}`;
+  }
+  const at = run.status === "running" ? now : (run.pausedAt ?? now);
+  return run.deadlineAt === null
+    ? `Until finished · ${formatMinutes(at - run.startedAt)} elapsed`
+    : `${formatMinutes(run.deadlineAt - at)} left`;
+}
+
+function leadLabel(status: FlywheelRun["status"]) {
+  if (status === "running") return "Leading";
+  if (status === "paused") return "Paused";
+  if (status === "awaitingApproval") return "Waiting";
+  return "Finished";
+}
+
 function statusLabel(run: FlywheelRun) {
-  if (run.status === "running") return `Iteration ${run.iteration}`;
+  if (run.status === "running")
+    return `Iteration ${run.iteration}${run.maxIterations > 0 ? `/${run.maxIterations}` : ""}`;
   if (run.status === "paused") return "Paused";
   if (run.status === "awaitingApproval") return "Needs approval";
   return "Ended";
@@ -62,7 +82,7 @@ function ModelBadge(props: {
   );
   const described = describeSelection(props.entries, props.selection);
   return (
-    <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
+    <span className="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-muted-foreground">
       {entry ? (
         <ProviderInstanceIcon
           driverKind={entry.driverKind}
@@ -82,13 +102,14 @@ function Collapsible(props: {
   readonly defaultOpen?: boolean;
   readonly children: ReactNode;
 }) {
-  const [open, setOpen] = useState(props.defaultOpen ?? false);
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const open = userOpen ?? props.defaultOpen ?? false;
   return (
-    <div className="grid">
+    <div className="grid grid-cols-1">
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setUserOpen(!open)}
         className="flex h-7 items-center justify-between rounded-md px-2.5 text-2xs font-medium text-muted-foreground hover:bg-accent/60"
       >
         <span>
@@ -96,7 +117,7 @@ function Collapsible(props: {
         </span>
         <ChevronDownIcon className={cn("size-3 transition-transform", !open && "-rotate-90")} />
       </button>
-      {open ? <div className="grid gap-0.5 pb-1">{props.children}</div> : null}
+      {open ? <div className="grid grid-cols-1 gap-0.5 pb-1">{props.children}</div> : null}
     </div>
   );
 }
@@ -121,7 +142,7 @@ export function FlywheelRunPanel(props: {
   const providers = (useEnvironmentProviders().get(props.environmentId) ?? []) as ServerProvider[];
   const updateRun = useFlywheelStore((state) => state.updateRun);
   const removeRun = useFlywheelStore((state) => state.removeRun);
-  const now = useMinuteClock(run !== null && run.status !== "ended");
+  const now = useMinuteClock(run !== null && run.status === "running");
   if (run === null || !run.panelOpen) return null;
 
   const entries = deriveProviderInstanceEntries(providers);
@@ -136,12 +157,7 @@ export function FlywheelRunPanel(props: {
     const described = describeSelection(entries, selection);
     return `${described.providerLabel} · ${described.modelLabel}`;
   };
-  const time =
-    run.deadlineAt === null
-      ? `Until finished · ${formatMinutes(now - run.startedAt)} elapsed`
-      : run.status === "ended"
-        ? `Ran ${formatMinutes(Math.min(now, run.deadlineAt) - run.startedAt)}`
-        : `${formatMinutes(run.deadlineAt - now)} left`;
+  const time = formatRunTime(run, now);
   const live = run.status !== "ended";
 
   return (
@@ -158,7 +174,7 @@ export function FlywheelRunPanel(props: {
               onClick={() =>
                 updateRun(threadKey, (current) =>
                   withEvent(
-                    { ...current, status: "paused", statusDetail: "Paused by you." },
+                    withStatus({ ...current, statusDetail: "Paused by you." }, "paused"),
                     "Paused by you",
                   ),
                 )
@@ -175,7 +191,10 @@ export function FlywheelRunPanel(props: {
               onClick={() =>
                 updateRun(threadKey, (current) =>
                   withEvent(
-                    { ...current, status: "running", statusDetail: null, resumeRequested: true },
+                    withStatus(
+                      { ...current, statusDetail: null, resumeRequested: true },
+                      "running",
+                    ),
                     "Resumed",
                   ),
                 )
@@ -192,7 +211,7 @@ export function FlywheelRunPanel(props: {
               onClick={() =>
                 updateRun(threadKey, (current) =>
                   withEvent(
-                    { ...current, status: "ended", statusDetail: "Stopped by you." },
+                    withStatus({ ...current, statusDetail: "Stopped by you." }, "ended"),
                     "Session ended",
                     "Stopped by you. The current turn, if any, finishes on its own.",
                   ),
@@ -209,10 +228,10 @@ export function FlywheelRunPanel(props: {
         </span>
       }
     >
-      <div className="grid gap-2 text-xs">
-        <div className="grid gap-1 px-2.5">
+      <div className="grid grid-cols-1 gap-2 text-xs">
+        <div className="grid grid-cols-1 gap-1 px-2.5">
           <div className="flex items-center gap-1.5">
-            <FlywheelIcon className="size-3.5" />
+            <FlywheelIcon className="size-3.5" spinning={run.status === "running"} />
             <span className="font-medium">{profileLabel(run.profile)}</span>
             <span
               className={cn(
@@ -226,7 +245,7 @@ export function FlywheelRunPanel(props: {
             >
               {statusLabel(run)}
             </span>
-            <span className="ms-auto text-muted-foreground tabular-nums">{time}</span>
+            <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">{time}</span>
           </div>
           <p className="line-clamp-2 text-muted-foreground">{run.objective}</p>
           {run.statusDetail ? <p className="text-foreground/80">{run.statusDetail}</p> : null}
@@ -239,14 +258,17 @@ export function FlywheelRunPanel(props: {
                   updateRun(threadKey, (current) =>
                     current.pendingSwitch
                       ? withEvent(
-                          {
-                            ...current,
-                            lead: current.pendingSwitch,
-                            pendingSwitch: null,
-                            status: "running",
-                            statusDetail: null,
-                            resumeRequested: true,
-                          },
+                          withStatus(
+                            {
+                              ...current,
+                              lead: current.pendingSwitch,
+                              pendingSwitch: null,
+                              lowEffort: false,
+                              statusDetail: null,
+                              resumeRequested: true,
+                            },
+                            "running",
+                          ),
                           `Switched lead to ${label(current.pendingSwitch)}`,
                           "Approved by you.",
                         )
@@ -260,12 +282,12 @@ export function FlywheelRunPanel(props: {
                 size="micro"
                 variant="ghost"
                 onClick={() =>
-                  updateRun(threadKey, (current) => ({
-                    ...current,
-                    pendingSwitch: null,
-                    status: "paused",
-                    statusDetail: "Paused at reserve.",
-                  }))
+                  updateRun(threadKey, (current) =>
+                    withStatus(
+                      { ...current, pendingSwitch: null, statusDetail: "Paused at reserve." },
+                      "paused",
+                    ),
+                  )
                 }
               >
                 Pause
@@ -278,7 +300,7 @@ export function FlywheelRunPanel(props: {
           <div className="flex items-center gap-2 px-2.5 py-0.5">
             <span className="w-16 shrink-0 font-medium">Lead</span>
             <span className="min-w-0 flex-1 truncate text-foreground/80">
-              {live ? "Coordinating and verifying" : "Finished"}
+              {leadLabel(run.status)}
             </span>
             <ModelBadge entries={entries} selection={run.lead} />
           </div>
@@ -312,7 +334,10 @@ export function FlywheelRunPanel(props: {
             </p>
           ) : (
             run.decisions.slice(0, 30).map((decision) => (
-              <div key={`${decision.at}:${decision.what}`} className="grid gap-0.5 px-2.5 py-1">
+              <div
+                key={`${decision.at}:${decision.what}`}
+                className="grid grid-cols-1 gap-0.5 px-2.5 py-1"
+              >
                 <span className="text-foreground/90">
                   <span className="me-1 text-muted-foreground tabular-nums">
                     #{decision.iteration}
@@ -329,7 +354,10 @@ export function FlywheelRunPanel(props: {
 
         <Collapsible title="Activity" count={run.events.length}>
           {run.events.slice(0, 40).map((event) => (
-            <div key={`${event.at}:${event.title}`} className="grid gap-0.5 px-2.5 py-1">
+            <div
+              key={`${event.at}:${event.title}`}
+              className="grid grid-cols-1 gap-0.5 px-2.5 py-1"
+            >
               <span className="flex gap-1">
                 <span className="text-foreground/90">{event.title}</span>
                 <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">

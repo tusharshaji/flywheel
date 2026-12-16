@@ -162,7 +162,7 @@ import type {
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ProviderInstanceEntry } from "../../providerInstances";
-import { applyFlywheelToOutgoingText } from "../../flywheel/flywheelSend";
+import { prepareFlywheelSend } from "../../flywheel/flywheelSend";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
@@ -1161,21 +1161,23 @@ export function useComposerSend(input: ComposerSendInput) {
     );
     const messageIdForSend = newMessageId();
     const messageCreatedAt = new Date().toISOString();
+    const flywheelSend =
+      multipleModelSelections === null && messageTextForSend
+        ? prepareFlywheelSend({
+            text: messageTextForSend,
+            messageId: messageIdForSend,
+            environmentId,
+            threadId: threadIdForSend,
+            lead: ctxSelectedModelSelection,
+            providerInstanceEntries,
+          })
+        : null;
     const outgoingMessageText = formatOutgoingPrompt({
       provider: ctxSelectedProvider,
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text:
-        multipleModelSelections === null && messageTextForSend
-          ? applyFlywheelToOutgoingText({
-              text: messageTextForSend,
-              environmentId,
-              threadId: threadIdForSend,
-              lead: ctxSelectedModelSelection,
-              providerInstanceEntries,
-            })
-          : messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      text: flywheelSend?.text ?? (messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT),
     });
     if (
       isCurrentRouteThread() &&
@@ -1710,6 +1712,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        flywheelSend?.commit();
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,

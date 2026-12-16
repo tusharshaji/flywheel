@@ -31,8 +31,13 @@ export interface FlywheelRun {
   readonly objective: string;
   readonly profile: FlywheelProfileId;
   readonly startedAt: number;
+  /** The user message that carried the contract; replies before it never count. */
+  readonly startMessageId?: string;
   /** Null runs until the lead reports the objective complete. */
   readonly deadlineAt: number | null;
+  /** When the run last stopped working (paused or awaiting approval); the clock is frozen from then. */
+  readonly pausedAt?: number | null;
+  readonly endedAt?: number | null;
   readonly maxIterations: number;
   readonly iteration: number;
   readonly status: FlywheelRunStatus;
@@ -65,6 +70,48 @@ interface FlywheelState {
 
 const MAX_EVENTS = 200;
 const MAX_HANDLED = 50;
+const MAX_ENDED_RUNS = 20;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const RUN_STATUSES: ReadonlySet<unknown> = new Set([
+  "running",
+  "paused",
+  "awaitingApproval",
+  "ended",
+]);
+
+/** Stored runs are untrusted: drop any entry the watcher or panel could not render. */
+function isStoredRun(value: unknown): value is FlywheelRun {
+  return (
+    isRecord(value) &&
+    typeof value.threadKey === "string" &&
+    typeof value.environmentId === "string" &&
+    typeof value.threadId === "string" &&
+    typeof value.objective === "string" &&
+    typeof value.startedAt === "number" &&
+    typeof value.iteration === "number" &&
+    typeof value.maxIterations === "number" &&
+    RUN_STATUSES.has(value.status) &&
+    isRecord(value.lead) &&
+    isRecord(value.originalLead) &&
+    Array.isArray(value.handledMessageIds) &&
+    Array.isArray(value.events) &&
+    Array.isArray(value.decisions)
+  );
+}
+
+/** Keeps every live run and only the newest ended ones. */
+function pruneRuns(runs: Readonly<Record<string, FlywheelRun>>): Record<string, FlywheelRun> {
+  const ended = Object.values(runs)
+    .filter((run) => run.status === "ended")
+    .toSorted((a, b) => b.startedAt - a.startedAt)
+    .slice(MAX_ENDED_RUNS);
+  if (ended.length === 0) return { ...runs };
+  const drop = new Set(ended.map((run) => run.threadKey));
+  return Object.fromEntries(Object.entries(runs).filter(([key]) => !drop.has(key)));
+}
 
 export function flywheelThreadKey(environmentId: string, threadId: string) {
   return `${environmentId}:${threadId}`;
@@ -81,6 +128,27 @@ export function withEvent(
       0,
       MAX_EVENTS,
     ),
+  };
+}
+
+/**
+ * Moves the run to a status and keeps the wall-clock deadline honest: time spent paused or
+ * waiting for approval is handed back when the run returns to running.
+ */
+export function withStatus(
+  run: FlywheelRun,
+  status: FlywheelRunStatus,
+  now = Date.now(),
+): FlywheelRun {
+  if (status === "paused" || status === "awaitingApproval")
+    return { ...run, status, pausedAt: run.pausedAt ?? now };
+  if (status === "ended") return { ...run, status, endedAt: now };
+  const pausedFor = run.pausedAt == null ? 0 : Math.max(0, now - run.pausedAt);
+  return {
+    ...run,
+    status,
+    pausedAt: null,
+    deadlineAt: run.deadlineAt === null ? null : run.deadlineAt + pausedFor,
   };
 }
 
@@ -111,7 +179,8 @@ export const useFlywheelStore = create<FlywheelState>()(
       runs: {},
       setConfig: (update) => set((state) => ({ config: update(state.config) })),
       setArmed: (armed) => set({ armed }),
-      putRun: (run) => set((state) => ({ runs: { ...state.runs, [run.threadKey]: run } })),
+      putRun: (run) =>
+        set((state) => ({ runs: pruneRuns({ ...state.runs, [run.threadKey]: run }) })),
       updateRun: (threadKey, update) =>
         set((state) => {
           const run = state.runs[threadKey];
@@ -133,7 +202,15 @@ export const useFlywheelStore = create<FlywheelState>()(
           ...current,
           config: decodeFlywheelConfig(stored.config),
           armed: stored.armed === true,
-          runs: typeof stored.runs === "object" && stored.runs !== null ? stored.runs : {},
+          runs: isRecord(stored.runs)
+            ? pruneRuns(
+                Object.fromEntries(
+                  Object.entries(stored.runs).filter(
+                    ([key, run]) => isStoredRun(run) && run.threadKey === key,
+                  ),
+                ),
+              )
+            : {},
         };
       },
     },

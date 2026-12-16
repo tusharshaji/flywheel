@@ -232,6 +232,18 @@ function decodeRoles(value: unknown): readonly FlywheelRole[] {
   return [...builtIn, ...custom];
 }
 
+function decodeSubagents(value: unknown, fallback: FlywheelSubagents): FlywheelSubagents {
+  if (!isRecord(value)) return fallback;
+  if (value.mode === "none") return { mode: "none" };
+  if (value.mode !== "limit") return { mode: "asNeeded" };
+  const max = clamp(Math.round(asNumber(value.max, 4)), 1, 12);
+  return {
+    mode: "limit",
+    max,
+    concurrent: clamp(Math.round(asNumber(value.concurrent, 2)), 1, max),
+  };
+}
+
 export function decodeFlywheelConfig(value: unknown): FlywheelConfig {
   if (!isRecord(value)) return DEFAULT_FLYWHEEL_CONFIG;
   const d = DEFAULT_FLYWHEEL_CONFIG;
@@ -251,17 +263,7 @@ export function decodeFlywheelConfig(value: unknown): FlywheelConfig {
             24 * 60,
           ),
         };
-  const subagents: FlywheelSubagents = !isRecord(value.subagents)
-    ? d.subagents
-    : value.subagents.mode === "none"
-      ? { mode: "none" }
-      : value.subagents.mode === "limit"
-        ? {
-            mode: "limit",
-            max: clamp(Math.round(asNumber(value.subagents.max, 4)), 1, 12),
-            concurrent: clamp(Math.round(asNumber(value.subagents.concurrent, 2)), 1, 12),
-          }
-        : { mode: "asNeeded" };
+  const subagents = decodeSubagents(value.subagents, d.subagents);
   const reserves = isRecord(value.reserves) ? value.reserves : {};
   const tasks: Partial<Record<FlywheelProfileId, readonly string[]>> = {};
   if (isRecord(value.tasks)) {
@@ -304,7 +306,7 @@ export function decodeFlywheelConfig(value: unknown): FlywheelConfig {
 export function suggestProfile(idea: string): FlywheelConcreteProfileId | "auto" {
   const text = idea.toLowerCase();
   const ui =
-    /design|mobile|checkout|frontend|front.end|css|layout|\bui\b|\bux\b|visual|colou?r|typograph|dashboard|landing page|interface|accessib|button|screen/.test(
+    /design|mobile|checkout|frontend|front.end|css|layout|\bui\b|\bux\b|visual|colou?r|typograph|dashboard|landing page|interface|accessib|button|screen|toggle|dark mode|theme|component|modal|dialog|\bform\b|navbar|sidebar|menu|animation|responsive|tailwind|react|settings page|\bpage\b/.test(
       text,
     );
   const api = /back.end|backend|database|migration|query|api|server|sql|endpoint|webhook/.test(
@@ -367,6 +369,10 @@ export function formatDuration(duration: FlywheelDuration): string {
   return `${Math.floor(minutes / 60)}h${rest ? ` ${rest}m` : ""}`;
 }
 
+export function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 export function formatSubagents(subagents: FlywheelSubagents): string {
   if (subagents.mode === "asNeeded") return "As needed";
   if (subagents.mode === "none") return "Lead only";
@@ -409,7 +415,7 @@ export const BRIEF_SECTION_LABELS: Record<BriefSectionId, string> = {
 
 const GUIDES: Record<FlywheelProfileId, readonly [role: string, method: string, checks: string]> = {
   auto: [
-    "",
+    "a senior engineer who turns a loose request into a precise plan and a verified result",
     "Identify the intended audience, constraints and useful outcome before acting.",
     "Check the result against the original request. Flag any unresolved ambiguity.",
   ],
@@ -588,7 +594,7 @@ function describeSubagentPolicy(subagents: FlywheelSubagents) {
   if (subagents.mode === "none")
     return "Work alone. Do not delegate to subagents; do every task yourself.";
   if (subagents.mode === "limit")
-    return `Delegate when it helps, with at most ${subagents.max} subagents in total and at most ${subagents.concurrent} running at once.`;
+    return `Delegate when it helps, with at most ${pluralize(subagents.max, "subagent")} in total and at most ${subagents.concurrent} running at once.`;
   return "Delegate to subagents as needed: give a specialist a task when parallel or specialized work will finish sooner or better, and keep small tasks yourself.";
 }
 
@@ -605,17 +611,29 @@ export function buildFlywheelContract(input: {
       ? "Work until the objective is fully done and verified, then stop."
       : `You have about ${formatDuration(config.duration)}. Finish the objective first, then use the remaining time on meaningful improvements and verification. Do not churn working code just to use time.`;
   const iterations =
-    config.maxIterations > 0 ? ` Stop after at most ${config.maxIterations} iterations.` : "";
+    config.maxIterations > 0
+      ? ` Stop after at most ${pluralize(config.maxIterations, "iteration")}.`
+      : "";
   const roleLines = input.roles.length
     ? input.roles
         .map((target) => {
           const options = target.selection.options?.length
             ? `, options ${JSON.stringify(target.selection.options)}`
             : "";
-          return `- ${target.role.name} (${target.role.mission || "custom role"}): delegate_task target {providerInstanceId: "${target.selection.instanceId}", model: "${target.selection.model}"${options}} (${target.providerLabel} · ${target.modelLabel}${target.followsLead ? ", same as lead" : ""}). Set the delegate_task title to start with "${target.role.name}:".`;
+          const gloss = target.followsLead
+            ? ""
+            : ` (${target.providerLabel} · ${target.modelLabel})`;
+          return `- ${target.role.name} (${target.role.mission || "custom role"}): {providerInstanceId: "${target.selection.instanceId}", model: "${target.selection.model}"${options}}${gloss}`;
         })
         .join("\n")
     : "- No specialist roles are enabled; do the work yourself.";
+  const autoDefaults = defaultTasks("auto");
+  const defaultFocus =
+    input.profile === "auto" &&
+    input.tasks.length === autoDefaults.length &&
+    input.tasks.every((task, index) => task === autoDefaults[index]);
+  const reviews =
+    config.subagents.mode !== "none" && input.roles.some((target) => target.role.id === "reviewer");
   return [
     "<flywheel-session>",
     `You are the lead of a Flywheel session (${profileLabel(input.profile)} profile) running on ${input.leadLabel}.`,
@@ -623,12 +641,12 @@ export function buildFlywheelContract(input: {
       ? "Mode: Consult. Investigate and advise; do not edit files or run destructive commands."
       : "Mode: Build. Work autonomously: make decisions, edit files, run commands and tests without waiting for approval, unless an action is destructive or irreversible outside this project.",
     `Time: ${duration}${iterations}`,
-    input.tasks.length ? `Focus areas: ${input.tasks.join(", ")}.` : "",
+    input.tasks.length && !defaultFocus ? `Focus areas: ${input.tasks.join(", ")}.` : "",
     `Subagents: ${describeSubagentPolicy(config.subagents)}`,
     config.subagents.mode === "none"
       ? ""
-      : `Team (use these exact targets with delegate_task):\n${roleLines}`,
-    "Work in iterations: plan, implement, test, get an independent review, then fix what it found. Each iteration must have a purpose you can state.",
+      : `Team (use these exact targets with delegate_task, and start each delegate_task title with the role name and a colon, such as "<role name>: <task>"):\n${roleLines}`,
+    `Work in iterations: plan, implement, test, ${reviews ? "get an independent review, then fix what it found" : "then fix what you find"}. Each iteration must have a purpose you can state.`,
     'Decision log: for every significant decision write one line in your reply: "Decision: <what>. Why: <reason>". These lines are shown to the user in the Flywheel panel.',
     `End every reply with exactly one status line: "${FLYWHEEL_STATUS_PREFIX} continue" when more worthwhile work remains, "${FLYWHEEL_STATUS_PREFIX} complete" when the objective is done and verified, "${FLYWHEEL_STATUS_PREFIX} exhausted" when no meaningful improvement is left, or "${FLYWHEEL_STATUS_PREFIX} blocked: <reason>" when you need the user.`,
     "</flywheel-session>",
@@ -657,19 +675,19 @@ export function buildContinuationPrompt(input: {
     .join("\n");
 }
 
+const LEAD_STATUS_LINE =
+  /^\W*FLYWHEEL[*_`]*\s*:[*_`]*\s*(continue|complete|blocked|exhausted)\b[*_]*(?:\s*[:—–-]\s*|\s+|$)(.*)$/i;
+
 export function parseLeadStatus(
   text: string,
 ): { readonly status: FlywheelLeadStatus; readonly detail: string | null } | null {
   const lines = text.trim().split(/\r?\n/).reverse();
   for (const line of lines.slice(0, 6)) {
-    const match = /^\W*FLYWHEEL:\s*(continue|complete|blocked|exhausted)\b\W*(.*)$/i.exec(
-      line.trim(),
-    );
+    // Tolerates markdown around the marker ("**FLYWHEEL:** complete") but keeps the detail's
+    // own leading punctuation, such as a backticked name.
+    const match = LEAD_STATUS_LINE.exec(line.trim());
     if (match) {
-      const detail = (match[2] ?? "")
-        .replace(/^[\s—–:-]+/, "")
-        .replace(/[*_`]+$/, "")
-        .trim();
+      const detail = (match[2] ?? "").replace(/[*_]+$/, "").trim();
       return {
         status: match[1]!.toLowerCase() as FlywheelLeadStatus,
         detail: detail || null,
@@ -677,6 +695,14 @@ export function parseLeadStatus(
     }
   }
   return null;
+}
+
+/** The reply without its closing status line, for display. The autopilot still parses the original. */
+export function stripLeadStatusLine(text: string): string {
+  const trimmed = text.trimEnd();
+  const cut = trimmed.lastIndexOf("\n");
+  if (!LEAD_STATUS_LINE.test(trimmed.slice(cut + 1).trim())) return text;
+  return cut < 0 ? "" : trimmed.slice(0, cut).trimEnd();
 }
 
 export interface FlywheelDecision {
@@ -687,7 +713,7 @@ export interface FlywheelDecision {
 export function parseDecisions(text: string): FlywheelDecision[] {
   const decisions: FlywheelDecision[] = [];
   for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/^[\s>*\-•\d.]+/, "").replace(/\*\*/g, "");
+    const line = raw.replace(/^[\s>*\-•\d.]+/, "").replace(/\*\*|`/g, "");
     const match = /^Decision\s*:\s*(.+)$/i.exec(line.trim());
     if (!match) continue;
     const [what, why] = match[1]!.split(/\s*(?:[—–|.;]|-{1,2})\s*Why\s*:\s*/i);
