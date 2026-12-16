@@ -1,20 +1,29 @@
-import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ThreadId,
+  type ModelSelection,
+  type ProviderInstanceId,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildBriefSections,
+  buildContinuationPrompt,
   buildFlywheelContract,
   decideReserveRoute,
   decodeFlywheelConfig,
   DEFAULT_FLYWHEEL_CONFIG,
   defaultTasks,
+  modelTier,
   parseDecisions,
+  pickSimilarModel,
   parseLeadStatus,
   resolveRoleTargets,
   stripLeadStatusLine,
   suggestProfile,
   type QuotaReading,
 } from "./flywheelModel";
+import { activeRunMs, withStatus, type FlywheelRun } from "./flywheelStore";
 
 const selection = (instanceId: string, model: string) =>
   ({ instanceId: instanceId as ProviderInstanceId, model }) as ModelSelection;
@@ -29,6 +38,10 @@ describe("flywheel profiles and briefs", () => {
     ["add a dark mode toggle to the settings page", "frontend"],
     ["Speed up the slow SQL query behind /api/orders", "backend"],
     ["Build a web app for tracking habits", "fullStack"],
+    ["implement subtract in calc.py and have the Reviewer review it", "fullStack"],
+    ["Add a review step to the checkout page", "frontend"],
+    ["Review the changes in auth.ts and fix what you find", "review"],
+    ["Audit the backend API for missing validation", "review"],
     ["hello", "auto"],
   ])("suggests a profile for %s", (idea, profile) => {
     expect(suggestProfile(idea)).toBe(profile);
@@ -80,11 +93,17 @@ describe("flywheel session contract", () => {
       roles,
       leadLabel: "Codex · gpt-6.3-astra",
     });
-    expect(contract).toContain('providerInstanceId: "claudeAgent", model: "claude-opus-5-5"');
+    expect(contract).toContain(
+      'Reviewer (Independent review of changes and risks.): target: {providerInstanceId: "claudeAgent", model: "claude-opus-5-5"}',
+    );
+    expect(contract).toContain("as its `target` parameter");
+    expect(contract).toContain("Always pass `target`");
+    expect(contract).toContain("Work in iterations: plan, implement, test");
+    expect(contract).not.toContain("READ-ONLY");
     expect(contract).toContain("UI specialist");
     expect(contract).not.toContain("Backend specialist");
     expect(contract).not.toContain("same as lead");
-    expect(contract).toContain("start each delegate_task title with the role name and a colon");
+    expect(contract).toContain("Start each delegate_task title with the role name and a colon");
     expect(contract).toContain("get an independent review");
     expect(contract).toContain("FLYWHEEL: continue");
   });
@@ -106,6 +125,30 @@ describe("flywheel session contract", () => {
     expect(contract).not.toContain("Team (");
     expect(contract).not.toContain("independent review");
     expect(contract).toContain("Stop after at most 1 iteration.");
+  });
+
+  it("keeps Consult read-only throughout, with no implement step", () => {
+    const config = { ...DEFAULT_FLYWHEEL_CONFIG, autonomy: "consult" as const };
+    const contract = buildFlywheelContract({
+      config,
+      profile: "auto",
+      tasks: [],
+      roles: resolveRoleTargets({
+        config,
+        lead: codex,
+        describe: (s) => ({ modelLabel: s.model, providerLabel: String(s.instanceId) }),
+      }),
+      leadLabel: "Codex · gpt-6.3-astra",
+    });
+    expect(contract).toContain("Mode: Consult (READ-ONLY). Do NOT create, edit, move or delete");
+    expect(contract).toContain("tell every subagent not to create, edit or delete files");
+    expect(contract).toContain("propose changes as diffs or exact steps");
+    expect(contract).not.toMatch(/plan, implement, test/);
+    expect(contract).toContain('"Decision: <what>. Why: <reason>"');
+    expect(contract).toContain('"FLYWHEEL: blocked: <reason>"');
+    expect(
+      buildContinuationPrompt({ iteration: 2, remainingMinutes: 3, note: null, consult: true }),
+    ).toContain("read-only");
   });
 });
 
@@ -194,6 +237,26 @@ describe("reserve routing", () => {
       decideReserveRoute({ ...base, reserves: { ...base.reserves, onReserve: "pause" } }).kind,
     ).toBe("pause");
   });
+
+  it.each([
+    ["GPT-6-Luna", "claude", "Claude Haiku 5.5"],
+    ["Claude Sonnet 5.5", "codex", "GPT-6.1-Sol"],
+    ["Claude Opus 5.5", "codex", "GPT-6 Pro"],
+  ])("moves a %s lead to the closest tier on %s: %s", (lead, provider, expected) => {
+    const models = {
+      claude: [
+        { slug: "opus", name: "Claude Opus 5.5", isDefault: true },
+        { slug: "sonnet", name: "Claude Sonnet 5.5" },
+        { slug: "haiku", name: "Claude Haiku 5.5" },
+      ],
+      codex: [
+        { slug: "sol", name: "GPT-6.1-Sol", isDefault: true },
+        { slug: "pro", name: "GPT-6 Pro" },
+        { slug: "luna", name: "GPT-6-Luna" },
+      ],
+    }[provider]!;
+    expect(pickSimilarModel(models, modelTier(lead))?.name).toBe(expected);
+  });
 });
 
 describe("stored config", () => {
@@ -217,5 +280,37 @@ describe("stored config", () => {
 
     const clamped = decodeFlywheelConfig({ subagents: { mode: "limit", max: 2, concurrent: 6 } });
     expect(clamped.subagents).toEqual({ mode: "limit", max: 2, concurrent: 2 });
+  });
+});
+
+describe("run clock", () => {
+  it("leaves paused time out of the time a run worked", () => {
+    const minute = 60_000;
+    const started: FlywheelRun = {
+      threadKey: "env:thread",
+      environmentId: EnvironmentId.make("env"),
+      threadId: ThreadId.make("thread"),
+      objective: "Add a test",
+      profile: "auto",
+      startedAt: 0,
+      deadlineAt: null,
+      maxIterations: 3,
+      iteration: 1,
+      status: "running",
+      statusDetail: null,
+      lead: codex,
+      originalLead: codex,
+      pendingSwitch: null,
+      lowEffort: false,
+      handledMessageIds: [],
+      events: [],
+      decisions: [],
+      panelOpen: true,
+    };
+    const paused = withStatus(started, "paused", 1 * minute);
+    expect(activeRunMs(paused, 9 * minute)).toBe(1 * minute);
+    const resumed = withStatus(paused, "running", 8 * minute);
+    const ended = withStatus(resumed, "ended", 10 * minute);
+    expect(activeRunMs(ended, 60 * minute)).toBe(3 * minute);
   });
 });

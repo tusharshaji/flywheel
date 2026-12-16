@@ -69,6 +69,7 @@ export function prepareFlywheelSend(input: {
       deadlineAt:
         config.duration.kind === "minutes" ? now + config.duration.minutes * 60_000 : null,
       maxIterations: config.maxIterations,
+      autonomy: config.autonomy,
       iteration: 1,
       status: "running",
       statusDetail: null,

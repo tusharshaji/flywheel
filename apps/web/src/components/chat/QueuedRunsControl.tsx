@@ -23,7 +23,10 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import {
+  flywheelPromptDisplayText,
+  resolveUserMessagePresentation,
+} from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpIcon,
@@ -303,11 +306,12 @@ export function QueuedRunsControl({
       </span>
       <ol className="flex flex-col items-end gap-3" id={queueListId}>
         {visibleItems.map((item, position) => {
-          const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
+          const shownText = flywheelPromptDisplayText(item.text);
+          const previewText = isAttachmentOnlyBootstrapPrompt(shownText)
             ? ""
             : trimMessageText(
                 composerFileLinksToPlainText(
-                  replaceComposerContextReferences(item.text, (reference) => reference.label),
+                  replaceComposerContextReferences(shownText, (reference) => reference.label),
                 ),
               );
           const isEditing = item.runId !== null && item.runId === props.editingRunId;

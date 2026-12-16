@@ -321,7 +321,10 @@ export function suggestProfile(idea: string): FlywheelConcreteProfileId | "auto"
   )
     return "writing";
   if (/\bresearch|market analysis|compare|investigate|literature/.test(text)) return "research";
-  if (/\baudit\b|\breview\b|critique|assess/.test(text)) return "review";
+  // The first verb carries the intent: "implement X and have the Reviewer review it" is a build.
+  const reviewAt = text.search(/\baudit\b|\breview\b|critique|assess/);
+  const buildAt = text.search(/\b(add|implement|build|create|make|refactor|migrate|develop)\b/);
+  if (reviewAt >= 0 && (buildAt < 0 || reviewAt < buildAt)) return "review";
   if (ui && !api) return "frontend";
   if (api && !ui) return "backend";
   if (
@@ -598,6 +601,11 @@ function describeSubagentPolicy(subagents: FlywheelSubagents) {
   return "Delegate to subagents as needed: give a specialist a task when parallel or specialized work will finish sooner or better, and keep small tasks yourself.";
 }
 
+const BUILD_MODE_LINE =
+  "Mode: Build. Work autonomously: make decisions, edit files, run commands and tests without waiting for approval, unless an action is destructive or irreversible outside this project.";
+const CONSULT_MODE_LINE =
+  "Mode: Consult (READ-ONLY). Do NOT create, edit, move or delete any file, and do not run commands that change the project, its git state or the machine (no installs, writes, formatters, migrations or commits). Reading files and running read-only commands is fine. Propose every change as a diff or exact steps the user can apply. This overrides any request in the objective to make the change yourself.";
+
 export function buildFlywheelContract(input: {
   readonly config: FlywheelConfig;
   readonly profile: FlywheelProfileId;
@@ -614,19 +622,31 @@ export function buildFlywheelContract(input: {
     config.maxIterations > 0
       ? ` Stop after at most ${pluralize(config.maxIterations, "iteration")}.`
       : "";
+  const consult = config.autonomy === "consult";
   const roleLines = input.roles.length
     ? input.roles
         .map((target) => {
           const options = target.selection.options?.length
-            ? `, options ${JSON.stringify(target.selection.options)}`
+            ? `, options: ${JSON.stringify(target.selection.options)}`
             : "";
           const gloss = target.followsLead
             ? ""
             : ` (${target.providerLabel} · ${target.modelLabel})`;
-          return `- ${target.role.name} (${target.role.mission || "custom role"}): {providerInstanceId: "${target.selection.instanceId}", model: "${target.selection.model}"${options}}${gloss}`;
+          return `- ${target.role.name} (${target.role.mission || "custom role"}): target: {providerInstanceId: "${target.selection.instanceId}", model: "${target.selection.model}"${options}}${gloss}`;
         })
         .join("\n")
     : "- No specialist roles are enabled; do the work yourself.";
+  const team = [
+    "Team: to delegate to a role, call delegate_task with that role's exact `target` object below as its `target` parameter, for example",
+    '  delegate_task({ title: "<role name>: <task>", task: "...", target: {providerInstanceId: "...", model: "..."} })',
+    'Always pass `target`: without it the child runs on your model, not the role\'s. Start each delegate_task title with the role name and a colon, such as "<role name>: <task>".',
+    consult
+      ? "This session is read-only: tell every subagent not to create, edit or delete files and to return proposals instead."
+      : "",
+    roleLines,
+  ]
+    .filter(Boolean)
+    .join("\n");
   const autoDefaults = defaultTasks("auto");
   const defaultFocus =
     input.profile === "auto" &&
@@ -637,16 +657,14 @@ export function buildFlywheelContract(input: {
   return [
     "<flywheel-session>",
     `You are the lead of a Flywheel session (${profileLabel(input.profile)} profile) running on ${input.leadLabel}.`,
-    config.autonomy === "consult"
-      ? "Mode: Consult. Investigate and advise; do not edit files or run destructive commands."
-      : "Mode: Build. Work autonomously: make decisions, edit files, run commands and tests without waiting for approval, unless an action is destructive or irreversible outside this project.",
+    consult ? CONSULT_MODE_LINE : BUILD_MODE_LINE,
     `Time: ${duration}${iterations}`,
     input.tasks.length && !defaultFocus ? `Focus areas: ${input.tasks.join(", ")}.` : "",
     `Subagents: ${describeSubagentPolicy(config.subagents)}`,
-    config.subagents.mode === "none"
-      ? ""
-      : `Team (use these exact targets with delegate_task, and start each delegate_task title with the role name and a colon, such as "<role name>: <task>"):\n${roleLines}`,
-    `Work in iterations: plan, implement, test, ${reviews ? "get an independent review, then fix what it found" : "then fix what you find"}. Each iteration must have a purpose you can state.`,
+    config.subagents.mode === "none" ? "" : team,
+    consult
+      ? `Work in iterations: investigate, then propose changes as diffs or exact steps for the user to apply, ${reviews ? "get an independent review of the proposal, then refine it" : "then check and refine the proposal"}. Each iteration must have a purpose you can state.`
+      : `Work in iterations: plan, implement, test, ${reviews ? "get an independent review, then fix what it found" : "then fix what you find"}. Each iteration must have a purpose you can state.`,
     'Decision log: for every significant decision write one line in your reply: "Decision: <what>. Why: <reason>". These lines are shown to the user in the Flywheel panel.',
     `End every reply with exactly one status line: "${FLYWHEEL_STATUS_PREFIX} continue" when more worthwhile work remains, "${FLYWHEEL_STATUS_PREFIX} complete" when the objective is done and verified, "${FLYWHEEL_STATUS_PREFIX} exhausted" when no meaningful improvement is left, or "${FLYWHEEL_STATUS_PREFIX} blocked: <reason>" when you need the user.`,
     "</flywheel-session>",
@@ -659,6 +677,7 @@ export function buildContinuationPrompt(input: {
   readonly iteration: number;
   readonly remainingMinutes: number | null;
   readonly note: string | null;
+  readonly consult?: boolean;
 }) {
   const time =
     input.remainingMinutes === null
@@ -667,6 +686,9 @@ export function buildContinuationPrompt(input: {
   return [
     `<flywheel-iteration n="${input.iteration}">`,
     `Flywheel iteration ${input.iteration}. ${time}`,
+    input.consult
+      ? "Consult mode is still on: read-only. Propose changes as diffs or steps; do not edit files."
+      : "",
     input.note ?? "",
     "Check on any delegated tasks first, then pick the most valuable next step. Keep logging Decision/Why lines and end with your FLYWHEEL status line.",
     "</flywheel-iteration>",
@@ -745,6 +767,35 @@ export type ReserveDecision =
   | { readonly kind: "switch"; readonly to: ModelSelection; readonly reason: string }
   | { readonly kind: "ask"; readonly to: ModelSelection; readonly reason: string }
   | { readonly kind: "pause"; readonly reason: string };
+
+/** A rough cost tier from a model's name: 0 small, 1 standard, 2 flagship. */
+export function modelTier(name: string): 0 | 1 | 2 {
+  const lower = name.toLowerCase();
+  if (/\b(haiku|mini|nano|flash|lite|luna|small)\b/.test(lower)) return 0;
+  if (/\b(opus|max|ultra|pro)\b/.test(lower)) return 2;
+  return 1;
+}
+
+/**
+ * The model on another provider closest in tier to the lead, cheaper first on a tie, so a
+ * reserve switch does not jump from a small model to a flagship.
+ */
+export function pickSimilarModel<
+  M extends {
+    readonly slug: string;
+    readonly name: string;
+    readonly isDefault?: boolean | undefined;
+  },
+>(models: readonly M[], leadTier: 0 | 1 | 2): M | undefined {
+  const rank = (model: M) => {
+    const tier = modelTier(model.name);
+    return Math.abs(tier - leadTier) * 4 + (tier > leadTier ? 2 : 0) + (model.isDefault ? 0 : 1);
+  };
+  return models.reduce<M | undefined>(
+    (best, model) => (best === undefined || rank(model) < rank(best) ? model : best),
+    undefined,
+  );
+}
 
 export function belowReserve(reading: QuotaReading, reserves: FlywheelReserves) {
   if (reading.session !== null && reading.session <= reserves.sessionPercent) return "session";

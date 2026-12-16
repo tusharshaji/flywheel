@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   decodeFlywheelConfig,
   DEFAULT_FLYWHEEL_CONFIG,
+  type FlywheelAutonomy,
   type FlywheelConfig,
   type FlywheelDecision,
   type FlywheelProfileId,
@@ -37,9 +38,12 @@ export interface FlywheelRun {
   readonly deadlineAt: number | null;
   /** When the run last stopped working (paused or awaiting approval); the clock is frozen from then. */
   readonly pausedAt?: number | null;
+  /** Total time spent paused or awaiting approval, so "Ran Xm" counts only working time. */
+  readonly pausedMs?: number;
   readonly endedAt?: number | null;
   readonly maxIterations: number;
   readonly iteration: number;
+  readonly autonomy?: FlywheelAutonomy;
   readonly status: FlywheelRunStatus;
   readonly statusDetail: string | null;
   /** What the lead runs on now; differs from `originalLead` after a reserve switch. */
@@ -68,6 +72,7 @@ interface FlywheelState {
   readonly removeRun: (threadKey: string) => void;
 }
 
+const STORAGE_KEY = "flywheel:v1";
 const MAX_EVENTS = 200;
 const MAX_HANDLED = 50;
 const MAX_ENDED_RUNS = 20;
@@ -113,6 +118,8 @@ function pruneRuns(runs: Readonly<Record<string, FlywheelRun>>): Record<string, 
   return Object.fromEntries(Object.entries(runs).filter(([key]) => !drop.has(key)));
 }
 
+export const BLOCKED_EVENT_TITLE = "Paused: lead is blocked";
+
 export function flywheelThreadKey(environmentId: string, threadId: string) {
   return `${environmentId}:${threadId}`;
 }
@@ -142,14 +149,22 @@ export function withStatus(
 ): FlywheelRun {
   if (status === "paused" || status === "awaitingApproval")
     return { ...run, status, pausedAt: run.pausedAt ?? now };
-  if (status === "ended") return { ...run, status, endedAt: now };
   const pausedFor = run.pausedAt == null ? 0 : Math.max(0, now - run.pausedAt);
+  const pausedMs = (run.pausedMs ?? 0) + pausedFor;
+  if (status === "ended") return { ...run, status, endedAt: now, pausedAt: null, pausedMs };
   return {
     ...run,
     status,
     pausedAt: null,
+    pausedMs,
     deadlineAt: run.deadlineAt === null ? null : run.deadlineAt + pausedFor,
   };
+}
+
+/** Working time so far: wall clock since the start, less any time spent paused. */
+export function activeRunMs(run: FlywheelRun, now: number) {
+  const until = run.endedAt ?? run.pausedAt ?? now;
+  return Math.max(0, until - run.startedAt - (run.pausedMs ?? 0));
 }
 
 export function withHandled(run: FlywheelRun, messageId: string): FlywheelRun {
@@ -193,7 +208,7 @@ export const useFlywheelStore = create<FlywheelState>()(
         }),
     }),
     {
-      name: "flywheel:v1",
+      name: STORAGE_KEY,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({ config: state.config, armed: state.armed, runs: state.runs }),
       merge: (persisted, current) => {
@@ -216,6 +231,13 @@ export const useFlywheelStore = create<FlywheelState>()(
     },
   ),
 );
+
+// Another tab's writes would otherwise be overwritten by this tab's stale copy on its next set.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === STORAGE_KEY) void useFlywheelStore.persist.rehydrate();
+  });
+}
 
 export function useFlywheelRun(threadKey: string | null) {
   return useFlywheelStore((state) => (threadKey === null ? null : (state.runs[threadKey] ?? null)));

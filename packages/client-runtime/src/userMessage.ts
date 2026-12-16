@@ -64,6 +64,14 @@ export function resolveUserMessageFileCards(message: {
 const FLYWHEEL_SESSION_BLOCK = /\s*<flywheel-session>[\s\S]*?<\/flywheel-session>\s*/g;
 const FLYWHEEL_ITERATION_ONLY = /^\s*<flywheel-iteration[^>]*>([\s\S]*?)<\/flywheel-iteration>\s*$/;
 
+/** What people see of a Flywheel prompt: an iteration's own words, or a message without its contract. */
+export function flywheelPromptDisplayText(text: string) {
+  const iteration = FLYWHEEL_ITERATION_ONLY.exec(text);
+  if (iteration !== null) return iteration[1]!.trim();
+  const withoutContract = text.replace(FLYWHEEL_SESSION_BLOCK, "\n").trimEnd();
+  return withoutContract.trim() ? withoutContract : text;
+}
+
 export function resolveUserMessagePresentation(message: {
   readonly id?: string;
   readonly role: string;
@@ -110,16 +118,14 @@ export function resolveUserMessagePresentation(message: {
       scheduledTaskId: legacyTaskId === undefined ? undefined : ScheduledTaskId.make(legacyTaskId),
     };
   }
-  const flywheelIteration = FLYWHEEL_ITERATION_ONLY.exec(message.text);
-  if (flywheelIteration !== null) {
+  if (FLYWHEEL_ITERATION_ONLY.test(message.text)) {
     return {
-      text: flywheelIteration[1]!.trim(),
+      text: flywheelPromptDisplayText(message.text),
       attribution: "automation",
       scheduledTaskId: undefined,
     };
   }
-  const withoutContract = message.text.replace(FLYWHEEL_SESSION_BLOCK, "\n").trimEnd();
-  const text = withoutContract.trim() ? withoutContract : message.text;
+  const text = flywheelPromptDisplayText(message.text);
   return {
     // The agent needs words to start a turn; people sent only the attachments.
     text: isAttachmentOnlyBootstrapPrompt(text) ? "" : text,
