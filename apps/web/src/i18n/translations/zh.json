@@ -5602,7 +5602,6 @@
   "6d29eb163aa86dc7": [["duration"], " 后过期"],
   "33097b99f6ffff3b": "这台计算机上无法使用该文件。",
   "5e082ee6394012c0": "无法拖动文件",
-  "e053282fe38fdc95": "版本不一致。请让客户端和服务器使用相同的 T3 Code 版本。",
   "5a9071da109c45cb": "主题文件不是有效的 JSON。",
   "891e0ec4c7b45484": "VS Code 主题",
   "a7bcc4ed3e4e3383": "该 VS Code 主题没有“editor.background”颜色，无法据此生成配色。",
@@ -6028,7 +6027,6 @@
   "7ad1ff3a368cfe88": "在以下位置新建会话…",
   "571ffaa4bc0b1432": "不关联项目新建会话",
   "9a9813c9ac981d18": "排查 issue",
-  "e11e974339bb75ad": "由智能体排查 T3 Code 的问题并协助提交 issue",
   "f6386ab1adfc0f0a": "在当前会话中查找",
   "0a11016604287688": "在浏览器页面中查找",
   "1e4799a24780496c": "复制提示词链接",
@@ -8300,7 +8298,6 @@
     " 以更改其设置。"
   ],
   "886648d451e3a22e": "预览仅在桌面应用中可用",
-  "5941315e5a7107f4": "请在桌面应用中打开 T3 Code 以使用内置预览。",
   "ea57f4b5a0a6b25f": [
     [
       "mode",
@@ -9186,7 +9183,6 @@
   ],
   "247271111f0b1553": ["登录 ", ["server"]],
   "03266c0790a8be16": ["已登录 ", ["server"]],
-  "f52e87345a345e4a": [["server"], " 需要在 T3 Code 中登录"],
   "40444c5493b45927": "代理需要此登录才能使用该服务器。你将在浏览器中完成登录。",
   "8aecbd38f1facf71": "请在浏览器中批准访问。之后浏览器会打开一个可能无法加载的页面：复制该页面的地址并粘贴到这里。",
   "2281dc87b05d4a4c": "正在开始登录…",
@@ -9468,11 +9464,9 @@
   "0a390286be34ef82": "正在保存",
   "aa48b4d278b7fae5": "正在输入框中编辑",
   "49414ffb9aed57ab": "从队列中移除",
-  "de5c52c3f47ff209": "由 T3 Code 发送",
   "ded43a280aed9f20": "打开会话",
   "7635dd64bbbe10ec": "打开自动化",
   "6f0e108a57a89d78": "PR 不可用",
-  "41a63028636d3638": "请更新此环境的 T3 Code 服务器后再浏览 pull request。",
   "9d4dd7d1d3c2c1bf": "issue 不可用",
   "c9036646186708d6": "请更新此环境的 T3 Code 服务器以浏览 issue。",
   "d11234c744676a1e": ["显示", ["label"]],
@@ -10178,7 +10172,6 @@
   "75cdbffdefbbae3a": "极速模式已开启",
   "79c3a186139f8c86": "快速模式已开启",
   "a772b49a38a3db40": "遇到了什么问题？",
-  "0cb5a221e9e13a4e": "智能体会在这里读取 T3 Code 的日志和源码，并在应用修复或发布任何内容前先询问你。",
   "b29e1856c4aab31f": "本机",
   "275a97b4af3c6482": "复制命令，在终端中运行",
   "e7588632064e0364": "已复制",
@@ -19855,7 +19848,6 @@
   "5d79960ab601b701": "选择快捷键",
   "2fbd421139ce3c29": "后退",
   "c4828c33d09ed09c": "前进",
-  "18600b36873c0a35": "T3 Code 首页",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -21472,5 +21464,38 @@
   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
   "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
-  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。"
+  "8aa9ad39cfb09049": "中继正在限制来自此环境的智能体活动更新。",
+  "3118c4d8dae67aea": [
+    "Version mismatch. Try syncing the client and server to the same ",
+    ["appName"],
+    " version."
+  ],
+  "d63a625b3e43d16d": ["An agent investigates a ", ["appName"], " problem and helps file an issue"],
+  "33b25f112521743b": ["Use ", ["appName"], " in another app (MCP)"],
+  "3f71ae778484e29a": [["appName"], " could not open a new thread."],
+  "3c87504c8b93295f": ["Open ", ["appName"], " in the desktop app to use the in-app preview."],
+  "cfad0def0bd1b3f4": [["server"], " needs a sign-in in ", ["appName"]],
+  "0382861f045492b5": [
+    "Sent by ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "123fed418168e1f5": [
+    "Update this environment's ",
+    ["appName"],
+    " server to browse pull requests."
+  ],
+  "3753d21b801242a6": ["Update this environment's ", ["appName"], " server to browse issues."],
+  "9b2d21d48a5301c8": "Flywheel session",
+  "3da7e627a5481cdd": [
+    "The agent reads ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "'s logs and source here, and asks before it applies a fix or posts anything."
+  ],
+  "1b8d12f1c3904289": [["appName"], " home"]
 }
