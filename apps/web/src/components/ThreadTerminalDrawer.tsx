@@ -762,12 +762,15 @@ function TerminalSessionViewport({
 
     const setup = async (): Promise<(() => void) | null> => {
       const setupFont = terminalFontRef.current;
+      // The surface reports focus and answers terminal queries while setup is still running, before
+      // the writer below exists; that early input has no session to go to yet.
+      let sendInput: typeof sendTerminalInput | null = null;
       const terminalOptions = withLiveVisibility(visibleRef, {
         theme: terminalThemeFromApp(mount),
         font: terminalFontOptions(setupFont.family, setupFont.size),
         onData: (data) => handleData(data),
-        onBinary: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "binary"),
-        onReply: (data) => void sendTerminalInput(data, m(msg("Terminal write failed")), "reply"),
+        onBinary: (data) => void sendInput?.(data, m(msg("Terminal write failed")), "binary"),
+        onReply: (data) => void sendInput?.(data, m(msg("Terminal write failed")), "reply"),
         onResize: (cols, rows) => void resizeTerminal(cols, rows),
         onSelectionChange: () => {},
         beforeKey: (event) => handleBeforeKey(event),
@@ -1133,6 +1136,7 @@ function TerminalSessionViewport({
             report(m(msg("Terminal paste interrupted. Paste again when the terminal is ready."))),
         );
       };
+      sendInput = sendTerminalInput;
 
       function handleBeforeKey(event: KeyboardEvent): boolean {
         const currentKeybindings = readKeybindings();
@@ -1235,7 +1239,7 @@ function TerminalSessionViewport({
       }
 
       function handleData(data: string): void {
-        void sendTerminalInput(data, m(msg("Terminal write failed")));
+        void sendInput?.(data, m(msg("Terminal write failed")));
       }
 
       const themeObserver = new MutationObserver(() => {
