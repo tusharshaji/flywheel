@@ -272,6 +272,15 @@ function NumberInput(props: {
   readonly onChange: (value: number) => void;
   readonly suffix?: string;
 }) {
+  // A draft while typing, so clearing the field does not snap it to the minimum.
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const next = Number(draft);
+    setDraft(null);
+    if (draft.trim() === "" || !Number.isFinite(next)) return;
+    props.onChange(Math.min(props.max, Math.max(props.min, Math.round(next))));
+  };
   return (
     <label className="flex items-center justify-between gap-2 text-xs">
       <span className="text-muted-foreground">{props.label}</span>
@@ -281,13 +290,16 @@ function NumberInput(props: {
           size="sm"
           min={props.min}
           max={props.max}
-          value={props.value}
+          value={draft ?? String(props.value)}
           aria-label={props.label}
           className="w-16"
-          onChange={(event) => {
-            const next = Number(event.currentTarget.value);
-            if (Number.isFinite(next))
-              props.onChange(Math.min(props.max, Math.max(props.min, Math.round(next))));
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            }
           }}
         />
         {props.suffix ? <span className="text-muted-foreground">{props.suffix}</span> : null}
@@ -502,10 +514,11 @@ function SubagentsMenu() {
         title="Limit subagents"
         description="Cap the total and how many run at once."
         onSelect={() =>
-          setConfig((current) => ({
-            ...current,
-            subagents: { mode: "limit", max: 4, concurrent: 2 },
-          }))
+          setConfig((current) =>
+            current.subagents.mode === "limit"
+              ? current
+              : { ...current, subagents: { mode: "limit", max: 4, concurrent: 2 } },
+          )
         }
       >
         {subagents.mode === "limit" ? (
@@ -565,6 +578,7 @@ function ModelPickerButton(props: {
   readonly value: ModelSelection | null;
   readonly fallbackLabel: string;
   readonly ariaLabel: string;
+  readonly triggerClassName?: string;
   readonly onChange: (selection: ModelSelection) => void;
 }) {
   const shown = props.value ?? props.context.lead;
@@ -583,6 +597,7 @@ function ModelPickerButton(props: {
       popupAlign="end"
       {...(props.value === null ? { triggerLabel: props.fallbackLabel } : {})}
       triggerAriaLabel={props.ariaLabel}
+      {...(props.triggerClassName ? { triggerClassName: props.triggerClassName } : {})}
       onInstanceModelChange={(instanceId: ProviderInstanceId, model: string) =>
         props.onChange(createModelSelection(instanceId, model))
       }
@@ -696,21 +711,25 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
                 </Button>
               </div>
             ))}
-            <ModelPickerButton
-              context={context}
-              value={null}
-              fallbackLabel="Add a fallback model"
-              ariaLabel="Add a fallback model"
-              onChange={(selection) =>
-                setConfig((current) =>
-                  current.fallbacks.some(
-                    (s) => s.instanceId === selection.instanceId && s.model === selection.model,
+            {/* Dashed like an empty slot, so it reads as the place to add one. */}
+            <div className="flex items-center gap-1 rounded-md border border-border/70 border-dashed ps-2 text-muted-foreground text-xs">
+              <PlusIcon className="size-3 shrink-0" />
+              <ModelPickerButton
+                context={context}
+                value={null}
+                fallbackLabel="Add a fallback model"
+                ariaLabel="Add a fallback model"
+                onChange={(selection) =>
+                  setConfig((current) =>
+                    current.fallbacks.some(
+                      (s) => s.instanceId === selection.instanceId && s.model === selection.model,
+                    )
+                      ? current
+                      : { ...current, fallbacks: [...current.fallbacks, selection] },
                   )
-                    ? current
-                    : { ...current, fallbacks: [...current.fallbacks, selection] },
-                )
-              }
-            />
+                }
+              />
+            </div>
           </div>
         </div>
       ) : (
@@ -777,7 +796,7 @@ function ReserveSlider(props: {
       <input
         type="range"
         min={0}
-        max={60}
+        max={90}
         step={5}
         value={props.value}
         aria-label={props.label}
@@ -799,18 +818,22 @@ function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
       ...current,
       roles: current.roles.map((role) => (role.id === id ? update(role) : role)),
     }));
+  const draftName = adding?.name.trim().toLowerCase() ?? "";
+  const nameTaken =
+    draftName !== "" && config.roles.some((role) => role.name.trim().toLowerCase() === draftName);
   return (
-    <div className="grid gap-2">
+    // Fixed columns with minmax(0, 1fr): an auto track grows to its widest row and clips the controls.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <SectionLabel>Team</SectionLabel>
-      <div className="grid gap-0.5">
-        <div className="flex items-center gap-2 rounded-md px-2 py-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
+        <div className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5">
           <span className="min-w-0 flex-1">
             <span className="block text-sm">Lead</span>
-            <span className="block text-muted-foreground text-xs">
+            <span className="block truncate text-muted-foreground text-xs">
               From chat · coordinates and verifies
             </span>
           </span>
-          <span className="text-xs">
+          <span className="min-w-0 max-w-32 text-xs">
             <SelectionLabel context={context} selection={context.lead} />
           </span>
         </div>
@@ -818,7 +841,7 @@ function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
           <div
             key={role.id}
             className={cn(
-              "flex items-center gap-2 rounded-md px-2 py-1.5",
+              "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5",
               !role.enabled && "opacity-60",
             )}
           >
@@ -842,6 +865,7 @@ function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
                 value={role.model}
                 fallbackLabel="Auto"
                 ariaLabel={`Model for ${role.name}`}
+                triggerClassName="max-w-28"
                 onChange={(model) => updateRole(role.id, (current) => ({ ...current, model }))}
               />
               {role.model ? (
@@ -881,7 +905,7 @@ function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
           onSubmit={(event) => {
             event.preventDefault();
             const name = adding.name.trim();
-            if (!name) return;
+            if (!name || nameTaken) return;
             setConfig((current) => ({
               ...current,
               roles: [
@@ -910,6 +934,11 @@ function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
               setAdding((current) => (current ? { ...current, name } : current));
             }}
           />
+          {nameTaken ? (
+            <span className="px-1 text-destructive-foreground text-xs">
+              A role with this name already exists.
+            </span>
+          ) : null}
           <Input
             size="sm"
             value={adding.mission}
@@ -924,7 +953,7 @@ function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
             <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(null)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={!adding.name.trim()}>
+            <Button type="submit" size="sm" disabled={!adding.name.trim() || nameTaken}>
               Add role
             </Button>
           </div>
@@ -1018,7 +1047,11 @@ export function FlywheelTray(props: {
             <TrayChip
               icon={<UsersIcon />}
               label="Team"
-              value={`${enabledRoleCount} role${enabledRoleCount === 1 ? "" : "s"}`}
+              value={
+                config.subagents.mode === "none"
+                  ? "Not used"
+                  : `${enabledRoleCount} role${enabledRoleCount === 1 ? "" : "s"}`
+              }
               width="lg"
             >
               <TeamMenu context={props.context} />

@@ -22,6 +22,8 @@ import { FlywheelIcon } from "./FlywheelIcon";
 import { profileLabel } from "./flywheelModel";
 import { describeSelection } from "./flywheelSend";
 import {
+  activeRunMs,
+  BLOCKED_EVENT_TITLE,
   flywheelThreadKey,
   useFlywheelRun,
   useFlywheelStore,
@@ -49,12 +51,12 @@ function formatMinutes(ms: number) {
 
 function formatRunTime(run: FlywheelRun, now: number) {
   if (run.status === "ended") {
-    const endedAt = run.endedAt ?? run.events[0]?.at ?? now;
-    return `Ran ${formatMinutes(endedAt - run.startedAt)}`;
+    const ended = { ...run, endedAt: run.endedAt ?? run.events[0]?.at ?? now };
+    return `Ran ${formatMinutes(activeRunMs(ended, now))}`;
   }
   const at = run.status === "running" ? now : (run.pausedAt ?? now);
   return run.deadlineAt === null
-    ? `Until finished · ${formatMinutes(at - run.startedAt)} elapsed`
+    ? `${formatMinutes(activeRunMs(run, now))} elapsed`
     : `${formatMinutes(run.deadlineAt - at)} left`;
 }
 
@@ -230,12 +232,12 @@ export function FlywheelRunPanel(props: {
     >
       <div className="grid grid-cols-1 gap-2 text-xs">
         <div className="grid grid-cols-1 gap-1 px-2.5">
-          <div className="flex items-center gap-1.5">
-            <FlywheelIcon className="size-3.5" spinning={run.status === "running"} />
-            <span className="font-medium">{profileLabel(run.profile)}</span>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <FlywheelIcon className="size-3.5 shrink-0" spinning={run.status === "running"} />
+            <span className="min-w-0 truncate font-medium">{profileLabel(run.profile)}</span>
             <span
               className={cn(
-                "rounded-sm px-1 text-2xs",
+                "shrink-0 whitespace-nowrap rounded-sm px-1 text-2xs",
                 run.status === "running"
                   ? "bg-success/12 text-success-foreground"
                   : run.status === "ended"
@@ -245,13 +247,23 @@ export function FlywheelRunPanel(props: {
             >
               {statusLabel(run)}
             </span>
-            <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">{time}</span>
+            <span className="ms-auto min-w-0 truncate text-end text-muted-foreground tabular-nums">
+              {time}
+            </span>
           </div>
           <p className="line-clamp-2 text-muted-foreground">{run.objective}</p>
           {run.statusDetail ? <p className="text-foreground/80">{run.statusDetail}</p> : null}
+          {run.status === "paused" && run.events[0]?.title === BLOCKED_EVENT_TITLE ? (
+            <p className="text-muted-foreground">
+              Fix the blocker or reply in the chat, then Resume.
+            </p>
+          ) : null}
           {run.status === "awaitingApproval" && run.pendingSwitch ? (
             <div className="flex flex-wrap items-center gap-1 rounded-md bg-accent/50 p-1.5">
-              <span className="min-w-0 flex-1">Switch the lead to {label(run.pendingSwitch)}?</span>
+              <span className="min-w-0 basis-full">
+                Switch the lead to{" "}
+                <span className="font-medium text-foreground">{label(run.pendingSwitch)}</span>?
+              </span>
               <Button
                 size="micro"
                 onClick={() =>
