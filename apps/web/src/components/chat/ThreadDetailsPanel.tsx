@@ -20,6 +20,7 @@ import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
+import { OpenTerminalControl } from "./OpenTerminalControl";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
@@ -192,6 +193,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           environment: density === "full" && visible.environment,
           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
           scripts: visible.scripts && props.activeProjectScripts !== undefined,
+          terminal: visible.terminal && props.gitCwd !== null,
           branch: offersGit && folderIsRepo && visible.branch,
           // Without a branch selector, linked pull requests still need somewhere to show.
           pullRequests: !(offersGit && folderIsRepo) && visible.branch,
@@ -248,6 +250,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 onUpdateScript={props.onUpdateProjectScript}
                 onDeleteScript={props.onDeleteProjectScript}
               />
+            ) : null,
+          terminal:
+            show.terminal && props.gitCwd ? (
+              <OpenTerminalControl environmentId={props.environmentId} cwd={props.gitCwd} />
             ) : null,
           branch:
             show.branch || show.pullRequests ? (

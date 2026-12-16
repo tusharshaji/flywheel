@@ -133,6 +133,7 @@ import {
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
+import { CollapsibleSectionHeader } from "./ui/collapsible-section-header";
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -218,6 +219,8 @@ import {
   planSidebarThreadDrop,
   reduceSidebarProjectScopeMenuState,
   resolveAdjacentThreadId,
+  resolveThreadLastVisitedAt,
+  resolveThreadStatusPill,
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
@@ -373,6 +376,7 @@ const REVEAL_ROW_CLASS_NAME =
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const INACTIVE_EXPANDED_KEY = "t3code:sidebar:inactive-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -490,6 +494,12 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
+  const [inactiveExpanded, setInactiveExpanded] = useLocalStorage(
+    INACTIVE_EXPANDED_KEY,
+    true,
+    Schema.Boolean,
+  );
+  const threadLastVisitedAtById = useUiStateStore((store) => store.threadLastVisitedAtById);
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -518,8 +528,29 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const { pinnedThreads, workingThreads, snoozedThreads, settledThreads } = partition;
+  // Inactive: an active thread with no status to show (not running, nothing pending or unseen).
+  const inactiveThreads = partition.activeThreads.filter(
+    (thread) =>
+      resolveThreadStatusPill({
+        thread: {
+          ...thread,
+          lastVisitedAt: resolveThreadLastVisitedAt(
+            thread.lastVisitedAt,
+            threadLastVisitedAtById[threadShellKey(thread)],
+          ),
+        },
+      }) === null,
+  );
+  const hiddenInactiveKeys = new Set(
+    inactiveExpanded
+      ? []
+      : inactiveThreads.map(threadShellKey).filter((key) => key !== routeRowThreadKey),
+  );
+  const activeThreads =
+    hiddenInactiveKeys.size === 0
+      ? partition.activeThreads
+      : partition.activeThreads.filter((thread) => !hiddenInactiveKeys.has(threadShellKey(thread)));
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -589,7 +620,7 @@ function useSidebarThreads(input: {
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
-    [activeThreads, "active"],
+    [partition.activeThreads, "active"],
     [workingThreads, "working"],
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
@@ -599,9 +630,13 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     threads,
+    activeThreads,
+    inactiveCount: inactiveThreads.length,
+    inactiveExpanded,
+    toggleInactive: () => setInactiveExpanded((value) => !value),
     searchableThreads: [
       ...pinnedThreads,
-      ...activeThreads,
+      ...partition.activeThreads,
       ...workingThreads,
       ...snoozedThreads,
       ...settledThreads,
@@ -1366,6 +1401,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedThreads,
     draggableThreadKeys,
     activeThreads,
+    inactiveCount,
+    inactiveExpanded,
+    toggleInactive,
     workingThreads,
     snoozedThreads,
     settledThreads,
@@ -2122,7 +2160,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const canShowEmptyState =
     !isSearchingThreads &&
     !hasProjectFolders &&
-    pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
+    pinnedThreads.length +
+      activeThreads.length +
+      inactiveCount +
+      workingThreads.length +
+      snoozedThreads.length ===
       0 &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
   const showEmptyState = useComposerDraftStore(
@@ -3555,6 +3597,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {inactiveCount > 0 && !isSearchingThreads ? (
+              <div className="mx-0.5 mt-1">
+                <CollapsibleSectionHeader
+                  expanded={inactiveExpanded}
+                  onClick={toggleInactive}
+                  data-testid="sidebar-inactive-toggle"
+                  accessory={<span className="font-normal tabular-nums">{inactiveCount}</span>}
+                >
+                  {gt({ context: "sidebar section" })`Inactive`}
+                </CollapsibleSectionHeader>
+              </div>
+            ) : null}
           </SidebarGroup>
         }
       >

@@ -476,6 +476,7 @@ const buildAvailableEditors = Effect.fn("externalLauncher.buildAvailableEditors"
   const available: EditorId[] = [];
 
   for (const editor of EDITORS) {
+    if (editor.id === "terminal") continue;
     if (editor.commands === null) {
       if ((yield* resolveUsableFileManagerCommand(platform, env)) !== undefined) {
         available.push(editor.id);
@@ -596,6 +597,10 @@ const resolveEditorLaunch = Effect.fn("resolveEditorLaunch")(function* (
     };
   }
 
+  if (editorDef.id === "terminal") {
+    return yield* resolveTerminalLaunch(input, platform, env);
+  }
+
   if (editorDef.id !== "file-manager") {
     return yield* new ExternalLauncherUnsupportedEditorError({ editor: input.editor });
   }
@@ -665,6 +670,81 @@ function powerShellFileManagerLaunch(
     args: [...POWERSHELL_ARGUMENTS_PREFIX, encodeUtf16LeBase64(source)],
   };
 }
+
+function buildWindowsTerminalPowerShellSource(input: LaunchEditorInput): string {
+  const shell =
+    input.shell === "cmd"
+      ? "'cmd.exe'"
+      : "$(if (Get-Command pwsh.exe -ErrorAction SilentlyContinue) { 'pwsh.exe' } else { 'powershell.exe' })";
+  const placement =
+    input.window === undefined
+      ? ""
+      : `'--pos', '${input.window.x},${input.window.y}', '--size', '${input.window.columns},${input.window.rows}', `;
+  // Start-Process joins arguments unquoted, so the folder is quoted here. A trailing backslash would
+  // escape that quote, and Windows Terminal reads a bare ';' as a command separator.
+  return [
+    "$ProgressPreference = 'SilentlyContinue'",
+    `$dir = ${escapePowerShellStringLiteral(normalizeWindowsFileManagerPath(input.cwd))}`,
+    `$shell = ${shell}`,
+    "if (Get-Command wt.exe -ErrorAction SilentlyContinue) {",
+    "  $wtDir = $dir.TrimEnd('\\')",
+    "  if ($wtDir.EndsWith(':')) { $wtDir += '\\.' }",
+    "  $wtDir = $wtDir.Replace(';', '\\;')",
+    `  Start-Process wt.exe -ArgumentList @('-w', 'new', ${placement}'-d', ('"' + $wtDir + '"'), $shell)`,
+    "} else {",
+    "  Start-Process $shell -WorkingDirectory $dir",
+    "}",
+  ].join("\n");
+}
+
+const LINUX_TERMINALS = [
+  { command: "gnome-terminal", directoryArg: "--working-directory=", geometry: true },
+  { command: "xfce4-terminal", directoryArg: "--working-directory=", geometry: true },
+  { command: "konsole", directoryArg: "--workdir=", geometry: false },
+] as const;
+
+const resolveTerminalLaunch = Effect.fn("resolveTerminalLaunch")(function* (
+  input: LaunchEditorInput,
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv,
+): Effect.fn.Return<
+  EditorLaunch,
+  ExternalLauncherError,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> {
+  const target = input.cwd;
+  if (platform === "win32") {
+    return {
+      editor: "terminal",
+      target,
+      command: resolvePowerShellPath(env),
+      args: [
+        ...POWERSHELL_ARGUMENTS_PREFIX,
+        encodeUtf16LeBase64(buildWindowsTerminalPowerShellSource(input)),
+      ],
+      detached: WINDOWS_POWERSHELL_DETACHED,
+    };
+  }
+  if (platform === "darwin") {
+    return { editor: "terminal", target, command: "open", args: ["-a", "Terminal", target] };
+  }
+  for (const terminal of LINUX_TERMINALS) {
+    if (!(yield* isCommandAvailable(terminal.command, { env }))) continue;
+    const window = input.window;
+    return {
+      editor: "terminal",
+      target,
+      command: terminal.command,
+      args: [
+        `${terminal.directoryArg}${target}`,
+        ...(terminal.geometry && window !== undefined
+          ? [`--geometry=${window.columns}x${window.rows}+${window.x}+${window.y}`]
+          : []),
+      ],
+    };
+  }
+  return yield* new ExternalLauncherUnsupportedEditorError({ editor: "terminal" });
+});
 
 function normalizeWindowsFileManagerPath(target: string): string {
   return target.replaceAll("/", "\\");

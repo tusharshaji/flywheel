@@ -146,11 +146,25 @@ export const EDITORS = [
     jetbrainsProductCode: "WS",
   },
   { id: "file-manager", label: "File Manager", commands: null, launchStyle: "direct-path" },
+  // Opens a shell window in the folder; never listed among available editors.
+  { id: "terminal", label: "Terminal", commands: null, launchStyle: "direct-path" },
   { id: "devin", label: "Devin", commands: ["devin-desktop"], launchStyle: "goto" },
 ] as const satisfies ReadonlyArray<EditorDefinition>;
 
 export const EditorId = Schema.Literals(EDITORS.map((e) => e.id));
 export type EditorId = typeof EditorId.Type;
+
+export const TerminalShell = Schema.Literals(["powershell", "cmd"]);
+export type TerminalShell = typeof TerminalShell.Type;
+
+/** Top-left corner in physical screen pixels, size in character cells. */
+export const TerminalWindowPlacement = Schema.Struct({
+  x: Schema.Int,
+  y: Schema.Int,
+  columns: PositiveInt,
+  rows: PositiveInt,
+});
+export type TerminalWindowPlacement = typeof TerminalWindowPlacement.Type;
 
 export const FileManagerRevealKind = Schema.Literals(["finder", "file-explorer", "files"]);
 export type FileManagerRevealKind = typeof FileManagerRevealKind.Type;
@@ -170,6 +184,10 @@ export const LaunchEditorInput = Schema.Struct({
   projectRoot: Schema.optional(TrimmedNonEmptyString),
   /** Only for file-manager; requires the server's shellRevealInFileManager capability. */
   reveal: Schema.optional(Schema.Boolean),
+  /** Only for terminal, on Windows; the default is PowerShell. */
+  shell: Schema.optional(TerminalShell),
+  /** Only for terminal: where to place the new window, when the platform's terminal allows it. */
+  window: Schema.optional(TerminalWindowPlacement),
 });
 export type LaunchEditorInput = typeof LaunchEditorInput.Type;
 
