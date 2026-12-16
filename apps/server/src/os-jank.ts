@@ -302,7 +302,8 @@ export const expandHomePath = Effect.fn(function* (input: string) {
 export const resolveBaseDir = Effect.fn(function* (raw: string | undefined) {
   const { join, resolve } = yield* Path.Path;
   if (!raw || raw.trim().length === 0) {
-    return join(yield* HostProcess.HomeDirectory, ".t3");
+    // Flywheel fork: its own home, so an installed T3 Code is never touched.
+    return join(yield* HostProcess.HomeDirectory, ".flywheel");
   }
   return resolve(yield* expandHomePath(raw.trim()));
 });
