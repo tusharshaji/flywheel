@@ -1,0 +1,86 @@
+import type { EnvironmentId, ModelSelection, ThreadId } from "@t3tools/contracts";
+
+import type { ProviderInstanceEntry } from "../providerInstances";
+import {
+  buildFlywheelContract,
+  resolveProfile,
+  resolveRoleTargets,
+  selectedTasks,
+  stripFlywheelMarkup,
+} from "./flywheelModel";
+import { flywheelThreadKey, useFlywheelStore, withEvent, type FlywheelRun } from "./flywheelStore";
+
+export function describeSelection(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  selection: ModelSelection,
+) {
+  const entry = entries.find((candidate) => candidate.instanceId === selection.instanceId);
+  const model = entry?.models.find((candidate) => candidate.slug === selection.model);
+  return {
+    modelLabel: model?.name ?? selection.model,
+    providerLabel: entry?.displayName ?? String(selection.instanceId),
+  };
+}
+
+/**
+ * Called with the text about to be sent. While Flywheel is armed and the thread has no live run,
+ * this starts a run and appends the session contract; otherwise the text goes out unchanged.
+ */
+export function applyFlywheelToOutgoingText(input: {
+  readonly text: string;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly lead: ModelSelection;
+  readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+}): string {
+  const store = useFlywheelStore.getState();
+  if (!store.armed) return input.text;
+  const threadKey = flywheelThreadKey(input.environmentId, input.threadId);
+  const existing = store.runs[threadKey];
+  if (existing && existing.status !== "ended") return input.text;
+
+  const { config } = store;
+  const objective = stripFlywheelMarkup(input.text);
+  const profile = resolveProfile(config, objective);
+  const tasks = selectedTasks(config, profile);
+  const describe = (selection: ModelSelection) =>
+    describeSelection(input.providerInstanceEntries, selection);
+  const lead = describe(input.lead);
+  const contract = buildFlywheelContract({
+    config,
+    profile,
+    tasks,
+    roles: resolveRoleTargets({ config, lead: input.lead, describe }),
+    leadLabel: `${lead.providerLabel} · ${lead.modelLabel}`,
+  });
+  const now = Date.now();
+  const run: FlywheelRun = {
+    threadKey,
+    environmentId: input.environmentId,
+    threadId: input.threadId,
+    objective,
+    profile,
+    startedAt: now,
+    deadlineAt: config.duration.kind === "minutes" ? now + config.duration.minutes * 60_000 : null,
+    maxIterations: config.maxIterations,
+    iteration: 1,
+    status: "running",
+    statusDetail: null,
+    lead: input.lead,
+    originalLead: input.lead,
+    pendingSwitch: null,
+    lowEffort: false,
+    handledMessageIds: [],
+    events: [],
+    decisions: [],
+    panelOpen: true,
+  };
+  store.putRun(
+    withEvent(
+      run,
+      `Started ${config.profile === "auto" ? `Auto → ${profile}` : profile} session`,
+      `${lead.providerLabel} · ${lead.modelLabel} leads. ${tasks.length ? `Focus: ${tasks.join(", ")}.` : ""}`,
+    ),
+  );
+  return `${input.text.trimEnd()}\n\n${contract}`;
+}

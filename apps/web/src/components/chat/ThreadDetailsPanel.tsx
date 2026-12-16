@@ -31,6 +31,7 @@ import {
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
+import { FlywheelRunPanel } from "../../flywheel/FlywheelRunPanel";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import {
@@ -204,6 +205,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           repositories: offersGit && density !== "essential" && visible.gitActions,
         };
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
+          flywheel:
+            visible.flywheel && !props.draftId ? (
+              <FlywheelRunPanel environmentId={props.environmentId} threadId={props.threadId} />
+            ) : null,
           environment: show.environment ? (
             <BranchToolbar
               layout="panel"

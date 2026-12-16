@@ -340,6 +340,12 @@ import {
 } from "./preparingComposerImages";
 import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
 import { ComposerControlsBar } from "./ComposerControlsBar";
+import {
+  FlywheelComposerButton,
+  FlywheelTray,
+  PromptmaxxingButton,
+} from "../../flywheel/FlywheelComposer";
+import { flywheelThreadKey, useFlywheelRun, useFlywheelStore } from "../../flywheel/flywheelStore";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
@@ -2898,6 +2904,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : composerControlsCollapsed
       ? 0
       : expandedControlsIconOnlyBlockCount;
+  const flywheelArmed = useFlywheelStore((state) => state.armed);
+  const flywheelRun = useFlywheelRun(
+    activeThreadId ? flywheelThreadKey(environmentId, activeThreadId) : null,
+  );
+  const showFlywheelTray =
+    flywheelArmed && (flywheelRun === null || flywheelRun.status === "ended");
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
@@ -4235,6 +4247,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
+          {showFlywheelTray ? (
+            <FlywheelTray
+              idea={prompt}
+              context={{
+                environmentId,
+                workspaceCwd: gitCwd ?? null,
+                lead: selectedModelSelection,
+                instanceEntries: providerInstanceEntries,
+                modelOptionsByInstance,
+                keybindings,
+              }}
+            />
+          ) : null}
           <ReadAloudBar />
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
@@ -4613,7 +4638,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton && !dictationTakesFooter ? (
-                  <div className="me-2">{composerAttachButton}</div>
+                  <div className="me-1">{composerAttachButton}</div>
+                ) : null}
+                {!dictationTakesFooter ? (
+                  <div className="me-2">
+                    <PromptmaxxingButton
+                      prompt={prompt}
+                      disabled={projectSelectionRequired}
+                      onApply={(brief) => editPromptFromTraitsStable(() => brief)}
+                    />
+                  </div>
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
@@ -4632,6 +4666,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       dictationTakesFooter && "hidden",
                     )}
                   >
+                    <FlywheelComposerButton
+                      environmentId={environmentId}
+                      threadId={activeThreadId ?? null}
+                    />
                     {composerControls}
                   </div>
                   <ComposerFooterPrimaryActions
@@ -4723,6 +4761,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       !restingControlsVisible && "invisible",
                     )}
                   >
+                    <FlywheelComposerButton
+                      environmentId={environmentId}
+                      threadId={activeThreadId ?? null}
+                    />
                     {composerControls}
                   </div>
                 </div>

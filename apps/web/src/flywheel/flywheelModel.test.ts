@@ -1,0 +1,173 @@
+import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  buildBriefSections,
+  buildFlywheelContract,
+  decideReserveRoute,
+  decodeFlywheelConfig,
+  DEFAULT_FLYWHEEL_CONFIG,
+  parseDecisions,
+  parseLeadStatus,
+  resolveRoleTargets,
+  suggestProfile,
+  type QuotaReading,
+} from "./flywheelModel";
+
+const selection = (instanceId: string, model: string) =>
+  ({ instanceId: instanceId as ProviderInstanceId, model }) as ModelSelection;
+const codex = selection("codex", "gpt-6.3-astra");
+const claude = selection("claudeAgent", "claude-opus-5-5");
+
+describe("flywheel profiles and briefs", () => {
+  it.each([
+    ["Fix the crash when the login form submits", "debugging"],
+    ["Write a cover letter for a design role", "writing"],
+    ["Redesign the mobile checkout layout", "frontend"],
+    ["Speed up the slow SQL query behind /api/orders", "backend"],
+    ["Build a web app for tracking habits", "fullStack"],
+    ["hello", "auto"],
+  ])("suggests a profile for %s", (idea, profile) => {
+    expect(suggestProfile(idea)).toBe(profile);
+  });
+
+  it("frames the brief with a persona that fits the idea, not a generic engineer", () => {
+    const writing = buildBriefSections({
+      idea: "Draft an email to my landlord about the broken heater",
+      profile: "writing",
+      tasks: ["Draft"],
+      autonomy: "build",
+    });
+    expect(writing.role).toContain("professional correspondence");
+    expect(writing.role).not.toContain("engineer");
+
+    const checkout = buildBriefSections({
+      idea: "Improve the checkout payment form",
+      profile: "frontend",
+      tasks: ["Accessibility", "Error states"],
+      autonomy: "consult",
+    });
+    expect(checkout.role).toContain("checkout");
+    expect(checkout.focus).toBe("Focus on accessibility, error states.");
+    expect(checkout.constraints).toContain("Do not edit files");
+  });
+});
+
+describe("flywheel session contract", () => {
+  it("names each enabled role's exact delegate target and leaves disabled roles out", () => {
+    const config = {
+      ...DEFAULT_FLYWHEEL_CONFIG,
+      roles: DEFAULT_FLYWHEEL_CONFIG.roles.map((role) =>
+        role.id === "reviewer"
+          ? { ...role, model: claude }
+          : role.id === "backend"
+            ? { ...role, enabled: false }
+            : role,
+      ),
+    };
+    const roles = resolveRoleTargets({
+      config,
+      lead: codex,
+      describe: (s) => ({ modelLabel: s.model, providerLabel: String(s.instanceId) }),
+    });
+    const contract = buildFlywheelContract({
+      config,
+      profile: "frontend",
+      tasks: ["Accessibility"],
+      roles,
+      leadLabel: "Codex · gpt-6.3-astra",
+    });
+    expect(contract).toContain('providerInstanceId: "claudeAgent", model: "claude-opus-5-5"');
+    expect(contract).toContain("UI specialist");
+    expect(contract).not.toContain("Backend specialist");
+    expect(contract).toContain("FLYWHEEL: continue");
+  });
+});
+
+describe("parsing the lead's replies", () => {
+  it("reads the status line near the end of a reply", () => {
+    expect(parseLeadStatus("Done.\n\n**FLYWHEEL: complete**")).toEqual({
+      status: "complete",
+      detail: null,
+    });
+    expect(parseLeadStatus("Need a token.\nFLYWHEEL: blocked: missing API key")).toEqual({
+      status: "blocked",
+      detail: "missing API key",
+    });
+    expect(parseLeadStatus("No marker here.")).toBeNull();
+  });
+
+  it("extracts decision lines and their reasons", () => {
+    const text = [
+      "- **Decision:** Use the existing Button — Why: it already handles focus rings",
+      "> Decision: Defer the migration | Why: needs a backup first",
+      "Decision: Keep the API",
+      "Decision: Split the store. Why: two writers raced",
+    ].join("\n");
+    expect(parseDecisions(text)).toEqual([
+      { what: "Use the existing Button", why: "it already handles focus rings" },
+      { what: "Defer the migration", why: "needs a backup first" },
+      { what: "Keep the API", why: null },
+      { what: "Split the store", why: "two writers raced" },
+    ]);
+  });
+});
+
+describe("reserve routing", () => {
+  const readings = new Map<string, QuotaReading>();
+  const read = (s: ModelSelection) =>
+    readings.get(String(s.instanceId)) ?? { session: null, weekly: null, unknown: true };
+  const base = {
+    current: codex,
+    candidates: [claude],
+    reserves: DEFAULT_FLYWHEEL_CONFIG.reserves,
+    read,
+    label: (s: ModelSelection) => s.model,
+  };
+
+  it("keeps the lead above its reserves and conserves near them", () => {
+    readings.set("codex", { session: 60, weekly: 80, unknown: false });
+    expect(decideReserveRoute(base)).toEqual({ kind: "keep", lowEffort: false });
+    readings.set("codex", { session: 24, weekly: 80, unknown: false });
+    expect(decideReserveRoute(base)).toEqual({ kind: "keep", lowEffort: true });
+  });
+
+  it("switches to a model with separate room when the five-hour window hits its reserve", () => {
+    readings.set("codex", { session: 13, weekly: 82, unknown: false });
+    readings.set("claudeAgent", { session: 100, weekly: 89, unknown: false });
+    const decision = decideReserveRoute(base);
+    expect(decision.kind).toBe("switch");
+    expect(decision.kind === "switch" && decision.to).toEqual(claude);
+  });
+
+  it("pauses when no approved model has room, or when asked to", () => {
+    readings.set("codex", { session: 82, weekly: 10, unknown: false });
+    readings.set("claudeAgent", { session: 5, weekly: 50, unknown: false });
+    expect(decideReserveRoute(base).kind).toBe("pause");
+    readings.set("claudeAgent", { session: 90, weekly: 90, unknown: false });
+    expect(
+      decideReserveRoute({ ...base, reserves: { ...base.reserves, onReserve: "pause" } }).kind,
+    ).toBe("pause");
+  });
+});
+
+describe("stored config", () => {
+  it("keeps built-in roles, restores custom ones and drops malformed values", () => {
+    const config = decodeFlywheelConfig({
+      profile: "nonsense",
+      duration: { kind: "untilFinished" },
+      subagents: { mode: "limit", max: 99, concurrent: 0 },
+      roles: [
+        { id: "ui", enabled: false },
+        { id: "custom-1", name: "Security reviewer", mission: "Threats", enabled: true },
+        { id: "custom-2", name: "" },
+      ],
+    });
+    expect(config.profile).toBe("auto");
+    expect(config.duration).toEqual({ kind: "untilFinished" });
+    expect(config.subagents).toEqual({ mode: "limit", max: 12, concurrent: 1 });
+    expect(config.roles.find((role) => role.id === "ui")?.enabled).toBe(false);
+    expect(config.roles.map((role) => role.name)).toContain("Security reviewer");
+    expect(config.roles).toHaveLength(5);
+  });
+});

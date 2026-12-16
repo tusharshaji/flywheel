@@ -162,6 +162,7 @@ import type {
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ProviderInstanceEntry } from "../../providerInstances";
+import { applyFlywheelToOutgoingText } from "../../flywheel/flywheelSend";
 import type { SessionPhase } from "../../types";
 import type { DraftSessionState } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
@@ -1165,7 +1166,16 @@ export function useComposerSend(input: ComposerSendInput) {
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      text:
+        multipleModelSelections === null && messageTextForSend
+          ? applyFlywheelToOutgoingText({
+              text: messageTextForSend,
+              environmentId,
+              threadId: threadIdForSend,
+              lead: ctxSelectedModelSelection,
+              providerInstanceEntries,
+            })
+          : messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
     });
     if (
       isCurrentRouteThread() &&

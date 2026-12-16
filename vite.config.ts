@@ -624,6 +624,8 @@ export default defineConfig({
           "**/{test-fixtures,*TestFixtures}.ts",
           "apps/mobile/src/features/development/**",
           "packages/client-runtime/src/rpc/**",
+          // Flywheel fork: its own UI is English-only until it is worth translating.
+          "apps/web/src/flywheel/**",
         ],
         rules: { "t3code/no-untranslated-copy": "error" },
       },

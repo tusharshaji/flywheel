@@ -1,0 +1,349 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type {
+  EnvironmentId,
+  ModelSelection,
+  OrchestrationV2ThreadShell,
+  ServerProvider,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { ChevronDownIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { cn } from "~/lib/utils";
+import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
+import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
+import { Button } from "../components/ui/button";
+import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
+import { useThreadRelationshipShells } from "../state/entities";
+import { useEnvironmentProviders } from "../state/environments";
+import { FlywheelIcon } from "./FlywheelIcon";
+import { profileLabel } from "./flywheelModel";
+import { describeSelection } from "./flywheelSend";
+import {
+  flywheelThreadKey,
+  useFlywheelRun,
+  useFlywheelStore,
+  withEvent,
+  type FlywheelRun,
+} from "./flywheelStore";
+
+/** Coarse clock for remaining time; a minute is the finest step the panel shows. */
+function useMinuteClock(active: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- wall-clock time is external state; ticks only while a run is live
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+function formatMinutes(ms: number) {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+function statusLabel(run: FlywheelRun) {
+  if (run.status === "running") return `Iteration ${run.iteration}`;
+  if (run.status === "paused") return "Paused";
+  if (run.status === "awaitingApproval") return "Needs approval";
+  return "Ended";
+}
+
+function ModelBadge(props: {
+  readonly entries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly selection: ModelSelection;
+}) {
+  const entry = props.entries.find(
+    (candidate) => candidate.instanceId === props.selection.instanceId,
+  );
+  const described = describeSelection(props.entries, props.selection);
+  return (
+    <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
+      {entry ? (
+        <ProviderInstanceIcon
+          driverKind={entry.driverKind}
+          displayName={entry.displayName}
+          accentColor={entry.accentColor}
+          size="compact"
+        />
+      ) : null}
+      <span className="truncate">{described.modelLabel}</span>
+    </span>
+  );
+}
+
+function Collapsible(props: {
+  readonly title: string;
+  readonly count: number;
+  readonly defaultOpen?: boolean;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(props.defaultOpen ?? false);
+  return (
+    <div className="grid">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-7 items-center justify-between rounded-md px-2.5 text-2xs font-medium text-muted-foreground hover:bg-accent/60"
+      >
+        <span>
+          {props.title} <span className="tabular-nums">{props.count}</span>
+        </span>
+        <ChevronDownIcon className={cn("size-3 transition-transform", !open && "-rotate-90")} />
+      </button>
+      {open ? <div className="grid gap-0.5 pb-1">{props.children}</div> : null}
+    </div>
+  );
+}
+
+function childStatus(shell: OrchestrationV2ThreadShell) {
+  if (shell.activeRunId !== null) return { label: "Working", tone: "text-primary" };
+  if (shell.pendingRuntimeRequest !== null)
+    return { label: "Waiting", tone: "text-warning-foreground" };
+  if (shell.status === "failed") return { label: "Failed", tone: "text-destructive-foreground" };
+  return { label: "Done", tone: "text-success-foreground" };
+}
+
+/** The Flywheel block in the thread details card: who is doing what, why, and what is left. */
+export function FlywheelRunPanel(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+}) {
+  const threadKey = flywheelThreadKey(props.environmentId, props.threadId);
+  const run = useFlywheelRun(threadKey);
+  const ref = scopeThreadRef(props.environmentId, props.threadId);
+  const related = useThreadRelationshipShells(ref);
+  const providers = (useEnvironmentProviders().get(props.environmentId) ?? []) as ServerProvider[];
+  const updateRun = useFlywheelStore((state) => state.updateRun);
+  const removeRun = useFlywheelStore((state) => state.removeRun);
+  const now = useMinuteClock(run !== null && run.status !== "ended");
+  if (run === null || !run.panelOpen) return null;
+
+  const entries = deriveProviderInstanceEntries(providers);
+  const children = related
+    .filter(
+      (shell) =>
+        shell.lineage.parentThreadId === props.threadId &&
+        DateTime.toEpochMillis(shell.createdAt) >= run.startedAt - 60_000,
+    )
+    .toReversed();
+  const label = (selection: ModelSelection) => {
+    const described = describeSelection(entries, selection);
+    return `${described.providerLabel} · ${described.modelLabel}`;
+  };
+  const time =
+    run.deadlineAt === null
+      ? `Until finished · ${formatMinutes(now - run.startedAt)} elapsed`
+      : run.status === "ended"
+        ? `Ran ${formatMinutes(Math.min(now, run.deadlineAt) - run.startedAt)}`
+        : `${formatMinutes(run.deadlineAt - now)} left`;
+  const live = run.status !== "ended";
+
+  return (
+    <ThreadDetailsSection
+      headingId="thread-details-flywheel-heading"
+      title="Flywheel"
+      actions={
+        <span className="flex items-center gap-0.5">
+          {run.status === "running" ? (
+            <Button
+              size="icon-micro"
+              variant="ghost-muted"
+              aria-label="Pause after this turn"
+              onClick={() =>
+                updateRun(threadKey, (current) =>
+                  withEvent(
+                    { ...current, status: "paused", statusDetail: "Paused by you." },
+                    "Paused by you",
+                  ),
+                )
+              }
+            >
+              <PauseIcon />
+            </Button>
+          ) : null}
+          {run.status === "paused" ? (
+            <Button
+              size="icon-micro"
+              variant="ghost-muted"
+              aria-label="Resume"
+              onClick={() =>
+                updateRun(threadKey, (current) =>
+                  withEvent(
+                    { ...current, status: "running", statusDetail: null, resumeRequested: true },
+                    "Resumed",
+                  ),
+                )
+              }
+            >
+              <PlayIcon />
+            </Button>
+          ) : null}
+          {live ? (
+            <Button
+              size="icon-micro"
+              variant="ghost-destructive"
+              aria-label="Stop the session"
+              onClick={() =>
+                updateRun(threadKey, (current) =>
+                  withEvent(
+                    { ...current, status: "ended", statusDetail: "Stopped by you." },
+                    "Session ended",
+                    "Stopped by you. The current turn, if any, finishes on its own.",
+                  ),
+                )
+              }
+            >
+              <SquareIcon />
+            </Button>
+          ) : (
+            <Button size="micro" variant="ghost-muted" onClick={() => removeRun(threadKey)}>
+              Clear
+            </Button>
+          )}
+        </span>
+      }
+    >
+      <div className="grid gap-2 text-xs">
+        <div className="grid gap-1 px-2.5">
+          <div className="flex items-center gap-1.5">
+            <FlywheelIcon className="size-3.5" />
+            <span className="font-medium">{profileLabel(run.profile)}</span>
+            <span
+              className={cn(
+                "rounded-sm px-1 text-2xs",
+                run.status === "running"
+                  ? "bg-success/12 text-success-foreground"
+                  : run.status === "ended"
+                    ? "bg-muted text-muted-foreground"
+                    : "bg-warning/16 text-warning-foreground",
+              )}
+            >
+              {statusLabel(run)}
+            </span>
+            <span className="ms-auto text-muted-foreground tabular-nums">{time}</span>
+          </div>
+          <p className="line-clamp-2 text-muted-foreground">{run.objective}</p>
+          {run.statusDetail ? <p className="text-foreground/80">{run.statusDetail}</p> : null}
+          {run.status === "awaitingApproval" && run.pendingSwitch ? (
+            <div className="flex flex-wrap items-center gap-1 rounded-md bg-accent/50 p-1.5">
+              <span className="min-w-0 flex-1">Switch the lead to {label(run.pendingSwitch)}?</span>
+              <Button
+                size="micro"
+                onClick={() =>
+                  updateRun(threadKey, (current) =>
+                    current.pendingSwitch
+                      ? withEvent(
+                          {
+                            ...current,
+                            lead: current.pendingSwitch,
+                            pendingSwitch: null,
+                            status: "running",
+                            statusDetail: null,
+                            resumeRequested: true,
+                          },
+                          `Switched lead to ${label(current.pendingSwitch)}`,
+                          "Approved by you.",
+                        )
+                      : current,
+                  )
+                }
+              >
+                Switch
+              </Button>
+              <Button
+                size="micro"
+                variant="ghost"
+                onClick={() =>
+                  updateRun(threadKey, (current) => ({
+                    ...current,
+                    pendingSwitch: null,
+                    status: "paused",
+                    statusDetail: "Paused at reserve.",
+                  }))
+                }
+              >
+                Pause
+              </Button>
+            </div>
+          ) : null}
+        </div>
+
+        <Collapsible title="Agents" count={children.length + 1} defaultOpen>
+          <div className="flex items-center gap-2 px-2.5 py-0.5">
+            <span className="w-16 shrink-0 font-medium">Lead</span>
+            <span className="min-w-0 flex-1 truncate text-foreground/80">
+              {live ? "Coordinating and verifying" : "Finished"}
+            </span>
+            <ModelBadge entries={entries} selection={run.lead} />
+          </div>
+          {children.map((child) => {
+            const state = childStatus(child);
+            const [role, ...rest] = child.title.split(":");
+            const hasRole = rest.length > 0 && (role?.length ?? 0) <= 28;
+            return (
+              <div key={child.id} className="flex items-center gap-2 px-2.5 py-0.5">
+                <span className="w-16 shrink-0 truncate font-medium">
+                  {hasRole ? role : "Subagent"}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-foreground/80">
+                  {hasRole ? rest.join(":").trim() : child.title}
+                </span>
+                <span className={cn("shrink-0", state.tone)}>{state.label}</span>
+                <ModelBadge entries={entries} selection={child.modelSelection} />
+              </div>
+            );
+          })}
+        </Collapsible>
+
+        <Collapsible
+          title="Decisions"
+          count={run.decisions.length}
+          defaultOpen={run.decisions.length > 0}
+        >
+          {run.decisions.length === 0 ? (
+            <p className="px-2.5 text-muted-foreground">
+              The lead logs each decision and its reason here.
+            </p>
+          ) : (
+            run.decisions.slice(0, 30).map((decision) => (
+              <div key={`${decision.at}:${decision.what}`} className="grid gap-0.5 px-2.5 py-1">
+                <span className="text-foreground/90">
+                  <span className="me-1 text-muted-foreground tabular-nums">
+                    #{decision.iteration}
+                  </span>
+                  {decision.what}
+                </span>
+                {decision.why ? (
+                  <span className="text-muted-foreground">Why: {decision.why}</span>
+                ) : null}
+              </div>
+            ))
+          )}
+        </Collapsible>
+
+        <Collapsible title="Activity" count={run.events.length}>
+          {run.events.slice(0, 40).map((event) => (
+            <div key={`${event.at}:${event.title}`} className="grid gap-0.5 px-2.5 py-1">
+              <span className="flex gap-1">
+                <span className="text-foreground/90">{event.title}</span>
+                <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">
+                  {new Date(event.at).toLocaleTimeString([], {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </span>
+              {event.detail ? <span className="text-muted-foreground">{event.detail}</span> : null}
+            </div>
+          ))}
+        </Collapsible>
+      </div>
+    </ThreadDetailsSection>
+  );
+}

@@ -1,0 +1,1137 @@
+import { minuteTick } from "@t3tools/client-runtime/clock";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type {
+  EnvironmentId,
+  ModelSelection,
+  ProviderInstanceId,
+  ServerProvider,
+  ThreadId,
+  UsageLimitSourceSnapshots,
+} from "@t3tools/contracts";
+import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import { createModelSelection } from "@t3tools/shared/model";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  GaugeIcon,
+  LayersIcon,
+  PlusIcon,
+  WandIcon,
+  Trash2Icon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
+import { useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+
+import { cn } from "~/lib/utils";
+import { ComposerBanner } from "../components/chat/ComposerBanner";
+import { useComposerMenuProps } from "../components/chat/composerEventScope";
+import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
+import { ProviderModelPicker } from "../components/chat/ProviderModelPicker";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Popover, PopoverPopup, PopoverTrigger } from "../components/ui/popover";
+import { Switch } from "../components/ui/switch";
+import { Textarea } from "../components/ui/textarea";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
+import { LimitWindows } from "../components/usage/UsageLimits";
+import type { ProviderInstanceEntry } from "../providerInstances";
+import { useRightPanelStore } from "../rightPanelStore";
+import { useServerConfigs } from "../state/entities";
+import { useEnvironmentProviders } from "../state/environments";
+import { FlywheelIcon } from "./FlywheelIcon";
+import {
+  BRIEF_SECTION_LABELS,
+  BRIEF_SECTIONS,
+  buildBriefSections,
+  composeBrief,
+  defaultBriefSectionsEnabled,
+  DURATION_PRESETS_MINUTES,
+  FLYWHEEL_PROFILE_TASKS,
+  FLYWHEEL_PROFILES,
+  formatDuration,
+  formatSubagents,
+  newCustomRoleId,
+  profileLabel,
+  resolveProfile,
+  selectedTasks,
+  suggestProfile,
+  toggleTask,
+  type BriefSectionId,
+  type BriefSections,
+  type FlywheelConfig,
+  type FlywheelReserveAction,
+} from "./flywheelModel";
+import { readQuota } from "./flywheelQuota";
+import { describeSelection } from "./flywheelSend";
+import { flywheelThreadKey, useFlywheelRun, useFlywheelStore } from "./flywheelStore";
+
+type PickerProps = ComponentProps<typeof ProviderModelPicker>;
+
+export interface FlywheelPickerContext {
+  readonly environmentId: EnvironmentId;
+  readonly workspaceCwd: string | null;
+  /** The chat's model, which leads every Flywheel session. */
+  readonly lead: ModelSelection;
+  readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly modelOptionsByInstance: PickerProps["modelOptionsByInstance"];
+  readonly keybindings?: PickerProps["keybindings"];
+}
+
+const EMPTY_SOURCES: UsageLimitSourceSnapshots = [];
+
+function useConfig() {
+  return [
+    useFlywheelStore((state) => state.config),
+    useFlywheelStore((state) => state.setConfig),
+  ] as const;
+}
+
+function useUsageInputs(environmentId: EnvironmentId) {
+  const providers = (useEnvironmentProviders().get(environmentId) ?? []) as ServerProvider[];
+  const sources = useServerConfigs().get(environmentId)?.usageLimitSources ?? EMPTY_SOURCES;
+  return { providers, sources };
+}
+
+// Composer button: arms Flywheel, or shows and hides a live session's panel.
+
+export function FlywheelComposerButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId | null;
+}) {
+  const armed = useFlywheelStore((state) => state.armed);
+  const setArmed = useFlywheelStore((state) => state.setArmed);
+  const updateRun = useFlywheelStore((state) => state.updateRun);
+  const setThreadPanelOpen = useRightPanelStore((state) => state.setThreadPanelOpen);
+  const threadKey = props.threadId ? flywheelThreadKey(props.environmentId, props.threadId) : null;
+  const run = useFlywheelRun(threadKey);
+  const live = run !== null && run.status !== "ended";
+  const label = live
+    ? run.panelOpen
+      ? "Hide Flywheel panel"
+      : "Show Flywheel panel"
+    : armed
+      ? "Turn Flywheel off"
+      : "Turn Flywheel on";
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant={armed || live ? "ghost" : "ghost-muted"}
+            size="compact"
+            aria-pressed={live ? run.panelOpen : armed}
+            aria-label={label}
+            data-pressed={(live ? run.panelOpen : armed) ? "" : undefined}
+            className="relative"
+            onClick={() => {
+              if (live && threadKey && props.threadId) {
+                const open = !run.panelOpen;
+                updateRun(threadKey, (current) => ({ ...current, panelOpen: open }));
+                if (open) {
+                  const ref = scopeThreadRef(props.environmentId, props.threadId);
+                  setThreadPanelOpen(ref, "inline", true);
+                }
+                return;
+              }
+              setArmed(!armed);
+            }}
+          />
+        }
+      >
+        <FlywheelIcon className="size-3.5" />
+        <span className="hidden sm:inline">Flywheel</span>
+        {live ? (
+          <span
+            aria-hidden
+            className={cn(
+              "absolute end-0.5 top-0.5 size-1.5 rounded-full",
+              run.status === "running" ? "bg-success" : "bg-warning",
+            )}
+          />
+        ) : null}
+      </TooltipTrigger>
+      <TooltipPopup side="top">{label}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+// The tray: quick menus above the composer while Flywheel is armed.
+
+function TrayChip(props: {
+  readonly icon: ReactNode;
+  readonly label: string;
+  readonly value?: ReactNode;
+  readonly children: ReactNode;
+  readonly width?: "sm" | "md" | "lg";
+}) {
+  const menuProps = useComposerMenuProps();
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button type="button" variant="ghost-muted" size="xs" />}>
+        <span className="text-muted-foreground [&>svg]:size-3.5">{props.icon}</span>
+        <span>{props.label}</span>
+        {props.value !== undefined ? (
+          <span className="max-w-40 truncate text-foreground/80">{props.value}</span>
+        ) : null}
+        <ChevronDownIcon className="size-3 opacity-60" />
+      </PopoverTrigger>
+      <PopoverPopup
+        side="top"
+        align="start"
+        padding="compact"
+        width={props.width ?? "md"}
+        className="max-h-[min(34rem,70dvh)] overflow-y-auto"
+        {...menuProps}
+      >
+        {props.children}
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+function SectionLabel({ children }: { readonly children: ReactNode }) {
+  return <div className="px-1 pb-1 font-medium text-muted-foreground text-xs">{children}</div>;
+}
+
+function Choice(props: {
+  readonly selected: boolean;
+  readonly title: ReactNode;
+  readonly description?: ReactNode;
+  readonly onSelect: () => void;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-md border border-transparent",
+        props.selected && "border-border bg-accent/40",
+      )}
+    >
+      <button
+        type="button"
+        role="radio"
+        aria-checked={props.selected}
+        onClick={props.onSelect}
+        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-start hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-foreground text-sm">{props.title}</span>
+          {props.description ? (
+            <span className="block text-muted-foreground text-xs">{props.description}</span>
+          ) : null}
+        </span>
+        {props.selected ? <CheckIcon className="mt-0.5 size-3.5 shrink-0" /> : null}
+      </button>
+      {props.selected && props.children ? <div className="px-2 pb-2">{props.children}</div> : null}
+    </div>
+  );
+}
+
+function Segmented<T extends string>(props: {
+  readonly value: T;
+  readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
+  readonly onChange: (value: T) => void;
+  readonly label: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={props.label} className="flex rounded-lg bg-input/40 p-0.5">
+      {props.options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === props.value}
+          onClick={() => props.onChange(option.value)}
+          className={cn(
+            "h-6 flex-1 rounded-md px-2 text-muted-foreground text-xs hover:text-foreground",
+            option.value === props.value && "bg-input/72 text-foreground",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function NumberInput(props: {
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly label: string;
+  readonly onChange: (value: number) => void;
+  readonly suffix?: string;
+}) {
+  return (
+    <label className="flex items-center justify-between gap-2 text-xs">
+      <span className="text-muted-foreground">{props.label}</span>
+      <span className="flex items-center gap-1">
+        <Input
+          type="number"
+          size="sm"
+          min={props.min}
+          max={props.max}
+          value={props.value}
+          aria-label={props.label}
+          className="w-16"
+          onChange={(event) => {
+            const next = Number(event.currentTarget.value);
+            if (Number.isFinite(next))
+              props.onChange(Math.min(props.max, Math.max(props.min, Math.round(next))));
+          }}
+        />
+        {props.suffix ? <span className="text-muted-foreground">{props.suffix}</span> : null}
+      </span>
+    </label>
+  );
+}
+
+function ProfileMenu({ idea }: { readonly idea: string }) {
+  const [config, setConfig] = useConfig();
+  const [custom, setCustom] = useState("");
+  const profile = resolveProfile(config, idea);
+  const tasks = selectedTasks(config, profile);
+  const suggestion = suggestProfile(idea);
+  const unselected = FLYWHEEL_PROFILE_TASKS[profile].filter((task) => !tasks.includes(task));
+  return (
+    <div className="grid gap-3">
+      <div role="radiogroup" aria-label="Profile" className="grid gap-0.5">
+        <SectionLabel>Profile</SectionLabel>
+        {FLYWHEEL_PROFILES.map((entry) => (
+          <Choice
+            key={entry.id}
+            selected={config.profile === entry.id}
+            title={
+              entry.id === "auto" && idea.trim() && suggestion !== "auto"
+                ? `Auto · ${profileLabel(suggestion)}`
+                : entry.label
+            }
+            description={entry.description}
+            onSelect={() => setConfig((current) => ({ ...current, profile: entry.id }))}
+          />
+        ))}
+      </div>
+      <div className="grid gap-1.5">
+        <SectionLabel>{profileLabel(profile)} tasks</SectionLabel>
+        {tasks.length ? (
+          <ul className="flex flex-wrap gap-1 px-1" aria-label="Selected tasks">
+            {tasks.map((task) => (
+              <li key={task}>
+                <button
+                  type="button"
+                  aria-label={`Remove ${task}`}
+                  onClick={() => setConfig((current) => toggleTask(current, profile, task))}
+                  className="group/chip inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs hover:border-destructive/40 hover:text-muted-foreground"
+                >
+                  <span className="group-hover/chip:line-through">{task}</span>
+                  <XIcon className="size-3 opacity-0 group-hover/chip:opacity-70" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-1 text-muted-foreground text-xs">
+            No tasks selected. The lead plans freely.
+          </p>
+        )}
+        {unselected.length ? (
+          <div className="flex flex-wrap gap-1 px-1" aria-label="Add tasks">
+            {unselected.map((task) => (
+              <button
+                key={task}
+                type="button"
+                onClick={() => setConfig((current) => toggleTask(current, profile, task))}
+                className="inline-flex h-6 items-center gap-1 rounded-md border border-dashed border-border px-2 text-muted-foreground text-xs hover:text-foreground"
+              >
+                <PlusIcon className="size-3" />
+                {task}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <form
+          className="flex gap-1 px-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const task = custom.trim();
+            if (!task || tasks.includes(task)) return;
+            setConfig((current) => toggleTask(current, profile, task));
+            setCustom("");
+          }}
+        >
+          <Input
+            size="sm"
+            value={custom}
+            placeholder="Add your own task"
+            aria-label="Add your own task"
+            onChange={(event) => setCustom(event.currentTarget.value)}
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={!custom.trim()}>
+            Add
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function DurationMenu() {
+  const [config, setConfig] = useConfig();
+  const minutes = config.duration.kind === "minutes" ? config.duration.minutes : null;
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1.5">
+        <SectionLabel>Duration</SectionLabel>
+        <div className="grid grid-cols-4 gap-1 px-1">
+          {DURATION_PRESETS_MINUTES.map((value) => (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant={minutes === value ? "secondary" : "ghost"}
+              aria-pressed={minutes === value}
+              onClick={() =>
+                setConfig((current) => ({
+                  ...current,
+                  duration: { kind: "minutes", minutes: value },
+                }))
+              }
+            >
+              {formatDuration({ kind: "minutes", minutes: value })}
+            </Button>
+          ))}
+        </div>
+        <div className="px-1">
+          <Button
+            type="button"
+            size="sm"
+            className="w-full"
+            variant={config.duration.kind === "untilFinished" ? "secondary" : "outline"}
+            aria-pressed={config.duration.kind === "untilFinished"}
+            onClick={() =>
+              setConfig((current) => ({ ...current, duration: { kind: "untilFinished" } }))
+            }
+          >
+            Until the task is finished
+          </Button>
+        </div>
+        <div className="grid gap-1.5 px-1">
+          {minutes !== null ? (
+            <NumberInput
+              label="Custom length"
+              value={minutes}
+              min={1}
+              max={1440}
+              suffix="min"
+              onChange={(value) =>
+                setConfig((current) => ({
+                  ...current,
+                  duration: { kind: "minutes", minutes: value },
+                }))
+              }
+            />
+          ) : null}
+          <NumberInput
+            label="Iteration cap (0 = none)"
+            value={config.maxIterations}
+            min={0}
+            max={500}
+            onChange={(value) => setConfig((current) => ({ ...current, maxIterations: value }))}
+          />
+        </div>
+        <p className="px-1 text-muted-foreground text-xs">
+          {minutes !== null
+            ? "Finishes the task, then keeps improving and verifying until time runs out."
+            : "Stops as soon as the lead reports the objective done and verified."}
+        </p>
+      </div>
+      <div className="grid gap-1.5 px-1">
+        <SectionLabel>Autonomy</SectionLabel>
+        <Segmented
+          label="Autonomy"
+          value={config.autonomy}
+          options={[
+            { value: "build", label: "Build autonomously" },
+            { value: "consult", label: "Consult only" },
+          ]}
+          onChange={(autonomy) => setConfig((current) => ({ ...current, autonomy }))}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SubagentsMenu() {
+  const [config, setConfig] = useConfig();
+  const { subagents } = config;
+  return (
+    <div role="radiogroup" aria-label="Subagents" className="grid gap-0.5">
+      <SectionLabel>Subagents</SectionLabel>
+      <Choice
+        selected={subagents.mode === "asNeeded"}
+        title="Use subagents as needed"
+        description="The lead delegates when parallel or specialist work helps."
+        onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "asNeeded" } }))}
+      />
+      <Choice
+        selected={subagents.mode === "limit"}
+        title="Limit subagents"
+        description="Cap the total and how many run at once."
+        onSelect={() =>
+          setConfig((current) => ({
+            ...current,
+            subagents: { mode: "limit", max: 4, concurrent: 2 },
+          }))
+        }
+      >
+        {subagents.mode === "limit" ? (
+          <div className="grid gap-1.5">
+            <NumberInput
+              label="Total"
+              value={subagents.max}
+              min={1}
+              max={12}
+              onChange={(max) =>
+                setConfig((current) => ({ ...current, subagents: { ...subagents, max } }))
+              }
+            />
+            <NumberInput
+              label="At once"
+              value={subagents.concurrent}
+              min={1}
+              max={12}
+              onChange={(concurrent) =>
+                setConfig((current) => ({ ...current, subagents: { ...subagents, concurrent } }))
+              }
+            />
+          </div>
+        ) : null}
+      </Choice>
+      <Choice
+        selected={subagents.mode === "none"}
+        title="Lead only"
+        description="No delegation; the chat model does everything."
+        onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "none" } }))}
+      />
+    </div>
+  );
+}
+
+function ModelPickerButton(props: {
+  readonly context: FlywheelPickerContext;
+  readonly value: ModelSelection | null;
+  readonly fallbackLabel: string;
+  readonly ariaLabel: string;
+  readonly onChange: (selection: ModelSelection) => void;
+}) {
+  const shown = props.value ?? props.context.lead;
+  return (
+    <ProviderModelPicker
+      environmentId={props.context.environmentId}
+      workspaceCwd={props.context.workspaceCwd}
+      activeInstanceId={shown.instanceId}
+      model={shown.model}
+      lockedProvider={null}
+      instanceEntries={props.context.instanceEntries}
+      modelOptionsByInstance={props.context.modelOptionsByInstance}
+      {...(props.context.keybindings ? { keybindings: props.context.keybindings } : {})}
+      size="xs"
+      compact
+      popupAlign="end"
+      {...(props.value === null ? { triggerLabel: props.fallbackLabel } : {})}
+      triggerAriaLabel={props.ariaLabel}
+      onInstanceModelChange={(instanceId: ProviderInstanceId, model: string) =>
+        props.onChange(createModelSelection(instanceId, model))
+      }
+    />
+  );
+}
+
+function SelectionLabel(props: {
+  readonly context: FlywheelPickerContext;
+  readonly selection: ModelSelection;
+}) {
+  const entry = props.context.instanceEntries.find(
+    (candidate) => candidate.instanceId === props.selection.instanceId,
+  );
+  const described = describeSelection(props.context.instanceEntries, props.selection);
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      {entry ? (
+        <ProviderInstanceIcon
+          driverKind={entry.driverKind}
+          displayName={entry.displayName}
+          accentColor={entry.accentColor}
+          size="compact"
+        />
+      ) : null}
+      <span className="truncate">{described.modelLabel}</span>
+    </span>
+  );
+}
+
+function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
+  const [config, setConfig] = useConfig();
+  const [editing, setEditing] = useState(false);
+  const { providers, sources } = useUsageInputs(context.environmentId);
+  const minute = useSyncExternalStore(minuteTick.subscribe, minuteTick.getSnapshot);
+  const now = Date.parse(`${minute}:00Z`);
+  const entries = context.instanceEntries.filter((entry) => entry.enabled && entry.isAvailable);
+  const reserves = config.reserves;
+  const setReserves = (update: Partial<FlywheelConfig["reserves"]>) =>
+    setConfig((current) => ({ ...current, reserves: { ...current.reserves, ...update } }));
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center justify-between px-1">
+        <span className="font-medium text-muted-foreground text-xs">Usage limits</span>
+        <Button
+          type="button"
+          size="micro"
+          variant="ghost-muted"
+          aria-expanded={editing}
+          onClick={() => setEditing((value) => !value)}
+        >
+          {editing ? "Done" : `Reserves ${reserves.sessionPercent}% · ${reserves.weeklyPercent}%`}
+        </Button>
+      </div>
+      {editing ? (
+        <div className="grid gap-2 px-1">
+          <ReserveSlider
+            label="Keep in the 5-hour window"
+            value={reserves.sessionPercent}
+            onChange={(sessionPercent) => setReserves({ sessionPercent })}
+          />
+          <ReserveSlider
+            label="Keep in the weekly window"
+            value={reserves.weeklyPercent}
+            onChange={(weeklyPercent) => setReserves({ weeklyPercent })}
+          />
+          <div className="grid gap-1">
+            <span className="text-muted-foreground text-xs">At a reserve</span>
+            <Segmented<FlywheelReserveAction>
+              label="At a reserve"
+              value={reserves.onReserve}
+              options={[
+                { value: "switch", label: "Switch model" },
+                { value: "ask", label: "Ask first" },
+                { value: "pause", label: "Pause" },
+              ]}
+              onChange={(onReserve) => setReserves({ onReserve })}
+            />
+          </div>
+          <label className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-muted-foreground">Conserve within 5 points of a reserve</span>
+            <Switch
+              size="sm"
+              checked={reserves.reduceEffort}
+              onCheckedChange={(reduceEffort) => setReserves({ reduceEffort })}
+            />
+          </label>
+          <div className="grid gap-1">
+            <span className="text-muted-foreground text-xs">
+              Switch to, in order {config.fallbacks.length ? "" : "(empty: any provider with room)"}
+            </span>
+            {config.fallbacks.map((selection, index) => (
+              <div
+                key={`${selection.instanceId}:${selection.model}`}
+                className="flex items-center justify-between gap-2 rounded-md bg-accent/40 px-2 py-1 text-xs"
+              >
+                <SelectionLabel context={context} selection={selection} />
+                <Button
+                  type="button"
+                  size="icon-micro"
+                  variant="ghost-destructive"
+                  aria-label="Remove fallback"
+                  onClick={() =>
+                    setConfig((current) => ({
+                      ...current,
+                      fallbacks: current.fallbacks.filter((_, i) => i !== index),
+                    }))
+                  }
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            ))}
+            <ModelPickerButton
+              context={context}
+              value={null}
+              fallbackLabel="Add a fallback model"
+              ariaLabel="Add a fallback model"
+              onChange={(selection) =>
+                setConfig((current) =>
+                  current.fallbacks.some(
+                    (s) => s.instanceId === selection.instanceId && s.model === selection.model,
+                  )
+                    ? current
+                    : { ...current, fallbacks: [...current.fallbacks, selection] },
+                )
+              }
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3 px-1">
+          {entries.map((entry) => {
+            const report = collectProviderUsageLimits(entry.instanceId, providers, sources, now);
+            const account = report?.accounts.find(
+              (candidate) => !candidate.limits.unavailable && candidate.limits.windows.length > 0,
+            );
+            return (
+              <section key={entry.instanceId} className="grid gap-1">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <ProviderInstanceIcon
+                    driverKind={entry.driverKind}
+                    displayName={entry.displayName}
+                    accentColor={entry.accentColor}
+                    size="compact"
+                  />
+                  <span className="font-medium">{entry.displayName}</span>
+                  {entry.instanceId === context.lead.instanceId ? (
+                    <span className="text-muted-foreground">· lead</span>
+                  ) : null}
+                </div>
+                {account ? (
+                  <LimitWindows
+                    compact
+                    driver={account.driver}
+                    accentColor={account.accentColor}
+                    windows={account.limits.windows}
+                    now={now}
+                  />
+                ) : (
+                  <span className="text-muted-foreground text-xs">No usage reported.</span>
+                )}
+              </section>
+            );
+          })}
+          <p className="text-muted-foreground text-xs">
+            When the lead reaches a reserve, Flywheel{" "}
+            {reserves.onReserve === "switch"
+              ? "moves the next iteration to a model with separate quota"
+              : reserves.onReserve === "ask"
+                ? "asks before moving to another model"
+                : "pauses the session"}
+            .
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReserveSlider(props: {
+  readonly label: string;
+  readonly value: number;
+  readonly onChange: (value: number) => void;
+}) {
+  return (
+    <label className="grid gap-1 text-xs">
+      <span className="flex justify-between text-muted-foreground">
+        <span>{props.label}</span>
+        <span className="text-foreground tabular-nums">{props.value}%</span>
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={60}
+        step={5}
+        value={props.value}
+        aria-label={props.label}
+        className="w-full accent-primary"
+        onChange={(event) => props.onChange(Number(event.currentTarget.value))}
+      />
+    </label>
+  );
+}
+
+function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
+  const [config, setConfig] = useConfig();
+  const [adding, setAdding] = useState<{ name: string; mission: string } | null>(null);
+  const updateRole = (
+    id: string,
+    update: (role: FlywheelConfig["roles"][number]) => FlywheelConfig["roles"][number],
+  ) =>
+    setConfig((current) => ({
+      ...current,
+      roles: current.roles.map((role) => (role.id === id ? update(role) : role)),
+    }));
+  return (
+    <div className="grid gap-2">
+      <SectionLabel>Team</SectionLabel>
+      <div className="grid gap-0.5">
+        <div className="flex items-center gap-2 rounded-md px-2 py-1.5">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm">Lead</span>
+            <span className="block text-muted-foreground text-xs">
+              From chat · coordinates and verifies
+            </span>
+          </span>
+          <span className="text-xs">
+            <SelectionLabel context={context} selection={context.lead} />
+          </span>
+        </div>
+        {config.roles.map((role) => (
+          <div
+            key={role.id}
+            className={cn(
+              "flex items-center gap-2 rounded-md px-2 py-1.5",
+              !role.enabled && "opacity-60",
+            )}
+          >
+            <Switch
+              size="sm"
+              checked={role.enabled}
+              aria-label={`${role.enabled ? "Disable" : "Enable"} ${role.name}`}
+              onCheckedChange={(enabled) =>
+                updateRole(role.id, (current) => ({ ...current, enabled }))
+              }
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">{role.name}</span>
+              {role.mission ? (
+                <span className="block truncate text-muted-foreground text-xs">{role.mission}</span>
+              ) : null}
+            </span>
+            <span className="flex shrink-0 items-center gap-0.5">
+              <ModelPickerButton
+                context={context}
+                value={role.model}
+                fallbackLabel="Auto"
+                ariaLabel={`Model for ${role.name}`}
+                onChange={(model) => updateRole(role.id, (current) => ({ ...current, model }))}
+              />
+              {role.model ? (
+                <Button
+                  type="button"
+                  size="micro"
+                  variant="ghost-muted"
+                  aria-label={`Use the lead's model for ${role.name}`}
+                  onClick={() => updateRole(role.id, (current) => ({ ...current, model: null }))}
+                >
+                  Auto
+                </Button>
+              ) : null}
+              {role.builtIn ? null : (
+                <Button
+                  type="button"
+                  size="icon-micro"
+                  variant="ghost-destructive"
+                  aria-label={`Delete ${role.name}`}
+                  onClick={() =>
+                    setConfig((current) => ({
+                      ...current,
+                      roles: current.roles.filter((candidate) => candidate.id !== role.id),
+                    }))
+                  }
+                >
+                  <Trash2Icon />
+                </Button>
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
+      {adding ? (
+        <form
+          className="grid gap-1.5 rounded-md border border-border p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = adding.name.trim();
+            if (!name) return;
+            setConfig((current) => ({
+              ...current,
+              roles: [
+                ...current.roles,
+                {
+                  id: newCustomRoleId(current.roles),
+                  name,
+                  mission: adding.mission.trim(),
+                  builtIn: false,
+                  enabled: true,
+                  model: null,
+                },
+              ],
+            }));
+            setAdding(null);
+          }}
+        >
+          <Input
+            size="sm"
+            autoFocus
+            value={adding.name}
+            placeholder="Role name, e.g. Security reviewer"
+            aria-label="Role name"
+            onChange={(event) => {
+              const name = event.currentTarget.value;
+              setAdding((current) => (current ? { ...current, name } : current));
+            }}
+          />
+          <Input
+            size="sm"
+            value={adding.mission}
+            placeholder="What this role owns"
+            aria-label="Role mission"
+            onChange={(event) => {
+              const mission = event.currentTarget.value;
+              setAdding((current) => (current ? { ...current, mission } : current));
+            }}
+          />
+          <div className="flex justify-end gap-1">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={!adding.name.trim()}>
+              Add role
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost-muted"
+          className="justify-start"
+          onClick={() => setAdding({ name: "", mission: "" })}
+        >
+          <PlusIcon />
+          Add a role
+        </Button>
+      )}
+      <p className="px-1 text-muted-foreground text-xs">
+        Built-in roles can be switched off; roles you add can be deleted. Work for a disabled role
+        goes to the lead.
+      </p>
+    </div>
+  );
+}
+
+function leadQuotaSummary(
+  context: FlywheelPickerContext,
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+) {
+  const reading = readQuota(context.lead, providers, sources);
+  if (reading.unknown) return undefined;
+  return `${reading.session ?? "–"}% / ${reading.weekly ?? "–"}%`;
+}
+
+export function FlywheelTray(props: {
+  readonly context: FlywheelPickerContext;
+  readonly idea: string;
+}) {
+  const [config] = useConfig();
+  const setArmed = useFlywheelStore((state) => state.setArmed);
+  const { providers, sources } = useUsageInputs(props.context.environmentId);
+  const profile = resolveProfile(config, props.idea);
+  const enabledRoleCount = config.roles.filter((role) => role.enabled).length;
+  return (
+    <ComposerBanner.Attachment>
+      <ComposerBanner.Root data-flywheel-tray="true" variant="default">
+        <ComposerBanner.Row>
+          <ComposerBanner.Icon>
+            <FlywheelIcon className="size-3.5 text-foreground" />
+          </ComposerBanner.Icon>
+          <ComposerBanner.Content className="flex-wrap gap-0.5">
+            <TrayChip
+              icon={<LayersIcon />}
+              label="Profile"
+              value={
+                config.profile === "auto"
+                  ? `Auto${profile !== "auto" ? ` · ${profileLabel(profile)}` : ""}`
+                  : profileLabel(profile)
+              }
+            >
+              <ProfileMenu idea={props.idea} />
+            </TrayChip>
+            <TrayChip
+              icon={<ClockIcon />}
+              label="Duration"
+              value={formatDuration(config.duration)}
+              width="sm"
+            >
+              <DurationMenu />
+            </TrayChip>
+            <TrayChip
+              icon={<UsersIcon />}
+              label="Subagents"
+              value={formatSubagents(config.subagents)}
+            >
+              <SubagentsMenu />
+            </TrayChip>
+            <TrayChip
+              icon={<GaugeIcon />}
+              label="Usage"
+              value={leadQuotaSummary(props.context, providers, sources)}
+              width="lg"
+            >
+              <UsageMenu context={props.context} />
+            </TrayChip>
+            <TrayChip
+              icon={<UsersIcon />}
+              label="Team"
+              value={`${enabledRoleCount} role${enabledRoleCount === 1 ? "" : "s"}`}
+              width="lg"
+            >
+              <TeamMenu context={props.context} />
+            </TrayChip>
+          </ComposerBanner.Content>
+          <ComposerBanner.Actions>
+            <ComposerBanner.Dismiss
+              aria-label="Turn Flywheel off"
+              onClick={() => setArmed(false)}
+            />
+          </ComposerBanner.Actions>
+        </ComposerBanner.Row>
+      </ComposerBanner.Root>
+    </ComposerBanner.Attachment>
+  );
+}
+
+// Promptmaxxing: turn the idea in the composer into a role-framed, editable brief.
+
+export function PromptmaxxingButton(props: {
+  readonly prompt: string;
+  readonly disabled?: boolean;
+  readonly onApply: (brief: string) => void;
+}) {
+  const config = useFlywheelStore((state) => state.config);
+  const menuProps = useComposerMenuProps();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<{
+    sections: BriefSections;
+    enabled: Record<BriefSectionId, boolean>;
+  } | null>(null);
+  const profile = resolveProfile(config, props.prompt);
+  const start = () => {
+    const sections = buildBriefSections({
+      idea: props.prompt,
+      profile,
+      tasks: selectedTasks(config, profile),
+      autonomy: config.autonomy,
+    });
+    setDraft({ sections, enabled: defaultBriefSectionsEnabled(sections) });
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) start();
+      }}
+    >
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  disabled={props.disabled}
+                  aria-label="Promptmaxxing"
+                />
+              }
+            />
+          }
+        >
+          <WandIcon />
+        </TooltipTrigger>
+        <TooltipPopup side="top">Promptmaxxing: turn your idea into an expert brief</TooltipPopup>
+      </Tooltip>
+      <PopoverPopup
+        side="top"
+        align="start"
+        padding="compact"
+        width="lg"
+        className="max-h-[min(36rem,75dvh)] overflow-y-auto"
+        {...menuProps}
+      >
+        {!props.prompt.trim() ? (
+          <p className="p-2 text-muted-foreground text-sm">
+            Type your idea in the composer first, then open Promptmaxxing to shape it into a brief.
+          </p>
+        ) : draft ? (
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="font-medium text-sm">{profileLabel(profile)} brief</span>
+              <span className="text-muted-foreground text-xs">Editable</span>
+            </div>
+            <div className="flex flex-wrap gap-1 px-1">
+              {BRIEF_SECTIONS.filter((id) => id !== "objective").map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={draft.enabled[id]}
+                  onClick={() =>
+                    setDraft((current) =>
+                      current
+                        ? {
+                            ...current,
+                            enabled: { ...current.enabled, [id]: !current.enabled[id] },
+                          }
+                        : current,
+                    )
+                  }
+                  className={cn(
+                    "inline-flex h-6 items-center gap-1 rounded-md border px-2 text-xs",
+                    draft.enabled[id]
+                      ? "border-border bg-accent text-foreground"
+                      : "border-dashed border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {draft.enabled[id] ? (
+                    <CheckIcon className="size-3" />
+                  ) : (
+                    <PlusIcon className="size-3" />
+                  )}
+                  {BRIEF_SECTION_LABELS[id]}
+                </button>
+              ))}
+            </div>
+            {BRIEF_SECTIONS.filter((id) => id === "objective" || draft.enabled[id]).map((id) => (
+              <label key={id} className="grid gap-1 px-1">
+                <span className="text-muted-foreground text-xs">{BRIEF_SECTION_LABELS[id]}</span>
+                <Textarea
+                  value={draft.sections[id]}
+                  rows={id === "objective" ? 3 : 2}
+                  aria-label={BRIEF_SECTION_LABELS[id]}
+                  placeholder={`Add ${BRIEF_SECTION_LABELS[id].toLowerCase()}…`}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setDraft((current) =>
+                      current
+                        ? { ...current, sections: { ...current.sections, [id]: value } }
+                        : current,
+                    );
+                  }}
+                />
+              </label>
+            ))}
+            <div className="flex justify-end gap-1 px-1 pt-1">
+              <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+                Keep original
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!draft.sections.objective.trim()}
+                onClick={() => {
+                  props.onApply(composeBrief(draft.sections, draft.enabled));
+                  setOpen(false);
+                }}
+              >
+                Apply brief
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </PopoverPopup>
+    </Popover>
+  );
+}
