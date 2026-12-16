@@ -1,0 +1,68 @@
+# Upstream Sync
+
+Upstream repository: https://github.com/pingdotgg/t3code.git (git remote `upstream`)
+
+Base version: v0.1.15
+
+Last synced: 4a68c84103da3859d8b363a009216590b1b795ed
+
+## Overview
+
+Flywheel began from a source snapshot of T3 Code `v0.1.15` rather than a shared git history. Upstream updates are applied by diffing the last synced upstream commit against the target upstream commit and applying that patch with a 3-way merge (`git apply -3`).
+
+Do not edit the format of the `Last synced: <sha>` line above; `scripts/sync-upstream.sh` and `scripts/sync-upstream.ps1` read and update that line directly.
+
+## Helper scripts
+
+Run from a clean working tree. When no ref argument is given, both scripts default to the latest upstream stable release tag. Neither script commits or pushes automatically.
+
+On macOS, Linux, or Git Bash:
+
+```sh
+./scripts/sync-upstream.sh
+# Or pass a specific tag, branch, or commit:
+./scripts/sync-upstream.sh v0.1.16
+```
+
+On Windows PowerShell:
+
+```powershell
+.\scripts\sync-upstream.ps1
+# Or pass a specific tag, branch, or commit:
+.\scripts\sync-upstream.ps1 v0.1.16
+```
+
+## Step-by-step sync procedure
+
+1. Make sure the working tree is clean (`git status --porcelain` produces no output).
+2. Confirm the `upstream` remote exists (`git remote -v`). If missing, add it:
+   ```sh
+   git remote add upstream https://github.com/pingdotgg/t3code.git
+   ```
+3. Fetch upstream commits and tags:
+   ```sh
+   git fetch upstream --tags
+   ```
+4. Apply the diff from the `Last synced` commit to the new upstream tag or commit with a 3-way merge:
+   ```sh
+   git diff <last-synced-commit> <new-upstream-commit> | git apply -3
+   ```
+   Add `--binary` to `git diff` when the upstream range includes binary asset changes.
+5. Inspect any conflicted files (`git diff --name-only --diff-filter=U`) and resolve all conflict markers while preserving Flywheel's composer hooks, isolated data paths, and branding.
+6. Update `Last synced: <sha>` at the top of `UPSTREAM.md` to the full 40-character commit SHA of `<new-upstream-commit>` (`git rev-parse <new-upstream-ref>^{commit}`).
+7. Review `git status` and `git diff`, run project checks, and commit the result manually.
+
+## Files where conflicts are likely
+
+- `apps/web/src/components/chat/ChatComposer.tsx`: Flywheel session button beside the model picker, session configuration tray above the composer, and Promptmaxxing wand button.
+- `apps/web/src/components/chat/useComposerSend.ts`: Attaching the Flywheel session contract on initial message send.
+- `apps/web/src/components/chat/ThreadDetailsPanel.tsx`: Rendering the Flywheel live run card in the thread details side panel.
+- `apps/web/src/components/chat/threadDetailsItems.ts`: Registering the Flywheel section item in thread details.
+- `apps/web/src/routes/_chat.tsx`: Mounting the app-wide Flywheel autopilot controller.
+- `vite.config.ts`: Lint configuration excluding `apps/web/src/flywheel` from translation lint rules.
+- `apps/desktop/` identity files: Application ID (`com.tusharshaji.flywheel`), `flywheel://` URL scheme, `~/.flywheel` (`FLYWHEEL_HOME`) data path, separate Electron profile folder, and the `flywheel` CLI launcher name.
+- `scripts/build-desktop-artifact.ts`: Desktop installer packaging, app identity metadata and Flywheel branding.
+- `apps/server/src/os-jank.ts` and `scripts/dev-runner.ts`: the `~/.flywheel` default home.
+- `packages/shared/src/{codexAuthHandoff,providerAuthReturnUrl,remote}.ts` and `apps/server/src/httpCors.ts`: the `flywheel://` scheme.
+- `packages/client-runtime/src/userMessage.ts`: hiding the session contract in user messages.
+- `assets/` and `apps/web/public/`: icons; regenerate with `node scripts/generate-flywheel-icons.mjs` after an upstream icon change.

@@ -1,121 +1,125 @@
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
-  </a>
-</p>
+# Flywheel
 
-<h1 align="center">T3 Code</h1>
+An unofficial personal fork of [T3 Code](https://github.com/pingdotgg/t3code) that adds an iterative multi-model session controller, quota-reserve model routing, and local prompt framing.
 
-<p align="center">The open-source control plane for coding agents.</p>
+> **Unofficial fork:** Flywheel is an independent personal fork published at [github.com/tusharshaji/flywheel](https://github.com/tusharshaji/flywheel) under the MIT License. It is not affiliated with, endorsed by, or supported by T3 Tools Inc. (Ping Labs). "T3 Code", "T3 Connect", "T3 Tools", and the T3 logos and wordmarks are trademarks of T3 Tools Inc.; Flywheel replaces upstream branding with its own name, application identifiers, and icon assets per [TRADEMARK.md](./TRADEMARK.md) and [NOTICE](./NOTICE).
 
-<p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
-  <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
-</p>
+Upstream base: [T3 Code](https://github.com/pingdotgg/t3code) `v0.1.15` (`4a68c84103da3859d8b363a009216590b1b795ed`). There are no published binary releases yet; build and run from source below.
 
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
+## What Flywheel adds
 
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
+### Flywheel button and configuration tray
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+Clicking **Flywheel** beside the composer's model picker arms a one-shot session for the next message and opens a tray of five menus above the composer:
 
-## What you get
+- **Profile:** Choose `Auto` (matches a profile to your prompt with local keyword heuristics), `Frontend`, `Backend`, `Full stack`, `Debugging`, `Review`, `Writing`, or `Research`. Each profile includes toggleable focus tasks; you can also add custom tasks or clear all tasks so the lead plans freely.
+- **Duration:** Pick a time preset (`5 min`, `15 min`, `30 min`, `45 min`, `1h`, `2h`, `4h`, `8h`), set a custom length (`1` to `1440` minutes), or select `Until the task is finished`. Includes an optional **Iteration cap** (`0` for none, up to `500`) and **Autonomy** mode: `Build` (autonomous edits, commands, and tests) or `Consult` (investigate and advise without editing files).
+- **Subagents:** Choose `Use subagents as needed`, `Limit subagents` (cap total subagents from `1` to `12` and concurrent subagents), or `Lead only` (no delegation).
+- **Usage:** Displays per-provider 5-hour (session) and weekly quota bars. Configure untouched **Reserves** (defaults: `20%` in the 5-hour window, `15%` in the weekly window), pick the action **At a reserve** (`Switch model`, `Ask first`, or `Pause`), toggle `Conserve within 5 points of a reserve`, and define an ordered fallback model list across configured providers.
+- **Team:** The chat's selected model is the **Lead** (coordinates and verifies). Built-in specialist roles (`UI specialist`, `Backend specialist`, `Quality engineer`, and `Reviewer`) can be toggled on or off, custom roles (name and mission) can be added or deleted, and each role can target a specific model on any available provider or stay on `Auto` to follow the lead.
 
-- **Your subscriptions.** T3 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+### How a session runs
 
-## Install
+1. Sending a message while armed appends an agent-only `<flywheel-session>` contract (hidden from the rendered user message) covering the profile, autonomy mode, time and iteration budget, subagent policy, exact `delegate_task` targets for enabled Team roles, decision logging format (`Decision: <what>. Why: <reason>`), and a required closing status line (`FLYWHEEL: continue`, `FLYWHEEL: complete`, `FLYWHEEL: exhausted`, or `FLYWHEEL: blocked: <reason>`, also stripped from display).
+2. Once the lead and any delegated subagents or background tasks become idle, Flywheel's autopilot parses logged decisions and the status line, checks remaining time, the iteration cap, and live quota reserves, and automatically queues the next `<flywheel-iteration>` continuation turn (or pauses/ends the session).
+3. With a timed budget, the lead finishes the objective first and uses remaining time for meaningful improvements and verification; with `Until the task is finished`, the run ends as soon as the lead reports `FLYWHEEL: complete`. Time spent paused or awaiting approval extends the deadline when resumed.
 
-### Desktop app
+### Run monitor (right panel)
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+While a session is active, a **Flywheel** section in the right-hand thread details panel (also toggled by the composer's **Flywheel** button) displays:
 
-| Platform       | Command                                                              |
-| -------------- | -------------------------------------------------------------------- |
-| macOS          | `brew install --cask t3-code`                                        |
-| Windows        | `winget install T3Tools.T3Code` or `scoop install extras/t3code`     |
-| Arch Linux     | `yay -S t3code-bin`                                                  |
-| Nix            | `nix profile add github:NixOS/nixpkgs/nixos-unstable#t3code`         |
-| Debian, Ubuntu | `.deb` from [Releases](https://github.com/pingdotgg/t3code/releases) |
+- Active profile, run state (`Iteration n` or `Iteration n/cap`, `Paused`, `Needs approval`, or `Ended`), time left (or elapsed runtime), objective, and status detail.
+- **Pause** (after the current turn), **Resume**, **Stop** (lets any active turn finish), and **Clear** controls, plus inline **Switch** / **Pause** approval prompts when `Ask first` triggers a reserve-driven lead model switch.
+- Collapsible **Agents** (the Lead plus delegated subagent threads with role, task, live status, and model badge), **Decisions** (per-iteration choices and `Why` reasons), and **Activity** logs.
 
-### Command line
+### Promptmaxxing
 
-This installs the `t3` command. Run `t3` to start the server and open the web app.
+Clicking the wand button next to the composer's attach button expands a rough prompt into a structured, role-framed expert brief (`You are a senior ...`) matched to the active or auto-detected profile and autonomy mode. The popover lets you toggle and edit individual sections (`Role`, `Objective`, `Focus`, `Approach`, `Constraints`, `Verify`, and `Deliverable`) before applying. Promptmaxxing uses deterministic local templates and makes no model call.
 
-```bash
-curl -fsSL https://t3.codes/install.sh | sh
-```
+## Everything else from T3 Code
 
-On Windows, in PowerShell:
+Flywheel builds on [T3 Code](https://github.com/pingdotgg/t3code), inheriting its multi-provider web and Electron desktop GUI for coding agents (Codex, Claude Code, Cursor, OpenCode, Kiro, Pi, and ACP agents including Antigravity), git worktree isolation, diff review, source control and pull request workflows, integrated terminals, shared browser preview, cross-provider `delegate_task` subagent orchestration, and remote environments over LAN, SSH, or Tailscale.
+
+## Install and build from source
+
+There are no published binary releases yet. Build and run Flywheel locally.
+
+### Prerequisites
+
+- **Node.js `26.14.0`** and **pnpm `12.26.0`** (pinned in [`package.json`](./package.json) `engines` and `packageManager`), plus [Vite+](https://viteplus.dev/guide/) (`vp`, invoked by `prepare` and the dev runner; `vp` can also install the pinned Node version).
+- At least one installed and signed-in coding agent CLI (for example Codex CLI or Claude Code).
+
+### Run in development
+
+On Windows PowerShell, enable git long paths when cloning:
 
 ```powershell
-irm https://t3.codes/install.ps1 | iex
+git clone -c core.longpaths=true https://github.com/tusharshaji/flywheel.git
+cd flywheel
+pnpm install
+pnpm run dev
 ```
 
-To try it once without an install, run `npx t3@latest`.
+(On macOS and Linux, omit `-c core.longpaths=true`.)
 
-### Phone
+- `pnpm run dev` starts the backend server and web UI. The `[dev-runner]` line shows the ports, and the server prints a `pairingUrl:` line to open in your browser.
+- `pnpm run dev:desktop` runs the Electron desktop app in development (`pnpm run dev:server` and `pnpm run dev:web` run either side alone).
 
-Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
+### Build the desktop app
 
-### Sign in to an agent
+Unsigned installers are written to `release/`:
 
-T3 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
+- **Windows (NSIS):** Install Rust (`rustup target add x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`), Python 3, and Visual Studio Build Tools (Desktop development with C++, Windows SDK, MSVC build tools, and Spectre-mitigated libraries), then run:
+  ```powershell
+  pnpm run dist:desktop:win
+  # Or target a single architecture: dist:desktop:win:x64 / dist:desktop:win:arm64
+  ```
+- **macOS (DMG):** Install Xcode Command Line Tools (`xcode-select --install`) and Rust, then run `pnpm run dist:desktop:dmg` (or `dist:desktop:dmg:arm64`, `dist:desktop:dmg:x64`).
+- **Linux (AppImage):** Build on Linux with Rust, C/C++ build tools, `libsecret` dev headers, `pkg-config`, ImageMagick, and Electron runtime libraries (`gtk3`, `nss`, `alsa`, `gbm`; see [`docs/operations/00_development.md`](./docs/operations/00_development.md) for package names), then run `pnpm run dist:desktop:linux` (x64) or `pnpm run dist:desktop:artifact` with custom `--platform`, `--target`, and `--arch` flags.
 
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
+## Running alongside T3 Code
 
-## "Wait, what are you selling me?"
+Flywheel is isolated from T3 Code so both apps can stay installed and run side by side without touching `~/.t3`:
 
-Nothing. We built T3 Code because we wanted the best possible development experience with agents. We were inspired by existing solutions like the Codex desktop app, Conductor, Claude Desktop and Cursor Glass, but none met our bar.
+- **Data directory:** Defaults to `~/.flywheel` (dev-runner state lives in `~/.flywheel/dev`, and packaged app state lives in `~/.flywheel/userdata`). Set `FLYWHEEL_HOME` to override the desktop home directory (the standalone server CLI also accepts `--base-dir` or `T3CODE_HOME`). Linked git worktrees isolate dev state under `<worktree>/.t3`.
+- **Desktop identity and links:** Uses desktop application ID `com.tusharshaji.flywheel`, a separate Electron `userData` profile directory, and `flywheel://` URL links (`flywheel-dev://` in development).
+- **CLI command:** Packaged desktop builds install the `flywheel` command (`~/.flywheel/bin/flywheel`, or `flywheel.cmd` on Windows) with a Flywheel-only ownership marker, leaving T3 Code's `t3` command untouched.
+- **Provider logins:** Providers that store credentials in their own CLI configuration (such as Codex in `~/.codex` and Claude Code in `~/.claude`) carry over automatically. Antigravity keeps a per-instance profile inside Flywheel's own state directory (`~/.flywheel/userdata/providers/antigravity/`), so each Antigravity instance needs its own sign-in in Flywheel.
 
-We wanted something performant, remote-ready, and truly open. If we ever go the wrong direction, we want you to have everything you need to fork the source code and build the tool that you want, under your own name and branding.
+## Staying up to date with upstream
 
-## Documentation
+Flywheel has no auto-update feed; local installers set `publish` to `null` and never pull updates from T3 Code. Update by pulling source changes and rebuilding.
 
-- [Install and first run](./docs/user/install.md)
-- [Remote access from a phone or another machine](./docs/user/remote-access.md)
-- [Permission modes](./docs/user/permission-modes.md)
-- [Source control](./docs/user/source-control.md)
-- [Connect outside agents over MCP](./docs/user/outside-agents.md)
-- [FAQ](./docs/user/faq.md)
+Upstream ([`pingdotgg/t3code`](https://github.com/pingdotgg/t3code)) is tracked in [`UPSTREAM.md`](./UPSTREAM.md). Because this fork started from a `v0.1.15` source snapshot rather than a shared git history, upstream updates are applied as 3-way diffs against the `upstream` git remote (`https://github.com/pingdotgg/t3code.git`):
 
-[All docs](./docs/README.md) has the full list.
+```powershell
+# Windows PowerShell (defaults to latest stable upstream tag, or pass a ref):
+.\scripts\sync-upstream.ps1
+.\scripts\sync-upstream.ps1 v0.1.16
+```
 
-## Contributing
+```sh
+# macOS, Linux, or Git Bash:
+./scripts/sync-upstream.sh
+./scripts/sync-upstream.sh v0.1.16
+```
 
-We have limited review capacity. Small, focused fixes are the most likely to be merged. Features need an approved discussion first.
+Neither script commits or pushes automatically. Resolve any conflicts, verify `Last synced` in [`UPSTREAM.md`](./UPSTREAM.md), and commit manually.
 
-- Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
-- Put feature requests in [Ideas](https://github.com/pingdotgg/t3code/discussions/categories/ideas).
-- Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-- Get help in [Discord](https://discord.gg/jn4EGJjrvv).
+## Known limitations
 
-## License
+- **Telemetry inherited from upstream:** Upstream's server-side product analytics ([`docs/internals/08_product-analytics.md`](./docs/internals/08_product-analytics.md)) has not been reviewed or disabled yet. When active, the server sends anonymous product usage events (a hashed random install ID and closed-enum product metadata; never prompts, file paths, conversation IDs, or provider account identities) to `https://ingest.t3.codes`, along with any user-submitted feedback reports. Dev-runner sessions (`pnpm run dev*`) and CI environments disable telemetry by default, but packaged builds enable it unless opted out. There is no in-app toggle for desktop or server product analytics yet; opt out by setting `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your environment (and `T3CODE_OTEL_SDK_DISABLED=true` or `OTEL_SDK_DISABLED=true` to disable OpenTelemetry and relay tracing).
+- **Remaining "T3 Code" strings:** App names, window titles, desktop IDs, URL schemes, and icons use Flywheel branding, but some secondary UI copy, CLI help strings, diagnostics, and translations still say "T3 Code". Flywheel's own UI copy is English-only.
+- **Platform testing:** Windows is the primary tested platform; macOS and Linux builds are inherited from upstream and less tested in this fork.
+- **Mobile apps:** Mobile clients (`apps/mobile`) are not rebranded or published and do not include Flywheel controls.
+- **Session behavior:** The autopilot runs inside the open web or desktop client (closing all Flywheel windows pauses follow-up iterations), and `Conserve within 5 points of a reserve` adds prompt guidance rather than changing provider reasoning-effort settings.
+- **Project name:** Another project and existing trademarks use the name "Flywheel", so this fork's name may change.
 
-The source code in this repository is licensed under the [MIT License](./LICENSE).
+## License and trademarks
 
-## Trademarks and forks
+Released under the [MIT License](./LICENSE):
 
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **T3 Code** name, wordmark, logos, and application icons.
+- `Copyright (c) 2026 T3 Tools Inc.`
+- `Copyright (c) 2026 tushar shaji`
 
-If you fork, redistribute, or build on T3 Code's source code:
-
-- **Use your own branding.** Replace the T3 Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the T3 Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of T3 Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.
+Per [`TRADEMARK.md`](./TRADEMARK.md), the MIT License applies only to the source code and grants no rights to T3 Tools Inc. trademarks, wordmarks, logos, or brand assets (`T3 Code`, `T3 Connect`, `T3 Tools`). See [`NOTICE`](./NOTICE) for fork attribution and a summary of modified areas.

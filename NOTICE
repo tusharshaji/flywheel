@@ -1,0 +1,45 @@
+Flywheel
+https://github.com/tusharshaji/flywheel
+
+Fork and Attribution Notice
+---------------------------
+
+Flywheel is an unofficial personal fork of T3 Code, published by GitHub user
+tusharshaji. Flywheel is not affiliated with, endorsed by, or supported by
+T3 Tools Inc.
+
+Upstream project: T3 Code (https://github.com/pingdotgg/t3code)
+Upstream base version: v0.1.15
+Upstream base commit: 4a68c84103da3859d8b363a009216590b1b795ed
+
+The upstream T3 Code source code is Copyright (c) 2026 T3 Tools Inc. and is
+used under the terms of the MIT License (see LICENSE). Modifications introduced
+in Flywheel are Copyright (c) 2026 tushar shaji and are also licensed under the
+MIT License.
+
+Trademarks and Branding
+-----------------------
+
+T3 Code, T3 Connect, T3 Tools, and the T3 logos and wordmarks are trademarks of
+T3 Tools Inc. Per TRADEMARK.md, the MIT License grants rights to the source
+code only and grants no trademark or branding rights. T3 Code names, wordmarks,
+logos, and application icons are not used to brand this distribution; Flywheel
+uses its own name, application identifiers, and logo assets.
+
+Main Areas Changed from Upstream
+--------------------------------
+
+- apps/web/src/flywheel: Flywheel session controller model, tray UI, local
+  Promptmaxxing brief builder, quota reserve routing, autopilot iteration loop,
+  and thread details run panel.
+- Composer and chat panel integration: apps/web/src/components/chat
+  (ChatComposer.tsx, useComposerSend.ts, ThreadDetailsPanel.tsx,
+  threadDetailsItems.ts), apps/web/src/routes/_chat.tsx, and vite.config.ts
+  translation lint exclusions.
+- Desktop identity and isolated data paths: ~/.flywheel default data folder
+  (FLYWHEEL_HOME override), com.tusharshaji.flywheel desktop app ID,
+  flywheel:// URL scheme, separate Electron user-data profile directory,
+  no update feed for local builds, and a 'flywheel' command instead of 't3'.
+- Branding assets and fork documentation: Flywheel name, logo and icon assets,
+  README.md, NOTICE, UPSTREAM.md, and upstream sync scripts
+  (scripts/sync-upstream.sh and scripts/sync-upstream.ps1).
