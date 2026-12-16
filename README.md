@@ -69,6 +69,7 @@ pnpm run dev
 
 Unsigned installers are written to `release/`:
 
+- **Windows, quick path:** if Flywheel or T3 Code is already installed, `.\scripts\install-local.ps1` builds the installer without Rust or Visual Studio (it reuses the installed app's resource monitor), closes Flywheel after asking, installs the new build over it, and starts it again. Your data in `~/.flywheel/userdata` is kept. Add `-SkipInstall` to only build.
 - **Windows (NSIS):** Install Rust (`rustup target add x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`), Python 3, and Visual Studio Build Tools (Desktop development with C++, Windows SDK, MSVC build tools, and Spectre-mitigated libraries), then run:
   ```powershell
   pnpm run dist:desktop:win
