@@ -7,6 +7,7 @@ import type {
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { msg } from "gt-react";
 
+import { APP_BASE_NAME } from "../branding";
 import { m, type MessageResolver } from "../i18n/messages";
 import { channelSwitchLabel } from "./sidebar/updateEverything.logic";
 
@@ -209,16 +210,17 @@ export function getDesktopUpdateInstallConfirmationMessage(
   resolve: MessageResolver = m,
 ): string {
   const version = state.downloadedVersion ?? state.availableVersion;
+  const appName = APP_BASE_NAME;
   return version
     ? resolve(
-        msg`Install update ${{ version }} and restart T3 Code?
+        msg`Install update ${{ version }} and restart ${{ appName }}?
 
 Any running tasks will be interrupted. Make sure you're ready before continuing.`,
       )
     : resolve(
-        msg(
-          "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-        ),
+        msg`Install update and restart ${{ appName }}?
+
+Any running tasks will be interrupted. Make sure you're ready before continuing.`,
       );
 }
 

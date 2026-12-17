@@ -8383,12 +8383,18 @@
   "da7dbb06eb0521bc": "Up to date",
   "1d45e88138b4a837": "Update ready to download",
   "f44a122983fb1952": "Update ready to install",
-  "3ac5c5f3a546423a": [
+  "0339a6830e9ab035": [
     "Install update ",
     ["version"],
-    " and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
+    " and restart ",
+    ["appName"],
+    "?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
   ],
-  "3675d866837f3ca0": "Install update and restart T3 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
+  "95130971c3a4d4c1": [
+    "Install update and restart ",
+    ["appName"],
+    "?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
+  ],
   "592fa6b64e637926": "Automatic updates are not available in this build.",
   "21f3082feec7a4a3": "Updates unavailable",
   "785d723afe13e35d": "Check for updates",

@@ -21,6 +21,7 @@ import {
   PlusIcon,
   WandIcon,
   Trash2Icon,
+  TriangleAlertIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react";
@@ -579,23 +580,26 @@ function SubagentsMenu() {
         />
       </div>
       {subagents.mode === "none" ? null : (
-        <label className="flex items-start justify-between gap-3 border-border border-t px-1 pt-2 text-xs">
-          <span className="grid gap-0.5">
-            <span className="font-medium">Branch and PR per subagent</span>
-            <span className="text-muted-foreground">
-              {config.autonomy === "consult"
-                ? "Not used in Consult mode, which makes no edits."
-                : "Each subagent works on its own branch and opens a PR; the lead reviews and merges them. Uses more model usage."}
+        <div className="grid gap-1.5 border-border border-t px-1 pt-2 text-xs">
+          <label className="flex items-center justify-between gap-3">
+            <span className="font-medium">Branch and PR per feature</span>
+            {/* Consult makes no edits, so there is nothing to branch. */}
+            <Switch
+              size="sm"
+              disabled={config.autonomy === "consult"}
+              checked={config.branchPerSubagent && config.autonomy !== "consult"}
+              onCheckedChange={(branchPerSubagent) =>
+                setConfig((current) => ({ ...current, branchPerSubagent }))
+              }
+            />
+          </label>
+          {config.branchPerSubagent && config.autonomy !== "consult" ? (
+            <span className="flex items-center gap-1.5 rounded-md bg-warning/16 px-2 py-1 text-warning-foreground">
+              <TriangleAlertIcon className="size-3.5 shrink-0" />
+              Uses about 25% more usage
             </span>
-          </span>
-          <Switch
-            size="sm"
-            checked={config.branchPerSubagent}
-            onCheckedChange={(branchPerSubagent) =>
-              setConfig((current) => ({ ...current, branchPerSubagent }))
-            }
-          />
-        </label>
+          ) : null}
+        </div>
       )}
     </div>
   );

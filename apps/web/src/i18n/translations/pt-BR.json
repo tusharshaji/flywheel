@@ -8561,12 +8561,18 @@
   "da7dbb06eb0521bc": "Atualizado",
   "1d45e88138b4a837": "Atualização pronta para baixar",
   "f44a122983fb1952": "Atualização pronta para instalar",
-  "3ac5c5f3a546423a": [
+  "0339a6830e9ab035": [
     "Instalar a atualização ",
     ["version"],
-    " e reiniciar o T3 Code?\n\nAs tarefas em execução serão interrompidas. Verifique se está tudo pronto antes de continuar."
+    " e reiniciar o ",
+    ["appName"],
+    "?\n\nAs tarefas em execução serão interrompidas. Verifique se está tudo pronto antes de continuar."
   ],
-  "3675d866837f3ca0": "Instalar a atualização e reiniciar o T3 Code?\n\nAs tarefas em execução serão interrompidas. Verifique se está tudo pronto antes de continuar.",
+  "95130971c3a4d4c1": [
+    "Instalar a atualização e reiniciar o ",
+    ["appName"],
+    "?\n\nAs tarefas em execução serão interrompidas. Verifique se está tudo pronto antes de continuar."
+  ],
   "592fa6b64e637926": "Atualizações automáticas não estão disponíveis nesta versão.",
   "21f3082feec7a4a3": "Atualizações indisponíveis",
   "785d723afe13e35d": "Verificar atualizações",

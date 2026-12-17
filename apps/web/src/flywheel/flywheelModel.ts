@@ -125,7 +125,7 @@ export interface FlywheelConfig {
   /** Zero means no iteration cap. */
   readonly maxIterations: number;
   readonly subagents: FlywheelSubagents;
-  /** Each editing subagent works on its own branch and opens a PR the lead reviews and merges. */
+  /** Each independent feature gets one branch and PR, built by subagents; the lead reviews and merges them. */
   readonly branchPerSubagent: boolean;
   readonly autonomy: FlywheelAutonomy;
   readonly roles: readonly FlywheelRole[];
@@ -610,9 +610,10 @@ function describeSubagentPolicy(subagents: FlywheelSubagents) {
 }
 
 const BRANCH_PER_SUBAGENT_LINE = [
-  'Branches and pull requests: pass isolation: "worktree" to every delegate_task that may edit files, so each subagent gets its own checkout. Tell it to work on a new branch named flywheel/<short-task>, commit, push the branch and open a pull request with pull_request_create, and never push to or merge into the default branch.',
-  'When a subagent reports its PR, review it (delegate to the Reviewer when that role is enabled): its checks pass and it does what its task asked. Merge approved PRs one at a time with pull_request_merge. A PR that needs work (failing checks, review findings, or conflicts after an earlier merge) goes to a new delegate_task with isolation: "worktree" whose task says to check out that PR\'s branch, rebase it onto the updated default branch, fix what you list, and push to that same branch, not open a new PR.',
-  "If the project has no remote or pull request support, keep each subagent on its own branch and, after review, merge the branches locally yourself one at a time.",
+  "Branches and pull requests: first split the objective into independent features, so that two features rarely touch the same files. Each feature gets one branch named flywheel/<feature> and one pull request, and one editing subagent works on it at a time. Run independent features in parallel within the subagent limits.",
+  'Pass isolation: "worktree" to every delegate_task that may edit files. The subagent that starts a feature creates its branch, commits, pushes and opens the pull request with pull_request_create. Later work on the same feature (tests, fixes, follow-ups) waits for the previous editor to finish, then goes to a new worktree delegate_task whose task says: fetch the feature branch, check out its remote tip detached (git refuses a branch checked out in another worktree), make the changes and push HEAD to that same branch; never open another PR. Subagents that only read, such as reviewers, get no branch. No subagent pushes to or merges into the default branch.',
+  "When a subagent reports its PR, review it (delegate to the Reviewer when that role is enabled): its checks pass and it does what its task asked. Merge approved PRs one at a time with pull_request_merge. A PR that needs work (failing checks, review findings, or conflicts after an earlier merge) goes to a new worktree delegate_task whose task says to check out the branch's remote tip detached, rebase onto the updated default branch, fix what you list, and push HEAD to that same branch with --force-with-lease, not open a new PR.",
+  "If the project has no remote or pull request support, keep each feature on its own branch and, after review, merge the branches locally yourself one at a time.",
   "In your final reply, list the PRs merged and any left open, with why.",
 ].join(" ");
 
