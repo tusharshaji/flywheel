@@ -139,7 +139,7 @@ jobs:
     # hold back Windows. Rerunning the failed job later adds its installer to the same release.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -155,11 +155,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # Job logs need a GitHub login to read; annotations do not, so gh errors are repeated there.
+          gh() {
+            local out status=0
+            out="$(command gh "$@" 2>&1)" || status=$?
+            printf '%s\n' "$out"
+            if [[ $status -ne 0 ]]; then echo "::error title=gh $1 $2 failed::${out//$'\n'/ }"; fi
+            return $status
+          }
           [[ -f upload/Flywheel-Windows-x64.exe ]] || { echo "::error::The Windows build is missing."; exit 1; }
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if command gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" upload/* --clobber
             if [[ -f upload/Flywheel-macOS-arm64.dmg ]]; then
-              gh release view "$TAG" --json body -q .body | grep -v '^> The macOS build is not in this release yet' > notes.md || true
+              command gh release view "$TAG" --json body -q .body | grep -v '^> The macOS build is not in this release yet' > notes.md || true
               gh release edit "$TAG" --notes-file notes.md
             fi
             exit 0
