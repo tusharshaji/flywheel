@@ -1,4 +1,7 @@
 {
+  "a10b0d93be2e7e24": "I Build börjar du varje krav med - [ ] för att granska det innan du avslutar.",
+  "200832540cbf78cf": "Acceptanskriterier",
+  "9c39c00f9263ba41": "Godkänn och avsluta",
   "58340a699c9ec941": "Sidochatt",
   "80b5e637e4e2b99b": "Kommentarer måste förankras på en rad i diffen.",
   "ee478f4526b4ca8f": "Tråd",
@@ -17,11 +20,6 @@
   "ece7c59acc26a52f": "Löser deltan",
   "72ff7998c0bc5796": "Checkar ut filer",
   "f999afca00c8768e": "Har stannat",
-  "1c0b60942485e277": [["organization"], " hanterar uppdateringar av T3 Code."],
-  "3790963245580be2": [
-    ["organization"],
-    " hanterar uppdateringar av T3 Code. Bara stabila versioner kan installeras."
-  ],
   "78f24f0bffc911e5": [["organization"], " begränsar trådar till Övervakat."],
   "3d01047596ba4f86": [["organization"], " begränsar trådar till Godkänn ändringar automatiskt."],
   "82c17aed007413e9": [["organization"], " begränsar trådar till Auto."],
@@ -63,7 +61,6 @@
   "173fdc5b4643db9d": "Inte installerad på den här datorn.",
   "844111bf06abda7b": "Behöver åtkomst till nyckelringen för att läsa sina cookies.",
   "5200d1e06ba2b6af": "Ingen krypteringsnyckel i nyckelringen. Logga in i webbläsaren en gång och försök sedan igen.",
-  "5ca851d41763ed6e": "Ge T3 Code Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
   "0014fd338f658c7e": "Avsluta webbläsaren först så att dess cookie-databas kan läsas.",
   "a9c9b92f663fa340": "Import från den här webbläsaren går inte på den här plattformen.",
   "d8429a8868b599d8": "Systemets nyckelring kunde inte nås. Kontrollera att skrivbordets nyckelring körs och är upplåst och försök sedan igen.",
@@ -2713,23 +2710,15 @@
     ["host"],
     "."
   ],
-  "c74f5d4944999841": [
-    "Den här klienten kräver en nyare server. Uppdatera T3 Code på ",
-    ["host"],
-    " för att ansluta."
-  ],
   "061db4286660c980": "Den här enheten är offline",
   "7ada273df5553bca": "Den här enheten läser fortfarande in sin T3 Connect-inloggning",
   "bc1e9f13486ec3a5": [["host"], " väntar på att någon ska godkänna den här enheten"],
-  "48914c27b7c236c1": [["host"], " kör en äldre T3 Code"],
   "1264a8595d7f54c0": "Den här enhetens klocka går fel",
   "7f1fbbeca06af652": [["host"], " är inte länkad till ditt T3 Connect-konto"],
   "a74cb03733de05dd": "T3 Connect returnerade ett fel",
   "9cb566bb725d2984": ["Tunneln för ", ["host"], " håller fortfarande på att konfigureras"],
   "57dea97fc7fb406f": ["T3 Connect är inte aktiverat för ", ["host"]],
   "ec84381209552a7a": ["Tunneln för ", ["host"], " är offline"],
-  "ff7dd3aab2eb7853": ["Tunneln fungerar, men T3 Code på ", ["host"], " svarade inte"],
-  "d5e292bd317ce0f5": ["T3 Code på ", ["host"], " skickade ett oväntat svar"],
   "1eaee247ae41504e": ["Tunneladressen för ", ["host"], " kunde inte slås upp"],
   "e10f24b8aaffb6cc": ["Den säkra anslutningen till tunneln för ", ["host"], " misslyckades"],
   "89afd6fd3f7e1da0": ["Tunneln för ", ["host"], " nekade anslutningen"],
@@ -2739,16 +2728,11 @@
   "c987a6d0235cc6c4": "Den här enheten når inte T3 Connect",
   "8f820ec6dbabefd2": ["Den här enheten når inte tunneln för ", ["host"]],
   "5ec39810fe974f5c": ["T3 Connect kunde inte nå tunneln för ", ["host"]],
-  "51ae508ed80acee6": ["T3 Code på ", ["host"], " godtog inte den här enheten"],
-  "0bdc021cb93821d7": ["T3 Code på ", ["host"], " svarade inte"],
   "bb54c41bcdcd711b": [
     "Öppna Inställningar > Delning och åtkomst på ",
     ["host"],
     " eller kör `t3 connect status`."
   ],
-  "b3fb340aca1c3cf1": "Anslut den här enheten till internet. T3 Code återansluter av sig själv.",
-  "6c121f1343c70355": "Vänta en stund. T3 Code försöker igen av sig själv.",
-  "50aa3d832d08ed63": "Om den fortsätter att vänta, läs in igen eller starta om T3 Code på den här enheten.",
   "d8acbd125d2486c5": [
     "Öppna Inställningar > Delning och åtkomst på en enhet som redan är ansluten till ",
     ["host"],
@@ -2768,7 +2752,6 @@
     ["host"],
     "."
   ],
-  "2cdb53a074eaf3e2": ["Uppdatera T3 Code på ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Aktivera automatiskt datum och tid på den här enheten och på ",
     ["host"],
@@ -2780,18 +2763,13 @@
     ["host"],
     " och aktivera T3 Connect."
   ],
-  "5aa542d96a0586e4": "Vänta en minut. T3 Code försöker igen av sig själv.",
-  "da20a85d67fc4a71": "Vänta några minuter. T3 Code försöker igen av sig själv.",
   "e3f82d69d5f4af68": "Om det fortsätter att misslyckas, kopiera diagnostiken och rapportera det.",
-  "22c061bbf746d551": ["Se till att ", ["host"], " är vaken och att T3 Code körs på den."],
   "39eb7a38b5f05efa": [
     "Ett VPN eller en Tailscale-exitnod på ",
     ["host"],
     " kan blockera tunneln (port 7844). Stäng av det eller tillåt tunneln."
   ],
-  "3819e28f9f4791d8": ["Öppna eller starta om T3 Code på ", ["host"], "."],
   "9bf7e48e6694d2cf": ["Se till att ", ["host"], " är vaken och online."],
-  "66be29976146fa46": "Starta om T3 Code på den här enheten.",
   "a06bdd94d9a766d7": [
     "Om det fortsätter att misslyckas, ta bort ",
     ["host"],
@@ -2809,11 +2787,9 @@
     ["host"],
     "."
   ],
-  "af6e26f55b8534f4": ["Se till att T3 Code körs på ", ["host"], "."],
   "908211dc25baaa25": "Försök igen. Om det fortsätter att misslyckas, kopiera diagnostiken.",
   "d794ec1b0592d85a": "Den här enheten",
   "febd60fc49e52e52": ["Tunnel för ", ["host"]],
-  "77cf0dd437e97fc8": ["T3 Code på ", ["host"]],
   "19525502f7f9d83d": "Orsak",
   "142615b813f083e3": "HTTP-status",
   "5097e97ca9105f0b": "Försök",
@@ -2830,13 +2806,6 @@
     "Autentiseringsuppgiften för anslutningen ",
     ["connectionId"],
     " är inte tillgänglig."
-  ],
-  "14c3786a3f156c23": [
-    "Den här adressen kör nu en annan T3 Code-installation (",
-    ["actual"],
-    ", inte ",
-    ["expected"],
-    "). Ta bort anslutningen och lägg till den igen."
   ],
   "6a7eefcdebd51956": "Miljöns autentiseringsuppgift är ogiltig.",
   "0a923bdf389555ac": "Miljöns autentiseringsuppgift ger inte den åtkomst som krävs.",
@@ -2859,7 +2828,6 @@
     ],
     ")."
   ],
-  "c8b5aa11f271a13f": ["T3 Code på ", ["host"], " var för upptagen för att svara."],
   "8abbb805af80b2a5": "Uppgifterna för parkopplingen är ogiltiga.",
   "f0d1a3ad1f6a872f": [
     "Den adressen leder till ",
@@ -2869,12 +2837,6 @@
   "9e0bfb0117e752dd": "Miljöns URL är ogiltig.",
   "78b74c9039fcde9a": "Bara sparade bearer-miljöer kan redigeras.",
   "3aebd53b885b54da": "Den sparade bearer-uppgiften är inte tillgänglig.",
-  "b621c5f18bf15dbe": [
-    "Uppdatera T3 Code på ",
-    ["host"],
-    " manuellt; det kan inte uppdatera sig självt."
-  ],
-  "eb5348123c451d7e": [["host"], " kom inte tillbaka med en kompatibel version av T3 Code."],
   "967e098b5f1cd486": "Tillgänglig",
   "7ca97056e5a14fad": "Offline",
   "e5178e2feb17b236": "Ansluter...",
@@ -3008,7 +2970,6 @@
   "95690dfe04bff138": ["Reläet råkade ut för ett internt fel (", ["reason"], ")."],
   "451052f59781a678": "Reläet fick timeout innan begäran var klar (HTTP 504). Försök igen om några minuter. Om det fortsätter att misslyckas, kopiera spårnings-ID:t när du rapporterar det.",
   "cd1b7f7fe4209f60": ["Reläet returnerade en oväntad HTTP ", ["status"], "."],
-  "9aaa21da01497d8d": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta T3 Code på den datorn och uppdatera till den senaste versionen för att återansluta.",
   "2047a3b7ca77f365": "Kunde inte läsa in reläets DPoP-bevisnyckel.",
   "9516251633488486": "Tidsgränsen nåddes vid utbyte av reläets DPoP-åtkomsttoken.",
   "1860144bdea16f13": "Tidsgränsen nåddes vid listning av reläets miljöer.",
@@ -3378,12 +3339,9 @@
   "94e485621988ab44": ["Sökväg: ", ["path"]],
   "ff56417bdb195448": ["Miljö: ", ["environment"]],
   "d4c2ae84e841347e": ["Det här tar bort ", ["count"], " grupperade projektposter."],
-  "883dcb0264d65bf1": "De trådarna och eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
-  "f8991a490732b907": "Eventuella arkiverade trådar tas bort från T3 Code. Leverantörssessioner behålls.",
   "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
   "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
   "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
-  "fc2ffe5f298d89fa": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna T3 Code igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
   "d08ccb18ce9f350f": "Miljöns HTTP-anslutning är inte klar.",
@@ -3634,7 +3592,6 @@
   "86fd5e56fce46f08": "Konfigurerad hook",
   "983f531acc51c3c2": "Varför får jag den här frågan?",
   "2f74dfe54d8347e3": "Full åtkomst hoppar över godkännanden, men en fråga-regel i agentens egna inställningar matchar den här åtgärden, så den frågar ändå. Ta bort eller begränsa regeln för att slippa de här frågorna.",
-  "ec72bcb7a2beb08b": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. T3 Code kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
   "1c7d050a23500052": [
     [
       "count",
@@ -5692,15 +5649,7 @@
   "b6696b946a92478c": [["name"], " (installation, när klar)"],
   "28876a1af0f91aaf": [["name"], " (installation)"],
   "88cabe9d3d76aa3c": [["name"], " (när klar)"],
-  "1d532ae8b2574e59": [
-    "Den här prompten är längre än ",
-    ["maxLength"],
-    " tecken, så T3 Code öppnade den inte."
-  ],
-  "6c259b0d84925fb1": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. T3 Code öppnade den inte.",
-  "5ce2e1997e265e92": "Den här länken pekar på en pull request som T3 Code inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
-  "a1c2c8fb58478ef7": "Den här länken pekar på ett repo som T3 Code inte kan läsa.",
   "f6dd82054d2c8b75": [
     "När du stoppar skickar ",
     ["environment"],
@@ -6237,13 +6186,6 @@
   "71ef516a6e88d519": "Kunde inte läsa in DPoP-bevisnyckeln.",
   "3f9563182b529c14": "Kunde inte signera DPoP-beviset.",
   "ff1dd4ea3170126c": "Kunde inte kontrollera om reläklienten är tillgänglig.",
-  "a70625f38285bc8f": [
-    "T3 Code kan inte installera reläklienten automatiskt på ",
-    ["platform"],
-    "-",
-    ["arch"],
-    "."
-  ],
   "d65253205c9f4a93": "Kunde inte bekräfta installationen av reläklienten.",
   "4a5bb477d80642f2": "Installationen av reläklienten avbröts.",
   "a5f4d16e788288fe": "Kunde inte installera reläklienten.",
@@ -6541,7 +6483,6 @@
   "a3bf0c85c10be78d": "Sidochattar kan inte starta sidochattar.",
   "809d0e3585ae77f9": "Subagenttrådar kan inte starta sidochattar.",
   "2bf8fbd744403f7e": "Sidochattar är inte redo än. Försök igen om en stund.",
-  "d8eefaa63f4e7c6d": "Uppdatera den här miljöns T3 Code-server för att använda sidochattar.",
   "7ce4baaec52762dd": "Återgå till huvudfönstret för att starta en sidochatt.",
   "04c97ae61f290b83": "Sidochattar startar efter det första meddelandet.",
   "48b6684ebd5e0190": "Tillgängligt när trådens worktree har konfigurerats.",
@@ -6624,7 +6565,6 @@
   "5e80a98bcdfca4b7": "Öppna WSL-mapp",
   "62b66356b58cb841": "Öppna pull requests",
   "6e63446be265174c": "Öppna ärenden",
-  "c239ef746faef305": "Använd T3 Code i en annan app (MCP)",
   "c4a57796810f295b": "Öppna arbetsflöden",
   "cb786d50180baabf": "Öppna användning",
   "43bf8f748f083289": "Fokusera nästa område i arbetsytan",
@@ -6932,7 +6872,6 @@
   "2c7dd1701c1e4878": "Leverantören sparade filinnehåll utan diff.",
   "7af7238975f15a8f": "Läser in kod...",
   "0b9f7b7a24d4faf3": ["Dator, ", ["label"]],
-  "6d1ddb14a32cd331": "T3 Code-miljö",
   "6f06b922ea9c03e7": "Datorn finns inte i den här appen",
   "ad68fc61081a248e": "Moln-VM",
   "4d1054ac404cc03d": "Linux/WSL",
@@ -7266,9 +7205,7 @@
   "809d74fd98dd8b0f": "Checka ut funktionsgren och fortsätt",
   "cfb1a85746fe42a4": "Stjärnmärker…",
   "567b7f461cf778d0": "Tack för stjärnan!",
-  "db949852ac5b4c41": "Det hjälper verkligen T3 Code att växa.",
   "3c5be802ccc64b05": "Öppna GitHub",
-  "dd3a8796f47ecdb8": "Gillar du T3 Code?",
   "99020a2649fd8ba8": "Ge oss en stjärna på GitHub och berätta det!",
   "0bd1b8f50cb4b363": "Stjärnmärk på GitHub",
   "a9c009ddc444e832": "Stäng",
@@ -7276,7 +7213,6 @@
   "ae659281075cedc6": "Ingen dator ansluten",
   "3ad17519c118edf8": "Slå på den igen eller anslut en annan dator.",
   "1fa714c0c7855545": "Dina agenter körs på din dator.",
-  "5ba39b13f1bfe4f5": "Dina agenter körs på din dator. Starta T3 Code där först.",
   "0e2f68b7c6915c72": "Öppna Miljöer",
   "6b4bbecf3df324fa": "Försök logga in igen",
   "83be7aade7ff6360": "Inloggad",
@@ -7623,7 +7559,6 @@
   "d71dae2d1974f886": ["Tryck på ", ["shortcut"], " igen för att avsluta"],
   "95edd468c7119d8f": "Kunde inte öppna vyn igen",
   "158a785cabe10dda": "Arbetsytepanel",
-  "bd64f274f3a7c225": "Webbläsarförhandsvisningar finns bara i skrivbordsappen T3 Code.",
   "0391227db64b87f9": "Terminalytor finns bara i en projekttråd.",
   "102c7f0fb471514a": "Filer är bara tillgängliga när ett projekt är öppet.",
   "f50dec606ae09c8d": "Diff är bara tillgänglig för servertrådar i Git-repon.",
@@ -7740,11 +7675,6 @@
   "a44c52a5872e5f6a": "Kunde inte kopiera uppdateringskommandot till urklipp.",
   "d301890d58e8e79d": "Urklipps-API:t är inte tillgängligt vid kopiering av omstartskommandot.",
   "2bf4d5fc40e2f0fa": "Kunde inte kopiera omstartskommandot till urklipp.",
-  "5212684812814585": [
-    "Uppdatera T3 Code-skrivbordsapparna på ",
-    ["servers"],
-    "? De stängs och startas om på de datorerna."
-  ],
   "4b615738deb70c94": "Uppdatera alla",
   "fcd997c4fbc229c5": "Uppdateringskommandot kopierades",
   "8b21f11b7c0996f8": "Omstartskommandot kopierades",
@@ -7763,11 +7693,6 @@
     "` med samma underkommando och alternativ. Det här uppdaterar inte ett installerat t3-kommando."
   ],
   "bb3c0629dd10fa7b": "Kunde inte kopiera uppdateringskommandot",
-  "1b9a7ec8537ef018": [
-    "Uppdatera T3 Code-skrivbordsappen som kör ",
-    ["serverLabel"],
-    "? Den stängs och startas om på den datorn."
-  ],
   "791034d8f578b489": "Kopiera uppdateringskommando",
   "e57d9acafee56822": "Kopiera omstartskommando",
   "bbcecf4812943489": "Uppdatera",
@@ -8440,9 +8365,6 @@
   "d8b012879dd4aea8": ["Bildbilaga, ", ["name"], ", ", ["size"]],
   "c8cd74c7315ff2e9": ["Otillgänglig kontext, ", ["label"]],
   "37f1cbba3275d771": "Den här installationen använder rätt arkitektur.",
-  "0a9ab095e055f9f1": "Den här Macen har Apple Silicon, men T3 Code kör fortfarande Intel-versionen under Rosetta. Ladda ned den tillgängliga uppdateringen för att byta till den inbyggda Apple Silicon-versionen.",
-  "f7fa423b8e364a86": "Den här Macen har Apple Silicon, men T3 Code kör fortfarande Intel-versionen under Rosetta. Starta om för att installera den nedladdade Apple Silicon-versionen.",
-  "8f474b265b1c1c18": "Den här Macen har Apple Silicon, men T3 Code kör fortfarande Intel-versionen under Rosetta. Nästa appuppdatering ersätter den med den inbyggda Apple Silicon-versionen.",
   "58403ab5a809153d": [
     "Uppdateringen ",
     ["version"],
@@ -8617,18 +8539,6 @@
     ["label"],
     ", en annan dator. Lägg till den som en egen miljö i stället."
   ],
-  "5931f5f876e1383d": [
-    ["label"],
-    " kör T3 Code ",
-    ["serverVersion"],
-    ", men den här skrivbordsappen är ",
-    ["appVersion"],
-    ", och servern kunde inte ta emot parkopplingen. Starta om T3-servern på ",
-    ["label"],
-    " så att den kör ",
-    ["appVersion"],
-    " och försök sedan igen."
-  ],
   "c491de1edb2de01a": "Logga in på T3 Connect för att ansluta den här miljön.",
   "1ffd2114f5398807": "T3 Connect-sessionen är inte tillgänglig.",
   "584160a2f4e6cbc8": [
@@ -8802,7 +8712,6 @@
   "d13cfe60eca8e859": ["Skapade ", ["name"], " utan en första commit"],
   "9415847bb6dca558": [["error"], " Projektet finns i ", ["path"], "."],
   "6d9a543832f6486a": [["error"], " Det visas i sidofältet när den här klienten har kommit ikapp."],
-  "d2c9a067a5175e4c": "T3 Code kunde inte lägga till projektet.",
   "fb68ae7ea4686b5e": "Anslut den valda miljön och försök igen.",
   "12c17fc60b42a941": ["Anslut ", ["environment"], " och försök igen."],
   "03a98c96b3759e56": [["title"], " i den aktuella miljön"],
@@ -8841,7 +8750,6 @@
     ["command"],
     " i en terminal på den datorn i stället."
   ],
-  "540d71acaee1e158": "T3 Code kunde inte öppna en ny tråd.",
   "6e01e12de3f3f856": "Den här datorn kan inte starta trådar utan ett projekt.",
   "2154e532c4f5d9e7": "Startar felsökning…",
   "73a5d7d37a9886ae": "Trådåtgärder är inte tillgängliga",
@@ -9242,16 +9150,6 @@
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
   "e9f4b93c4ec30453": "Inloggningskod",
-  "33194f3e1b80f838": [
-    "Hämta en från Använd T3 Code i en annan app (MCP), Inställningar → Delning och åtkomst eller",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3 auth pairing create"
-    },
-    " på den här datorn."
-  ],
   "49e3cf16b3ac3e5f": "Åtkomst",
   "9699d255b374e215": "Vad den får göra",
   "86f5769278f5fa4d": "Utöver endast läsning kan den starta, skicka meddelanden till och stoppa trådar, och ingen av dem kan köras med mer än det läge du väljer.",
@@ -10003,10 +9901,8 @@
   "247271111f0b1553": ["Logga in på ", ["server"]],
   "44217ed844aab32e": ["Fråga inte igen om inloggning till ", ["server"]],
   "7833bb766b06f6d4": "Fråga inte igen",
-  "6a8ce5846e51d3bd": ["Stäng av ", ["server"], " för agenter i T3 Code"],
   "34866ffe6c166212": "Stäng av",
   "f43fa890850a3e27": "Avstängd",
-  "2354a8fa6832f30f": ["Slå på ", ["server"], " igen för agenter i T3 Code"],
   "6e033e6754f40bdd": "Slå på",
   "03266c0790a8be16": ["Inloggad på ", ["server"]],
   "40444c5493b45927": "Agenten behöver den här inloggningen för att använda servern. Du slutför den i webbläsaren.",
@@ -10312,7 +10208,6 @@
   "7635dd64bbbe10ec": "Öppna automatisering",
   "6f0e108a57a89d78": "Pull requests är inte tillgängliga",
   "9d4dd7d1d3c2c1bf": "Ärenden är inte tillgängliga",
-  "c9036646186708d6": "Uppdatera T3 Code-servern i den här miljön för att bläddra bland ärenden.",
   "d11234c744676a1e": ["Visa ", ["label"]],
   "993dcd04611f9571": "Spara säkert",
   "c4e024a0269050de": ["Ta bort sidochatten ”", ["title"], "”?"],
@@ -11818,21 +11713,9 @@
   "cc1b93a186ef9ecd": "Validerar den körbara filen",
   "3d8d39f959fa89d0": "Aktiverar installationen",
   "3b60fb128c3c1e17": "Installera reläklienten?",
-  "cf6558acffa20924": "T3 Code förbereder den här miljön för säker åtkomst via T3 Connect.",
-  "c9916e8ceda11dc2": "T3 Code behöver reläklienten för att göra den här miljön tillgänglig via T3 Connect.",
   "6ea64dac7a097177": [["step"], " av ", ["total"]],
   "8ad71d41ce8a808e": "Förlopp för installationen av reläklienten",
-  "2eadb8e0944eeee6": "Håll T3 Code öppet medan reläklienten installeras.",
   "0932e0330e2f409d": "Hanterad reläklient",
-  "09e245b0d699fee4": [
-    "T3 Code laddar ned och installerar version",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " lokalt."
-  ],
   "f042fc0f38af7e57": "Ladda ned och installera",
   "07aba5247a9f1d38": [
     "Länka T3 Chat Pro för upp till ",
@@ -11877,19 +11760,6 @@
   "be40f211fbbc30c2": "SSH-verifieringsfrågan misslyckades.",
   "525b4957642458df": "Den här SSH-verifieringsfrågan har gått ut. Försök ansluta igen.",
   "f76ea65218a25f9f": "SSH-verifiering krävs",
-  "cfbb06329c48922a": [
-    "Ange lösenordet eller verifieringskoden som krävs av",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    ". T3 Code skickar ditt svar till den lokala SSH-processen och behåller det i minnet för att återanvända det för den här värden. T3 Code skriver det inte till disk."
-  ],
   "1c26f62937f27d39": "SSH-nycklar kan ersätta ett lösenord, men servern kan fortfarande kräva en verifieringskod.",
   "542ef10ed251b050": "Vikkommandot fick timeout.",
   "f3e4e502366e1243": "Kunde inte ändra vikläge.",
@@ -12825,7 +12695,6 @@
     " den adressen. Varje app behöver fortfarande ditt godkännande."
   ],
   "0433d09e488ada99": ["Anslut till ", ["environment"], " först."],
-  "dfeb121b3d5b58c6": ["Uppdatera T3 Code på ", ["environment"]],
   "77270e69fabec88c": ["Den här enheten behöver behörigheten Visa relä på ", ["environment"], "."],
   "a9698336bd4db2c3": ["Åtgärd: ", ["fix"]],
   "36416b5a3acb3ea3": ["Aktivera T3 Connect för ", ["environment"]],
@@ -12860,14 +12729,6 @@
   "9ec433045537acfc": "Kontrollera igen",
   "88f60e3d23ebcdd8": "Kontrollerar T3 Connect…",
   "5492129175e04f8d": "Ditt T3 Connect-konto har slut på tunnlar.",
-  "303d2bfe3f92dfd1": [
-    "Starta om T3 Code på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
   "82b53d699f86a160": "Vilken app?",
   "9df5ffc1581d2291": "Något annat…",
   "075d29f5f2849178": "Appar som kräver ett eget klient-ID kan inte ansluta.",
@@ -12955,7 +12816,6 @@
   "4c55f95d7bf70897": "Kunde inte läsa inställningarna",
   "a88b5d1676f9a308": "Ansluter fortfarande",
   "a57764994115b134": "Dina sparade inställningar kunde inte läsas in.",
-  "ea18b97c64846a15": "T3 Code kunde inte bekräfta den här arbetsytan.",
   "cc423ba542c74378": "Läs in igen",
   "148cf2b3cf1dc68a": "Urklipps-API:t är inte tillgängligt när inloggningskoden kopieras.",
   "462408c0af7ee994": "Det gick inte att kopiera inloggningskoden till urklipp.",
@@ -13155,26 +13015,6 @@
   ],
   "e91952ce5869d80c": "nu",
   "216ab7514aea1d61": "Starta utan agent",
-  "b089e0792d542bed": [
-    "T3 Code samlar in pseudonyma produktanvändningsdata för att förbättra appen. Se",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "integritetspolicyn"
-    },
-    " för att välja bort det."
-  ],
-  "b33f35083757b42c": [
-    "Se",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "integritetspolicyn"
-    },
-    "."
-  ],
   "f77d000c0710f066": "Aktivera",
   "867aad9fa51d58df": "Konfigurera alla",
   "d45aa3e45e1f98e3": [
@@ -13188,14 +13028,6 @@
   "41c978af6006ea19": "Fler agenter i ACP Registry",
   "2e2db5059c528f47": "Bläddra",
   "53d6f3510e1d2505": "Ta med dina projekt",
-  "01c6bbc1f4d6794d": [
-    "T3 Code kan läsa din sessionshistorik från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att hitta mapparna du arbetat i och deras git-remotes."
-  ],
   "f38cfff76578bff1": "Hitta mina projekt",
   "1c90379ba4454864": "Visa även min användningsstatistik från dessa agenter, vilket kan läsa deras inloggning för att kontrollera gränser",
   "2b05cda909713662": [
@@ -13318,7 +13150,6 @@
   ],
   "ea8745cfdf25286d": "Rensa cookies",
   "2f7b5572591cd41e": "Rensa cache",
-  "08f60905277199d4": "Förhandsvisning finns bara i skrivbordsappen T3 Code.",
   "4c3c081c81a78125": "Parkoppla den här klienten igen med förhandsvisningsåtkomst för att styra webbläsarförhandsvisningar.",
   "62b5ae473fdf126c": ["Ta bort ", ["url"], " från historiken"],
   "88520f583bd9918c": "Dölj detaljer",
@@ -13387,7 +13218,6 @@
   "b0a1af4e89b4e8f3": "Kunde inte fånga det valda elementet",
   "41ac21fdaa637d6d": "Anteckningen behölls utan skärmbilden.",
   "9549a160004549ab": "Sidan lästes inte in. Välj är inte tillgängligt förrän sidan har renderats",
-  "770d6036de8dbcb7": "Den här fliken är öppen i skrivbordsappen T3 Code.",
   "f106196e1bc1a00a": "Det gick inte att bryta ut förhandsvisningen",
   "0e3e43dd1a4b9723": "Svävande webbläsarförhandsvisning",
   "8e68e7854bab1b9f": "Stäng utbruten förhandsvisning",
@@ -13418,30 +13248,14 @@
   "38227f5b6b4c543f": "Öppna den här prompten",
   "167cf684e9d85641": "Den öppnas som ett utkast. Ingenting körs förrän du trycker på Skicka.",
   "7c0f0bd5e505a698": "Öppna den här tråden",
-  "f66c1ed8d17e4dd5": "Den öppnas i T3 Code om du är ansluten till datorn den körs på.",
   "cbc73ea0c2e9b6cb": "Öppnar en av dina trådar.",
   "368639f5fb5b6e49": ["Pull request ", ["pullRequest"]],
   "b70691c3397cbb6f": ["Repo ", ["repository"]],
   "cd186c9e57ca07aa": ["Modell ", ["model"]],
-  "69ece49dd9a80d0f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["T3 Code tog bort ", ["count"], " dolt tecken. Läs prompten innan du skickar den."],
-        "other": [
-          "T3 Code tog bort ",
-          ["count"],
-          " dolda tecken. Läs prompten innan du skickar den."
-        ]
-      }
-    ]
-  ],
   "0dbc4480080a386e": "Öppna i appen",
   "60abb7032bfcfda5": "Öppna i skrivbordsappen",
   "74da45ffb53c3ab1": "Den här prompten hade dolda tecken och kan vara skadlig",
   "2053d7c11214c657": "Fortsätt här",
-  "5765f408ae142259": "Skaffa T3 Code",
   "d2e48075c05360e5": "Kom ihåg mitt val",
   "f3498c9e655a4498": [
     "Länken bad om ",
@@ -13456,7 +13270,6 @@
     " inte erbjuder här, så dess standardmodell används."
   ],
   "4b20f4873b1cf837": "Ingen av dina datorer kan starta en tråd utan projekt just nu.",
-  "fb8af8e37b486a3b": "Den här datorn kan inte klona från en länk. Uppdatera T3 Code på den eller klona repot från kommandopaletten.",
   "d15324f768b3e25e": "Kloningen startade, men projektet dök inte upp.",
   "59be9c259fa76f57": ["Klonar ", ["repository"]],
   "1fe57bd1a1dcff23": "Öppna länken igen när kloningen är klar.",
@@ -15138,7 +14951,6 @@
   "a29603c0eaad2794": "Sök pull requests eller label:bug",
   "15ee8bc75c1646fe": "Välj en pull request först",
   "73b5306b70c02abc": "Läser in pull requests…",
-  "7b70b87449bbc2ac": "Uppdatera dina T3 Code-servrar för att bläddra bland pull requests.",
   "afacf4f25b6a2a2a": [["error"], " Visar de senast inlästa pull requests."],
   "0dbb6316a2cd3f42": "Uppdaterar pull requests",
   "46980a32845968e2": "Läser in fler",
@@ -15915,8 +15727,6 @@
   "cd5e05a529847cb4": "Kunde inte öppna Systeminställningar. Försök med Tillåt igen.",
   "47fc369e9a4a7dd4": "Full skivåtkomst",
   "a7d90441942c4c42": ["Läs cookies från ", ["browser"], " för den här importen."],
-  "77251d338cdf52b3": "Åtkomst krävs fortfarande. Avsluta och öppna T3 Code igen om du precis tillät det, och försök sedan importera igen.",
-  "21e392c4f60f319d": "Om åtkomsten inte uppdateras efter att du har tillåtit den, avsluta och öppna T3 Code igen och försök sedan importera igen.",
   "e4955b221bd7c8ed": "Du har nått gränsen för profiler. Välj en befintlig profil att importera till.",
   "85ad4f28189b521f": "Från",
   "d61bde17529b8cf1": "Till",
@@ -15993,21 +15803,6 @@
     " är öppen, så dess cookies kan inte läsas än. Avsluta den och fortsätt sedan."
   ],
   "33e46d95a6e43975": "Jag har avslutat den",
-  "9623c035979e93f8": [
-    "Låt T3 Code läsa cookies från ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "a3129436abe86cbd": [
-    "För att importera cookies från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " behöver T3 Code Full skivåtkomst. Aktivera det i Systeminställningar och kom sedan tillbaka för att slutföra importen. Du kan återkalla det igen när importen är klar."
-  ],
   "defcbc970d66a405": [
     "Importera från ",
     {
@@ -16057,7 +15852,6 @@
   "23c1cb8450787fa4": "Förbereder ändringar…",
   "e5303c69b96c06dc": "Granska ändringar",
   "c2ab637b0bf64772": "Ansluter till ditt skrivbord…",
-  "a0b6b4d806b5ec1a": "Starta om T3 Code för att slutföra anslutningen av ditt kortkommando.",
   "85474a0da7454f91": "Använd skrivbordsmiljöns inställningsfil för kortkommandon. En anpassad --config eller NIRI_CONFIG kan ändra dess plats.",
   "b62fb1454a000d47": "Använd skrivbordsmiljöns inställningsfil för kortkommandon. På Omarchy använder du din egen bindningsfil, inte dess standardfil.",
   "1fea9b88e86bfcea": ["Säkerhetskopia: ", ["path"]],
@@ -16071,10 +15865,8 @@
   "256a718904049152": "Kortkommando",
   "8e69f303e7e62311": "Tryck på ditt kortkommando. Esc avbryter.",
   "8ab8ef3dc5c9ccbe": "Bara de här ändringarna sparas. Vi behåller en säkerhetskopia.",
-  "95e47bf4ef6fd9ca": "Låt T3 Code läsa dina skrivbordsinställningar. Du granskar eventuella ändringar här innan de sparas.",
   "0f3ce8b38a3b806f": "Felsökning",
   "b472a7b2482b54bf": "Inställningsfil",
-  "09015c1f17899798": "T3 Code läser också alla filer som den här filen inkluderar.",
   "527020f2ae8b43af": [
     "Länkad till ",
     {
@@ -16087,15 +15879,6 @@
   "e1fcc4b74faaae02": "Ta bort kortkommando…",
   "efa55bbb1d3aa45e": "Granska ändringar",
   "3e02b74615e20d82": "Manuell konfiguration",
-  "5d5c589966c37d41": [
-    "Stäng av inspelning i T3 Code för att stoppa den. Ta bort kortkommandot från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    "för att frigöra tangenterna."
-  ],
   "4bf700ad94c0c486": "Jag har lagt till kortkommandot",
   "cfbbe439fd61d6dd": "ChatGPT-konto att ansluta",
   "b0f535667fb1e651": "Återanslut ChatGPT",
@@ -16104,7 +15887,6 @@
   "647aa17e2ff223b1": "Ta bort anslutning",
   "182883a609f139c2": "Fortsätt med ChatGPT",
   "6b9b6ebc5d641bc1": "Ditt ChatGPT-abonnemang är anslutet",
-  "8eadb8b01f860f30": "Kvalificerad användning i T3 Code använder ditt ChatGPT-abonnemang. Hantera din delade användning och eventuella kreditinställningar i ChatGPT.",
   "9fab133b45263f32": [
     {
       "i": 1,
@@ -16119,12 +15901,6 @@
   "e2965944edd98775": "Kunde inte installera t3",
   "53d25c6a8148e181": "Kunde inte ta bort t3",
   "c5e4d388ae5d901d": "Kunde inte lägga till t3 i PATH",
-  "c194e14b8355cfd1": [
-    "En annan t3 i ",
-    ["path"],
-    " körs först i en ny terminal. Ta bort den för att använda T3 Codes."
-  ],
-  "003d296d65c98d09": "Kör T3 Codes CLI som `t3` från valfri terminal.",
   "497204e7b2dfae2d": ["Installerad i ", ["path"], ". Öppna en ny terminal för att använda den."],
   "08a21c563e58a6e1": [
     "Installerad i ",
@@ -16233,10 +16009,7 @@
   "73e395d4cb08ad28": "Installerar Codex.",
   "2d911c334e9f2a0d": "Kontrollerar Codex.",
   "cbbe7293960a5d6f": ["Använder ditt installerade Codex · v", ["version"], "."],
-  "8ab39dcbb580141d": ["Hanteras av T3 Code · v", ["version"], "."],
   "ce84e0c74d921247": "Använder ditt installerade Codex.",
-  "971ac9e4c3a1fbad": "Hanteras av T3 Code.",
-  "76b43259ce12e1d7": "T3 Code laddar ned och hanterar Codex åt dig.",
   "66f98835467ce801": "Slutför inloggningen...",
   "222f13f4adfb81ed": ["Fortsätt som ", ["email"], " hos OpenAI."],
   "ba40572040ee5f0f": "Slutför inloggningen i webbläsaren.",
@@ -16257,7 +16030,6 @@
   "06356117a40f80ea": "Återanslut konto",
   "564d9e9e3de4ea8d": "Kunde inte läsa konfigurationsstatusen för Codex. Återanslut och försök igen.",
   "9a12ec418f919ea5": "Sökväg till binärfil",
-  "1e1898a41b16669f": "Vald av T3 Code.",
   "5154ad8f04662671": "Sökväg till Codex-binärfilen",
   "3dade534f028d632": "Kunde inte läsa sökvägen till körmiljön",
   "9fe8ab688d5a67b8": "CODEX_HOME-sökväg",
@@ -16279,7 +16051,6 @@
     },
     "."
   ],
-  "631ca7968ee42f73": "Om inloggningen inte återvänder till T3 Code, klistra in URL:en från den sista localhost-sidan.",
   "90f46dbf8782cfde": "Anslut",
   "2c2103f711ffceb5": "Prova att logga in i webbläsaren",
   "f2400365e53495c3": "Andra sätt att ansluta",
@@ -16424,7 +16195,6 @@
   "4b3ae2362abf9fda": "WSL-backend",
   "40054beb65cb31c5": "(standard)",
   "d239ed7c6e542da6": "Endast WSL",
-  "b9afdfa7a2a0bdc8": "Kör bara WSL-backenden. T3 Code startar om när detta ändras.",
   "ba3bf51fa2a6ae22": "Kör endast WSL",
   "6a8d63ab52d247dd": "Använd Tailscale Serve för att exponera den här backenden via en HTTPS-URL i MagicDNS.",
   "98d6a6eacdf5ff2b": "Aktivera Tailscale HTTPS",
@@ -16447,8 +16217,6 @@
   "a353886ba6693ab7": "Auktoriserade klienter",
   "320abbac2c297ca3": "Aktivera nätverksåtkomst?",
   "e3f8e8aa11137a18": "Inaktivera nätverksåtkomst?",
-  "3b8f7de77090e308": "Låt dina andra enheter ansluta till T3 Code via nätverket. Parkoppla enheter för att ge dem åtkomst. T3 Code startas om.",
-  "c54e82dfb776c756": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som T3 Connect eller Tailscale HTTPS, fortsätter att fungera. T3 Code startas om.",
   "cbe80eca0e698d0a": "Starta om och aktivera",
   "2628614d596fcd69": "Starta om och inaktivera",
   "a2d5eb6f5a1d67ea": "Stänga av WSL och byta tillbaka till Windows?",
@@ -16457,12 +16225,7 @@
   "25514bc3306419ab": "Starta WSL-backenden",
   "05274816cd0b8669": "Köra bara WSL-backenden?",
   "c3e67c8230a47a12": "Aktivera Windows-backenden igen?",
-  "3cc29418bc44d000": "T3 Code startar om med Windows-backenden. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen och blir tillgängliga igen när du aktiverar WSL igen.",
-  "fe18ba9e7509e759": "WSL-backenden stoppas. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen, men de är inte tillgängliga i T3 Code förrän du aktiverar WSL igen.",
-  "fbf7274fe7a1fbfe": "T3 Code startar om WSL-backenden på den nya distributionen. Sessioner som fortfarande körs på den nuvarande distributionen avbryts.",
   "bf5ef5a44a36a059": "Köra WSL-backenden parallellt med Windows-backenden, eller stoppa Windows-backenden och bara använda WSL? Du kan ändra det senare i Inställningar.",
-  "0255a98cce960cf6": "T3 Code startar om och startar bara WSL-backenden. Dina projekt på Windows-sidan är inte åtkomliga förrän du stänger av det här igen.",
-  "1014abcc6eb046f1": "T3 Code startar om och startar Windows-backenden igen parallellt med WSL.",
   "033c5775e5fb5b00": "Använd endast WSL",
   "c920939b5c6dd8af": "Kör båda backendarna",
   "81c78109f4ae0e38": "Byt till Windows",
@@ -16492,10 +16255,8 @@
   "5efa21c55ba2ac54": "Den här anslutningen kan skapa åtkomstlänkar men kan inte visa auktoriserade klienter.",
   "40335d08877bc746": "Tillämpar…",
   "84fc63fcbcce915e": "Inaktivera Tailscale HTTPS?",
-  "ffc4349140138783": "T3 Code startar om den lokala backenden utan Tailscale Serve.",
   "336b538d6e55ed78": "Startar om…",
   "cd7ad8d91a063d09": "Konfigurera Tailscale HTTPS?",
-  "fba4061567111460": "T3 Code startar om den lokala backenden med Tailscale Serve aktiverat och ber Tailscale att vidarebefordra HTTPS-trafik till den här backenden.",
   "2a0148ea9068a814": "HTTPS-port",
   "7f4f2ba57d3d1c76": "Ange en port mellan 1 och 65535.",
   "82af9c66caf2f40c": "HTTPS-slutpunkt",
@@ -16527,9 +16288,7 @@
   "60edca873aeab5aa": "Databaserna håller fortfarande utrymme som frigjorts av historikrensning. Kör kommandot på varje dator för att återta det. Det startar om bakgrundstjänsten. Avsluta skrivbordsappen först om den är värd för miljön.",
   "63e94f9165c2d8be": [["amount"], " på ", ["environment"]],
   "5e566004b35a229c": ["Återtar ", ["amount"], " på ", ["environment"]],
-  "b1212aaa86cd9e37": ["T3 Code där startar om och är tillbaka om cirka ", ["minutes"], " min."],
   "891e6a0042a5823d": ["Kunde inte återta utrymme på ", ["environment"]],
-  "ef19ce3a31623053": ["Startar om T3 Code där. Det är offline i cirka ", ["minutes"], " min."],
   "127d03b4d22e1c7e": ["Senaste försöket misslyckades: ", ["reason"]],
   "2b083cdcf213ce2f": "Återta",
   "32441d85d8403ba4": "Kopiera kommando",
@@ -16545,19 +16304,6 @@
       "v": "v"
     },
     "?"
-  ],
-  "40864ced7f2450e1": [
-    "T3 Code på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " stoppar, bygger om sin databas och startar igen. Det är offline i cirka ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " min. Agenter som körs stoppas vid omstarten."
   ],
   "c56b618d212bf018": "Starta om och återta",
   "2f712bd044f73b7d": "Kontrollerar miljöer…",
@@ -17146,9 +16892,6 @@
   "82af8a0e0d14fc69": "Anpassad sök-URL",
   "31d7676b713825e4": "Använd %s där söktermerna ska stå.",
   "a34a786b38317a5a": "Ange en http- eller https-URL som innehåller %s. Sökningar använder DuckDuckGo tills dess.",
-  "990d57f287b68a18": "När du klickar på en länk till en pull request öppnas den i T3 Code. Stäng av för att öppna länkar till pull requests som vanliga länkar, hos din Git-värd.",
-  "7db68e9926f245ec": "Återställ Öppna pull requests i T3 Code till standard",
-  "90aa1603550454ad": "Öppna pull requests i T3 Code",
   "62017ef7b25bf4cd": "Enhetsinställningarna sparades inte i alla miljöer",
   "1fa14cc049b3d8bc": ["Kunde inte uppdatera ", ["environments"], "."],
   "b54d5742ca89d371": "Uppdatera",
@@ -17370,7 +17113,6 @@
   "0d1271defa812dae": "Öppna keybindings.json",
   "ba861fd9cbf4595e": "Anslut en miljö för att ändra kortkommandon.",
   "d2579ef5c9a5da83": "Den här anslutningen kan visa kortkommandon men inte ändra dem.",
-  "64b7e0256ef5677d": "T3 Code känner inte igen det här villkoret än. Det kan ändå sparas, men det kanske inte matchar om inte körmiljön tillhandahåller det.",
   "be1f3ea0fa490562": "Den senaste matchande bindningen vinner när båda villkoren kan gälla.",
   "bc73d7a0c9ccc021": "Rätta uttrycket ovan för att fortsätta redigera visuellt.",
   "7189314b73d9fe61": "Ej tilldelat",
@@ -17382,8 +17124,6 @@
   "67b629d0f2dcabdb": "När jag ber om det",
   "7649181bd2173f19": "Automatisk",
   "a0027242afc82925": "Agenter skickar ingen återkoppling till T3-teamet.",
-  "a5660eb857f3a3e2": "När du ber om det visar agenter en kort rapport om T3 Code och skickar den till T3-teamet om du godkänner den.",
-  "f3bab99c3035d8e4": "Agenter rapporterar även problem med T3 Code som de själva stöter på, till exempel ett T3-verktyg som misslyckats.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
@@ -17404,7 +17144,6 @@
   "1fdf38562bbcf86e": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång med Claude eller Codex. Tab använder det. Varje förslag är en extra cachad begäran i ditt abonnemang. Kräver Codex 0.165+. Claude-trådar uppdateras vid omstart.",
   "ab8c13ed56c1c28b": "Föreslå nästa prompt",
   "bfe8496c33b2169d": "Komprimering i bakgrunden",
-  "4674823505f89562": "Agenter når HTTP MCP-servrar via T3 Code, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
   "889c35cc22f62748": "MCP-gateway",
   "a9a30551ce8c448f": "Simlock-enhetsvärdar",
   "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
@@ -17420,24 +17159,6 @@
       "c": "Delning och åtkomst"
     },
     ". Om du stänger av det stoppas alla gästlänkar."
-  ],
-  "ce6a3933a976ac7e": [
-    "Låt enhetspanelen hyra simulatorer och emulatorer från din egen",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Simlock"
-    },
-    "-",
-    "pool, tillagd under",
-    " ",
-    {
-      "t": "Link",
-      "i": 2,
-      "c": "Enheter"
-    },
-    ". En alfaversion som kan ändras eller sluta fungera. T3 Code installerar aldrig Simlock."
   ],
   "3836976622328d61": "Vad agenter här får göra där",
   "b20c269e7ad96f42": "En agent får aldrig mer åtkomst där än sitt eget läge här. Utan full åtkomst kan den bara ändra trådar som den här länken startade, inte den datorns egna trådar, projekt eller inställningar.",
@@ -17525,7 +17246,6 @@
   "03860d65c4052ab5": "Kontrollerar vilka datorer som redan är länkade…",
   "6ae265d3fb660da8": "Kunde inte läsa in länkade miljöer",
   "0b6c86f601844b68": "Inga länkade miljöer",
-  "d50466100b38d76a": "Länka en annan dator som kör T3 Code, till exempel en VPS, så att agenter här kan starta och styra trådar där.",
   "193ef0f7d070bed2": [["via"], " kunde inte hämta en parkopplingskod från ", ["target"]],
   "bd3cdefd7c725f7f": "Ange dess adress och en parkopplingskod därifrån i stället.",
   "0e731b3862330fb5": "Kunde inte länka miljön",
@@ -17550,11 +17270,6 @@
     " avslutas också om den svarar."
   ],
   "0c2beb684fd0c722": [["label"], " svarade inte"],
-  "17acf807aa38a29a": [
-    "Återkalla ”T3 Code · …” under Delning och åtkomst på ",
-    ["label"],
-    " för att avsluta sessionen där också."
-  ],
   "135dc50eb50cd920": "Kunde inte glömma länken",
   "130e51beb6cf5aad": "Länka en miljö",
   "122c3e355699e69d": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Auktoriserade klienter i miljöns Delning och åtkomst, där den kan återkallas.",
@@ -17571,25 +17286,19 @@
   "0437f14dc850d81d": ["Belastningsinställning för ", ["environment"]],
   "a49a651079f9664d": "Nya trådar i delade projekt startar på den dator som har mest ledig CPU och minne, viktat efter varje dators inställning.",
   "eee9cceb562f819c": "Det gick inte att ändra inställningen.",
-  "d05c902c7595fac6": "Kör agenter på den här datorn. Stäng av för att bara använda T3 Code med fjärrmiljöer.",
   "6dae9abc78e31699": "Avstängd. Agenter körs bara i fjärrmiljöer.",
   "c876a52d35e9bda6": "Lokal miljö",
   "98f22d2462790e6b": "Stänga av den lokala miljön?",
   "b0923967c1b81c03": "Aktivera den lokala miljön?",
-  "7df5338e0ff40aa1": "T3 Code startar om utan att köra en server på den här datorn. Agenter och terminaler som körs här stoppas, och andra enheter kan inte längre ansluta till den här datorn. Dina projekt, din historik och dina fjärrmiljöer påverkas inte.",
-  "e23483a27292247a": "T3 Code startar om och börjar köra en server på den här datorn igen.",
   "ad4c0dc7cb149010": "Starta om och stäng av",
   "6cf55bab5d92fa90": "Starta om och aktivera",
   "46d479d1b152442f": [["server"], " sparades"],
   "d4a54e392cc7b9aa": [["server"], " lades till"],
   "f59c4eab59b5c8dd": "Lägg till en MCP-server",
   "d3262164682ff1f5": ["Redigera ", ["server"]],
-  "66436082d2f0231b": ["Lägg till ", ["server"], " i T3 Code"],
-  "8c7e8e15a62e2dea": "Hur T3 Code når den",
   "b9c4c7d3dfe7987e": "Klientregistrering",
   "e97d4e7821636f8b": "Sparat. Skriv för att ersätta det.",
   "29dd981bf838aad1": "Bara om klienten har en",
-  "a09e9567c6f08d66": ["T3 Code behåller inte de här inställningarna: ", ["settings"], "."],
   "be21b2f58d2e4c60": "Rubriknamn",
   "1894118c5ac15892": "Variabelnamn",
   "3bcdb4aa83c99ebf": "Värde",
@@ -17597,7 +17306,6 @@
   "9d81377ebcc1ad8c": ["Värde för ", ["name"]],
   "305dbd9eab931373": "Ta bort rubrik",
   "a8f1086a51ee475d": "Ta bort variabel",
-  "6c0859dc1af3b156": "Alla agenter får den från T3 Code. Agentens egen konfiguration förblir som den är.",
   "c6441dec648218e1": "Alla agenter i den här miljön får den.",
   "dc634d8a4725cea7": "URL",
   "4b38d6d240fa28ea": "Argument, ett per rad",
@@ -17617,15 +17325,12 @@
   "8bc4b2121710b2ea": "Klientregistrering",
   "5f35cdb6701a255d": "Automatisk",
   "503855211a14e0ae": "Manuell",
-  "f119b08bc6441449": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter T3 Code registrera en.",
-  "86e96d05466345ab": "T3 Code registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
   "43c1f0f9ff920a00": "Klient-ID",
   "c684ff9c409fc8c0": "Klienthemlighet",
   "2645be659a9140fb": "Utfärdare, om det inte är serverns egen",
   "7cdd2d273988c65d": "Tokenslutpunkt, om den inte finns på utfärdarens adress",
   "ef9d2fa913e924e7": "MCP-servern finns inte längre.",
   "27b44316eab62b46": "Lägg till server",
-  "47ad995f980033f7": "T3 Code har redan en server med det här namnet.",
   "d5ae1220fef464ca": "Använd gemener, siffror, - och _, och börja med en bokstav.",
   "b8f689eb90bde889": "Ange kommandot som startar servern.",
   "5997d8db800cf069": "Ange serverns URL.",
@@ -17662,21 +17367,6 @@
   "9c44d877725e13a7": "Anslut till din server från din telefon eller surfplatta.",
   "a70037f5ab490816": ["Länk till ", ["store"]],
   "cdcdc54a444a3636": "Skanna med telefonens kamera.",
-  "3f2d35c74165d3fb": [
-    "Vi rekommenderar inte att du hanterar flera ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "-konton i T3 Code.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Mer info"
-    }
-  ],
-  "b98758fde5f1896b": "Systemaviseringar när en tråd blir klar, misslyckas eller behöver indata eller godkännande. Gäller den här enheten medan T3 Code är öppen.",
   "8f3543ce0f2efc8f": "Aviseringar kräver en webbläsare som stöds via HTTPS, eller skrivbordsappen. Endast ljud är fortfarande tillgängligt.",
   "ef17f1556922239b": "Aviseringar är inte tillgängliga i den här webbläsaren. Endast ljud är fortfarande tillgängligt.",
   "9ee6f063bf6f5ed6": "Tillåt aviseringar i webbläsarens eller systemets inställningar och välj sedan det här alternativet igen. Endast ljud är fortfarande tillgängligt.",
@@ -18134,7 +17824,6 @@
   "49c842ce00271970": "Sökväg till Kiro CLI-binären.",
   "8c50f508a32ef536": "Sökväg till Muse Code-binären i den här miljön. Logga in med muse login på den värden.",
   "55c5e772a15a272b": "Sökväg till OpenCode-binären.",
-  "a52641d13d0ce376": "Lämna tomt för att låta T3 Code starta servern vid behov.",
   "85ed7d87f9d82e97": "Lagras separat på värden.",
   "05100e67460b0231": "Sökväg till binären för kodagenten Pi.",
   "0cd1d572e8d4d0de": "Extra CLI-argument som skickas till pi --mode rpc när sessionen startar.",
@@ -18182,7 +17871,6 @@
   "e466d65f3252de93": ["Kunde inte uppdatera ", ["provider"]],
   "f3d22b20bb1626fd": "Leverantörens uppdateringskommando kunde inte startas.",
   "bf8dc75bfb03ff52": "Kunde inte uppdatera leverantörsinstansen",
-  "1e152e52e1854268": "Miljön stöder inte den här inställningen. Uppdatera T3 Code där.",
   "169deb753849aaea": ["Ta bort leverantörsinstansen ", ["provider"], "?"],
   "c7cbf68c5346e288": "Kunde inte ta bort leverantörsinstansen",
   "e2b388715f77b641": "Leverantören togs bort, men hanterade filer finns kvar",
@@ -18259,7 +17947,6 @@
   "e91d7f236678f00d": ["Routning av pull requests för ", ["environment"]],
   "ae4761ddc038b102": "Datorer du litar på här kan läsa PR-data via varandras åtkomst till versionshantering. Aktivera på båda datorerna. Läs och agera kan använda bredare behörigheter än den dator som äger dem. Gäller bara den här enheten.",
   "add9fe899cdbb545": "Anslut till den här miljön för att byta namn på den.",
-  "b628f596e7e9e45d": "Uppdatera T3 Code i den här miljön för att byta namn på den.",
   "d9b307729a2ddeaf": "Datornamn",
   "7a5b4572ef7aeae7": "Byt namn på miljö",
   "5316e9d9a5da0eb9": [["value"], " s"],
@@ -18501,7 +18188,6 @@
   "62af7bbbac72b205": "T3 Connect är på. Nåbarheten har inte kontrollerats än.",
   "fecead165d17a845": "T3 Connect är inte synkroniserat. Miljön är bara länkad för att publicera agentaktivitet, så andra enheter kan inte ansluta. Slå på T3 Connect för att reparera det.",
   "96c9afd98d0a44c0": "Miljön togs bort från T3 Connect. Kör `t3 connect link` på värden för att länka den igen.",
-  "a34cfac991ecd766": "Kör `t3 connect link` på värden och starta sedan om T3 Code där.",
   "6e2e0ba1e1976ebf": "Logga in för att skicka aktivitet till mobilaviseringar och liveaktiviteter.",
   "ca17332d83eb1bd3": "Skicka aktivitet till mobilaviseringar och liveaktiviteter utan T3 Connect.",
   "d7034d415686736e": "Publicera agentaktivitet till mobilklienter",
@@ -18629,7 +18315,6 @@
   "4f24fa4f183c947d": "Ogiltigt intervall",
   "20ff7cde5d7004c3": "Ange ett intervall på minst en minut.",
   "5e234c337a1af33b": "En gång är inte tillgängligt här",
-  "5c0fceefa6b12b2c": "Den här miljön kör en äldre version av T3 Code. Uppdatera den för att schemalägga en engångsuppgift, eller välj ett annat schema.",
   "99799e968e7056d2": "Sökväg till utcheckningen krävs",
   "cab08d42617e77cc": "Ange sökvägen till utcheckningen som ska köras i.",
   "e9cb2528597b7ea5": "Kunde inte spara den schemalagda uppgiften",
@@ -18774,14 +18459,6 @@
   "64f4418aeb64d5dc": "Lägg till ett 1Password-konto och välj det sedan som källa för en leverantörsvariabel.",
   "89f807b5e63060fe": "Växla kontots synlighet",
   "c65abbd37077ac5b": ["Leverantör som inte stöds (", ["kind"], ")"],
-  "4894cdf29cd39a41": [
-    "Uppdatera T3 Code på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att hantera dess hemlighetsleverantörer."
-  ],
   "13d4f258e93f1dc1": "Anslut en miljö för att hantera de hemlighetsleverantörer som dess leverantörsvariabler läser från.",
   "88466f5a03be2419": "Inställning för hela miljön. Välj en miljö för att ändra den.",
   "086f5a6d6476d383": [
@@ -19106,9 +18783,7 @@
   ],
   "f21837892a7c1322": "Se dina agenter, importera projekt och konfigurera din telefon.",
   "4caaafb5bd6e5556": "Juridiskt",
-  "3f03f3e80b3c8c28": "Hur vi hanterar dina data, inklusive de pseudonyma produktanvändningsdata som T3 Code samlar in.",
   "839480a750be0623": ["Hur vi hanterar dina data. ", ["telemetryOff"]],
-  "54519fa37a8ba2b2": "Meddelanden för beroenden, resurser och valfria verktyg som T3 Code använder.",
   "e39a57514be028e9": "Granska",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
@@ -19471,7 +19146,6 @@
   "7c4ba57761477cff": "Kunde inte tillåta fångst av apptext",
   "f39eb68f8fe1edc6": "Kunde inte kontrollera kortkommandot.",
   "33de3826e1268c6a": "Tryck på ditt kortkommando. Esc avbryter.",
-  "fe5dae7423558ddf": ["T3 Code använder redan detta för ”", ["command"], "”."],
   "eb34ce091b425e55": "Kontrollerar kortkommandot…",
   "8babdbdd84de9c84": "Redo att spara.",
   "3f6cbae9912730a2": "Prova ett kortkommando som Ctrl+Shift+2.",
@@ -19510,7 +19184,6 @@
   "2d192f49e02b8859": "Åtkomst",
   "17c269657b2c23a1": "Kortkommando",
   "1815b62081d354ef": "Installera tillägget",
-  "61012ca3fada17ac": "Med GNOME-tillägget för T3 Code kan du fånga andra fönster och ta in dem i ditt utkast. Logga ut en gång efter installationen.",
   "08a52827eb121ee5": "Tillägget är installerat",
   "82803d4b15897dd5": "Spara ditt arbete och logga sedan ut och in igen. Din konfiguration väntar här.",
   "7fa9827113b721e0": "Uppdatera tillägget",
@@ -19518,13 +19191,11 @@
   "c0b46f14d6e28750": "Tillåt GNOME-tillägg",
   "18d968335ebca0e2": "Öppna GNOME Extensions och slå på tillägg, och kontrollera sedan igen.",
   "9f3f07294dea7d56": "Aktivera tillägget",
-  "d68983a388835743": "Aktivera T3 Code SnapShots för att börja fånga fönster.",
   "a89203266254bb69": "Skärmfångsten är redo",
   "f9e09253d998c3a3": "Välj sedan ditt kortkommando.",
   "76a265aaea458a65": "Automatisk fångst är inte tillgänglig",
   "a34017c7bb90d72b": "Använd Ta ögonblicksbild i kommandopaletten för att välja ett fönster.",
   "9368ba432b822921": "Kunde inte konfigurera tillägget",
-  "b699ae86604091ff": "Kontrollera T3 Code SnapShots i GNOME Extensions och försök sedan igen.",
   "b330a212b79494e3": "Vi försöker igen",
   "b2ade4e31e35e148": "Kunde inte kontrollera ögonblicksbilder. Försök igen för att fortsätta.",
   "40ad1b4baf743921": "Kontrollera åtkomst för skärmfångst",
@@ -19533,7 +19204,6 @@
   "0cc7fef8947a1735": "Försök installera om fångsthjälpen och kontrollera sedan igen.",
   "09b4a36d585552d2": "Uppdatera fångsthjälpen",
   "b360e6afc4560223": "Tillåt ögonblicksbilder",
-  "be40edef8eae1849": "Med T3 Codes fångsthjälp kan du fånga andra appar och återgå till ditt utkast. Den ingår i T3 Code.",
   "1c17416799e52ded": "Välj ett fönster varje gång",
   "83c414f0c86928ae": "Ditt skrivbord stöder inte automatisk fångst. Du väljer i stället vilket fönster som ska fångas.",
   "f23678ed61f02362": "Ditt skrivbord kan be om behörighet första gången du fångar.",
@@ -19564,7 +19234,6 @@
   "065d4e8c98bf7fd1": "Installera om hjälpen",
   "96f626130ea0ccc5": "Skärmfångsten behöver åtgärdas. Gå tillbaka för att kontrollera åtkomsten.",
   "435b1ca4e061c17d": "Kunde inte slutföra det här steget. Försök igen eller se Avancerat för hjälp.",
-  "cb2d986e3d65b30a": "Ingår i T3 Code. Ingen nedladdning behövs.",
   "e67452f247cc5272": "Inaktivera tillägget",
   "199401965e68b97b": "Ta bort fångsthjälpen",
   "1da20f6040c60f86": [
@@ -19751,7 +19420,13 @@
   "2cc1ee6977e4b43a": "Godkänn appen på GitHub för att slutföra inloggningen.",
   "7979a498bb621ce5": "En mycket högre gräns för GitHub API än en personlig token eller gh login.",
   "f3884f4e29e50718": "Logga in med GitHub",
-  "851f15eec2ea8e4e": ["Välkommen till ", { "i": 1, "v": "v" }],
+  "851f15eec2ea8e4e": [
+    "Välkommen till ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "f932a5c20cca3fa7": "Logga in nedan för bästa upplevelse",
   "4ce0ed431793c08c": "Logga in med Google",
   "ac1c9d60f51adb0b": "Logga in med e-post",
@@ -20390,7 +20065,6 @@
   "2d5c2ae988aab0e2": "Temafilen är ogiltig.",
   "e0dba26c06830eb7": "Välj filer",
   "7a0519cb192a9918": "Läser…",
-  "d9faaa2e9a656592": "Släpp .json-filer från T3 Code eller VS Code",
   "d9b33fc9ec6e71e5": "Lägg till ett tema",
   "bd980445dcea2bc1": "eller importera en fil",
   "00980f2deaad3a4c": "Tema-JSON",
@@ -20545,14 +20219,9 @@
   "68175de4e6df4d1d": ["Ta bort ", ["server"], "?"],
   "ed16b7112186fcee": "Hittade i dina agenter",
   "ac0e43322ffe0fa7": "Visa servrar från",
-  "79a8700babd53540": "Redan i T3 Code.",
-  "4d1ac47e59ac5c68": "Använder SSE, som T3 Code inte stöder.",
   "62f675cebd956a18": "Avstängd",
-  "e2ee6e4a9f2bcaaa": "Avstängd i inställningarna. T3 Code har kvar inloggningen.",
   "0462bb0803bc46c8": "Lokal",
-  "cc1a9b02fe13c9a9": "Körs på den här datorn. T3 Code har kvar inloggningen.",
   "4fb23f60717d69d3": "Okrypterad HTTP",
-  "507dc2d8e54de112": "Okrypterad HTTP till en annan dator; T3 Code skickar ingen inloggning dit. T3 Code har kvar inloggningen.",
   "eb18941d08cbd941": "Nåddes inte",
   "56f2dbd498ad43c7": "Kunde inte nå den för att kontrollera inloggning.",
   "6e26e63dc5feafca": "Använder rubriker",
@@ -20560,7 +20229,6 @@
   "599789f783e8fee1": "Ingen inloggning",
   "9eac33b5dfe37339": "Behöver ingen inloggning. Alla agenter får den.",
   "df44fd2648fe2216": "Körs på den här datorn; agenter startar den själva.",
-  "9707bea3eb79cb1a": "Okrypterad HTTP till en annan dator; T3 Code skickar ingen inloggning dit.",
   "87f474254f5564fe": "Avstängd i inställningarna.",
   "d7bf7c4fdd617190": "Kontrollerar dina MCP-servrar …",
   "0b5843cf39b250c2": "Kunde inte kontrollera dina MCP-servrar",
@@ -20577,9 +20245,6 @@
   "09699211838572a5": "Kräver inloggning",
   "4cfc9c05b5b568d7": "Andra servrar",
   "ce3e67b64d87bb9c": "Loggar ut …",
-  "b8754f7527d78d38": "Agenterna slutar få den från T3 Code, och T3 Code loggar ut från den.",
-  "e1c877654d08f0ac": "Agenterna slutar få den från T3 Code.",
-  "871c4d2ef9412bb1": "Servrar från dina agenters egna konfigurationer. När du lägger till en kopieras den till T3 Code utan att ändra deras filer.",
   "7d15dc75ec276b91": "Läser dina agenters konfigurationer …",
   "14f96c8b70800339": "Det gick inte att läsa dina agenters konfigurationer",
   "afa0931235ed3081": "Inga MCP-servrar hittades",
@@ -20632,7 +20297,6 @@
   ],
   "203b0c7de6b8a59b": ["Byta till ", ["label"], "?"],
   "b12bea69716ccd10": "Appens uppdateringar är avstängda här, så installera om den själv för att byta.",
-  "b5e89aa812a44aa8": "Om T3 Code inte öppnas igen efter omstarten öppnar du det igen.",
   "af1ffbe630449b72": ["Byt till ", ["label"]],
   "3f2a49a89d19f97d": [
     "Byt till ",
@@ -20891,7 +20555,6 @@
   "d0e96f3fe761fab8": "Anpassad API-slutpunkt",
   "8666717172688da8": "Kontrollerar leverantörsstatus",
   "e855a298a345f695": "Väntar på att servern rapporterar detaljer om installation och autentisering.",
-  "c0e943a50a58a9bf": "Leverantören är installerad men inaktiverad för nya sessioner i T3 Code.",
   "0e32cc7d63961210": "Hittades inte",
   "f07b905ec4f8c3cb": "CLI:t hittades inte i PATH.",
   "08edaeb8f59af541": ["Inte autentiserad · ", ["method"]],
@@ -21269,7 +20932,6 @@
   "559c03ba240f117f": "Datorns server är inte ansluten än",
   "4f9941ad8ed5c541": "Försök igen när den har anslutit.",
   "9a31dcf7a4717ebd": ["Kunde inte lägga till ”", ["name"], "”"],
-  "b77bc7ec08065beb": "T3 Code kunde inte läsa mappens sökväg.",
   "975137f883225ea8": "Endast mappar kan läggas till som projekt",
   "b1334089f58d4000": "Släpp filer på en tråd för att bifoga dem.",
   "ba96aa0a018ba351": "Släpp mappar för att lägga till projekt",
@@ -21287,10 +20949,6 @@
   "20de429f218cecde": [["name"], " är överbelastad"],
   "cc68f10e6c5a1150": "Agenterna väntar hela tiden medan systemet frigör minne och kan sluta svara. Att stoppa den största agenten hjälper resten.",
   "86bfd4007360f1b2": "Agenterna misslyckas när disken är full. Ta bort worktrees du inte längre behöver.",
-  "54088d2b7b56b87b": [
-    ["free"],
-    " kvar där T3 Code sparar sina data och worktrees. Agenterna misslyckas när det är fullt. Ta bort worktrees du inte längre behöver."
-  ],
   "79c1175191d93fb9": "Arbetet väntar på en ledig processor större delen av tiden, så agenter och byggen går långsamt.",
   "a6932d527b6e3772": "Arbetet väntar på läsningar och skrivningar till disken större delen av tiden, så agenterna går långsamt.",
   "3bcac46e6636e88c": [
@@ -21586,7 +21244,6 @@
   "3d9a2f6b9c114039": "Leverantörer",
   "f4baf8deafbb227d": "Överhoppad",
   "f938bb483eb3d189": "startar om sist",
-  "c7a96a282279387e": "uppdatera T3 Code på den datorn",
   "4a537961b4c9ed6d": "inte ansluten",
   "b65827a0bb2842d9": "behöver uppdateras manuellt",
   "034c3b83bc55849a": ["på kanalen ", ["channel"]],
@@ -21857,13 +21514,6 @@
   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
   "a7be9c004ebea0fa": ["Inte tillbaka efter ", ["minutes"], " minuter"],
   "2d7f09fb99b5c4a9": "Uppdateringen tillämpades inte",
-  "03deefc7f37055c1": [
-    "T3 Code har fortfarande ",
-    ["current"],
-    ". Installera ",
-    ["version"],
-    " igen med uppdateringsknappen."
-  ],
   "9e415f0ae5ad30e1": "Leverantörsuppdateringen avbröts",
   "aed147971ae54e39": "Kunde inte kopiera",
   "6f1987ad33d55517": ["Mättnad och ljusstyrka för ", ["label"]],
@@ -21890,13 +21540,11 @@
   "e7bc1ae8c3cc7ad1": [["step"], ", steg ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", steg ", ["number"]],
   "8d802467f2a7f93b": "Visa agenternas användning?",
-  "7722abfa18e471c0": "T3 Code läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
   "d0eb90f0a42166b7": "Tillåt inte",
   "c23c1f8ee3808edb": "Tillåt",
   "bdce0ad68690fdc1": "Läser sessionshistoriken och inloggningen för att koppla gränserna till ditt konto och fråga Anthropic om dina återställningskrediter.",
   "693a46777fff9c2c": "Läser användningsdatabasen och Go-nyckeln för att fråga OpenCode om dina Go-gränser.",
   "642b2fc0473884a4": "Läser konversationshistoriken och inloggningen för att fråga Google om dina gränser.",
-  "c28218a21b0c1bc4": "Frågar Grok Build om kontots användning med API-nyckeln du gav T3 Code.",
   "dd05e52097323d6a": "Läser sessionshistoriken.",
   "7c9ec5cf59c9dbda": "Före takten: förbrukar snabbare än fönstret löper",
   "5c8b7faca2aff2b3": "I takt med fönstret",
@@ -21968,7 +21616,6 @@
     }
   ],
   "8bd6f07136317c8f": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
-  "2bebb2c9c65ced7b": "T3 Code kan inte visa gränser för ChatGPT-anslutningar. Visa din användning i ChatGPT eller använd en prenumerationsinloggning i Codex CLI för att se gränserna här.",
   "d57eef71f53204b9": "Kostnad",
   "794c799ae95f95cd": "Utan pris",
   "f22f04439026c7a9": "Token",
@@ -22792,23 +22439,6 @@
   "8b883c038d6b98a6": "Det gick inte att avvisa datorn",
   "d87189f4efe88d9a": "Försök igen om en stund.",
   "cd54512f1e4f9f95": "Datorer som väntar på att ansluta",
-  "d0f0ffdbc8828415": [
-    "Rapporterat: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    ", T3 Code ",
-    {
-      "i": 3,
-      "v": "v"
-    }
-  ],
   "e68641b96cc3941d": [
     "Sett från ",
     {
@@ -22842,9 +22472,7 @@
   "b71568956ab7ff02": ["Fäst ", ["label"]],
   "4b3c32488aeb6888": ["Den här enhetens session på ", ["host"], " har gått ut"],
   "4f999b756625e3c9": ["Den här enhetens åtkomst till ", ["host"], " har återkallats"],
-  "2c0262f6931c8c4d": ["T3 Code på ", ["host"], " tog inte emot den här enhetens inloggning"],
   "96b19540d3b0d48b": "T3 Connect avvisade den här enhetens inloggningsbevis",
-  "133b5b6c6db541b9": ["T3 Code på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
   "99764ff16fb386f2": ["Den här enheten har inte behörighet att komma åt ", ["host"]],
   "f121312ffb55e385": [
     "Den här enhetens session på ",
@@ -22896,11 +22524,6 @@
     " ger inte den åtkomst som krävs. Parkoppla den igen med en parkopplingslänk från ",
     ["host"],
     " som ger de behörigheter som behövs."
-  ],
-  "a424fe10a4cfed9d": [
-    "T3 Code på ",
-    ["host"],
-    " godtog inte den här enhetens inloggning. Försök igen, eller logga ut från T3 Connect och logga in igen."
   ],
   "57b997ea239b01eb": "Miljön tog inte emot några autentiseringsuppgifter för den här begäran.",
   "4e35f20768655e8d": "Miljösessionen har gått ut.",
@@ -23053,7 +22676,6 @@
   "a7ed9f047a895afc": "Hoppa över kodblock vid uppläsning",
   "c4bc14284dfb850e": "Förhandsvisning",
   "327315889483ee44": "Spelar upp ett kort exempel med den valda talleverantören.",
-  "184c28e16922152d": "Det här är T3 Code. Agentens svar är redo att läsas upp.",
   "95be9183d2878d55": "Stoppa förhandsvisningen",
   "92d17671e6a4dff8": "Spela upp förhandsvisning",
   "3b7e02db063aee0c": [
@@ -23085,7 +22707,6 @@
   "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
   "a00650204a67f954": "Bara en adress som T3 Connect hittat kan parkopplas direkt.",
   "3706b4712aa54731": "Anslut till den här miljön innan du parkopplar direkt.",
-  "19ec7f443ee94399": "Uppdatera T3 Code i den här miljön för att parkoppla direkt.",
   "2f27f3ecb9bf8c15": ["Miljön kunde inte utfärda en parkopplingskod: ", ["cause"]],
   "fdf05ae83a79abfe": "Den här miljön är inte längre sparad.",
   "515cd49a93147b17": "Den här enheten kunde inte signera parkopplingsbegäran.",
@@ -23208,8 +22829,6 @@
   "36f90da0385c22bf": ["Ansluter till ", ["target"], "…"],
   "a225a064cdcfc41a": [["target"], " har inte godkänt den här enheten än."],
   "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
-  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
   "fa895ba7c209a3e5": [
     "Din session på ",
     {
@@ -23309,5 +22928,390 @@
     },
     "'s logs and source here, and asks before it applies a fix or posts anything."
   ],
-  "1b8d12f1c3904289": [["appName"], " home"]
+  "1b8d12f1c3904289": [["appName"], " home"],
+  "90ccec40604a0e75": "Godkänd",
+  "ab976ceff43cea22": "Inaktuell",
+  "4b89531d89775d1d": "Verifiering",
+  "370f2566e8c81682": "Huvudagentens kontroller, senaste först. Ändringar gör tidigare resultat inaktuella.",
+  "427798ecc8ffaa4c": "Inga kontroller har registrerats för det här målet.",
+  "298336e47701e42a": [["organization"], " hanterar uppdateringar av Flywheel."],
+  "13c5a03af9cacf99": [
+    ["organization"],
+    " hanterar uppdateringar av Flywheel. Bara stabila versioner kan installeras."
+  ],
+  "503a6b47e8aef6bb": "Ge Flywheel Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
+  "5385247767da79ad": [["target"], " är inte online i Flywheel."],
+  "cd4d5df2d83d93c7": "Starta Flywheel där och återanslut sedan för att länka utan parkopplingskod.",
+  "19b213600ca9ad5c": [
+    "Den här klienten kräver en nyare server. Uppdatera Flywheel på ",
+    ["host"],
+    " för att ansluta."
+  ],
+  "1845f6c8d25981d8": [["host"], " kör en äldre Flywheel"],
+  "34976fdb298dcb19": ["Flywheel på ", ["host"], " tog inte emot den här enhetens inloggning"],
+  "093b6c07de7406b4": ["Flywheel på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
+  "6edc044c02e1d4d3": ["Tunneln fungerar, men Flywheel på ", ["host"], " svarade inte"],
+  "55563c60db878321": ["Flywheel på ", ["host"], " skickade ett oväntat svar"],
+  "6cdbd29501767ee3": ["Flywheel på ", ["host"], " godtog inte den här enheten"],
+  "fe85d40d895d8ccf": ["Flywheel på ", ["host"], " svarade inte"],
+  "975c8632715c5623": "Anslut den här enheten till internet. Flywheel återansluter av sig själv.",
+  "08bf1f0fb244975a": "Vänta en stund. Flywheel försöker igen av sig själv.",
+  "5afab4089214e81b": "Om den fortsätter att vänta, läs in igen eller starta om Flywheel på den här enheten.",
+  "18d267e7956601e0": ["Uppdatera Flywheel på ", ["host"], "."],
+  "55d5b483f251afed": "Vänta en minut. Flywheel försöker igen av sig själv.",
+  "76846f0dfe7c5265": "Vänta några minuter. Flywheel försöker igen av sig själv.",
+  "0b9bfb5a7e1d195f": ["Se till att ", ["host"], " är vaken och att Flywheel körs på den."],
+  "0e7a818ff012c650": ["Öppna eller starta om Flywheel på ", ["host"], "."],
+  "648918b84c9fa539": "Starta om Flywheel på den här enheten.",
+  "bb5b05ecf8565f8a": [
+    "Flywheel på ",
+    ["host"],
+    " godtog inte den här enhetens inloggning. Försök igen, eller logga ut från T3 Connect och logga in igen."
+  ],
+  "23f9b60f4e300228": ["Se till att Flywheel körs på ", ["host"], "."],
+  "43c45af8f155326a": ["Flywheel på ", ["host"]],
+  "3d025b6956612013": [
+    "Den här adressen kör nu en annan Flywheel-installation (",
+    ["actual"],
+    ", inte ",
+    ["expected"],
+    "). Ta bort anslutningen och lägg till den igen."
+  ],
+  "39ad4f2185253c5b": ["Flywheel på ", ["host"], " var för upptagen för att svara."],
+  "adb50c2b3cfaa3f3": "Uppdatera Flywheel i den här miljön för att parkoppla direkt.",
+  "bf4bc402e8c3ca4a": [
+    "Uppdatera Flywheel på ",
+    ["host"],
+    " manuellt; det kan inte uppdatera sig självt."
+  ],
+  "b8b9797ff74b05ad": [["host"], " kom inte tillbaka med en kompatibel version av Flywheel."],
+  "e90fbb01fddb5fd7": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta Flywheel på den datorn och uppdatera till den senaste versionen för att återansluta.",
+  "0d381864bfddac65": "De trådarna och eventuella arkiverade trådar tas bort från Flywheel. Leverantörssessioner behålls.",
+  "681d665753fe8244": "Eventuella arkiverade trådar tas bort från Flywheel. Leverantörssessioner behålls.",
+  "7cc3bb1a7f2f7234": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Flywheel igen.",
+  "107f3b1575ab47ea": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. Flywheel kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
+  "d43aabc8739613ae": [
+    "Den här prompten är längre än ",
+    ["maxLength"],
+    " tecken, så Flywheel öppnade den inte."
+  ],
+  "d1eb7e62913359d9": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. Flywheel öppnade den inte.",
+  "40d54e4519d20c20": "Den här länken pekar på en pull request som Flywheel inte kan läsa.",
+  "461b88fe22a4c0dc": "Den här länken pekar på ett repo som Flywheel inte kan läsa.",
+  "e5568053028709d5": [
+    "Flywheel kan inte installera reläklienten automatiskt på ",
+    ["platform"],
+    "-",
+    ["arch"],
+    "."
+  ],
+  "2f73263b2fac53fd": "Uppdatera den här miljöns Flywheel-server för att använda sidochattar.",
+  "bd26cc27e49fbfb6": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Ladda ned den tillgängliga uppdateringen för att byta till den inbyggda Apple Silicon-versionen.",
+  "25b5bae62506ed12": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Starta om för att installera den nedladdade Apple Silicon-versionen.",
+  "b4cd804909c2cbb9": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Nästa appuppdatering ersätter den med den inbyggda Apple Silicon-versionen.",
+  "477b82fecc581f22": "Flywheel-miljö",
+  "8737802b44eb9d31": "Det hjälper verkligen Flywheel att växa.",
+  "712604baa9f7d802": "Gillar du Flywheel?",
+  "34217e15eff69496": "Dina agenter körs på din dator. Starta Flywheel där först.",
+  "dafaa220079437f2": "Webbläsarförhandsvisningar finns bara i skrivbordsappen Flywheel.",
+  "a333ac8651ef4bd9": [
+    "Uppdatera Flywheel-skrivbordsapparna på ",
+    ["servers"],
+    "? De stängs och startas om på de datorerna."
+  ],
+  "45b6512a9b8473b6": [
+    "Uppdatera Flywheel-skrivbordsappen som kör ",
+    ["serverLabel"],
+    "? Den stängs och startas om på den datorn."
+  ],
+  "a2cbad28d0495ac1": [
+    ["label"],
+    " kör Flywheel ",
+    ["serverVersion"],
+    ", men den här skrivbordsappen är ",
+    ["appVersion"],
+    ", och servern kunde inte ta emot parkopplingen. Starta om T3-servern på ",
+    ["label"],
+    " så att den kör ",
+    ["appVersion"],
+    " och försök sedan igen."
+  ],
+  "59b17889f8d73539": "Förbättra prompten",
+  "9e7084bf4f07b896": "Flywheel kunde inte lägga till projektet.",
+  "6006219aaef791d0": [
+    "Hämta en från Använd Flywheel i en annan app (MCP), Inställningar → Delning och åtkomst eller",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "t3 auth pairing create"
+    },
+    " på den här datorn."
+  ],
+  "5208885b992cd8fe": ["Stäng av ", ["server"], " för agenter i Flywheel"],
+  "7568541637e3fe0f": [
+    "Rapporterat: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ", Flywheel ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "99caed32c6f47640": "Flywheel förbereder den här miljön för säker åtkomst via T3 Connect.",
+  "f86d959dbde5c74e": "Flywheel behöver reläklienten för att göra den här miljön tillgänglig via T3 Connect.",
+  "97407218275d5026": "Håll Flywheel öppet medan reläklienten installeras.",
+  "28ef55912ad037f2": [
+    "Flywheel laddar ned och installerar version",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " lokalt."
+  ],
+  "3220175522fc614a": [
+    "Ange lösenordet eller verifieringskoden som krävs av",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ". Flywheel skickar ditt svar till den lokala SSH-processen och behåller det i minnet för att återanvända det för den här värden. Flywheel skriver det inte till disk."
+  ],
+  "0f50bc5a531befe8": "Uppdatera Flywheel-servern i den här miljön för att bläddra bland ärenden.",
+  "6d8f8d1e93e42831": "Använd Flywheel i en annan app (MCP)",
+  "baa245bd7a6e50c2": ["Uppdatera Flywheel på ", ["environment"]],
+  "3bab37ff7abbc93c": [
+    "Starta om Flywheel på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "c5048b82fd130cfc": "Flywheel kunde inte bekräfta den här arbetsytan.",
+  "8c9d5cbed108b314": "Flywheel är en inofficiell fork av T3 Code. Den skickar ingen produktanvändningsdata.",
+  "d4f199e14e3d9431": [
+    "Flywheel kan läsa din sessionshistorik från ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " för att hitta mapparna du arbetat i och deras git-remotes."
+  ],
+  "408815d1e8796a57": "Förhandsvisning finns bara i skrivbordsappen Flywheel.",
+  "281944322dac4d57": "Den här fliken är öppen i skrivbordsappen Flywheel.",
+  "1a074ab2a249f44f": "Den öppnas i Flywheel om du är ansluten till datorn den körs på.",
+  "7236d4ed9f2f6d66": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Flywheel tog bort ",
+          ["count"],
+          " dolt tecken. Läs prompten innan du skickar den."
+        ],
+        "other": [
+          "Flywheel tog bort ",
+          ["count"],
+          " dolda tecken. Läs prompten innan du skickar den."
+        ]
+      }
+    ]
+  ],
+  "b5aa029c113d0919": "Skaffa Flywheel",
+  "e191f6185446cf10": "Flywheel kunde inte öppna en ny tråd.",
+  "a7f423c3a0579e93": "Den här datorn kan inte klona från en länk. Uppdatera Flywheel på den eller klona repot från kommandopaletten.",
+  "431d6bf28e8e5179": "Uppdatera dina Flywheel-servrar för att bläddra bland pull requests.",
+  "0e0425d4e0b71a03": "Åtkomst krävs fortfarande. Avsluta och öppna Flywheel igen om du precis tillät det, och försök sedan importera igen.",
+  "6765eed3db73141b": "Om åtkomsten inte uppdateras efter att du har tillåtit den, avsluta och öppna Flywheel igen och försök sedan importera igen.",
+  "1253968764f617f3": [
+    "Låt Flywheel läsa cookies från ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "e48ce79591b4ba11": [
+    "För att importera cookies från ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " behöver Flywheel Full skivåtkomst. Aktivera det i Systeminställningar och kom sedan tillbaka för att slutföra importen. Du kan återkalla det igen när importen är klar."
+  ],
+  "75a9dd7f97694091": "Starta om Flywheel för att slutföra anslutningen av ditt kortkommando.",
+  "549a90b4fa32389e": "Låt Flywheel läsa dina skrivbordsinställningar. Du granskar eventuella ändringar här innan de sparas.",
+  "8152dd100c47172e": "Flywheel läser också alla filer som den här filen inkluderar.",
+  "e6f164f5405caf37": [
+    "Stäng av inspelning i Flywheel för att stoppa den. Ta bort kortkommandot från ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "för att frigöra tangenterna."
+  ],
+  "f5a083f82a5346eb": "Kvalificerad användning i Flywheel använder ditt ChatGPT-abonnemang. Hantera din delade användning och eventuella kreditinställningar i ChatGPT.",
+  "e48b72cd20a05c8d": [
+    "En annan flywheel i ",
+    ["path"],
+    " körs först i en ny terminal. Ta bort den för att använda Flywheels."
+  ],
+  "ac697dc906add128": "Kör Flywheels CLI som `flywheel` från valfri terminal.",
+  "04068166850c3170": ["Hanteras av Flywheel · v", ["version"], "."],
+  "28a8d9d6b86ed996": "Hanteras av Flywheel.",
+  "88b3ab898c384296": "Flywheel laddar ned och hanterar Codex åt dig.",
+  "8c336db24f41d3da": "Vald av Flywheel.",
+  "6a99b5cfd2fe0001": "Om inloggningen inte återvänder till Flywheel, klistra in URL:en från den sista localhost-sidan.",
+  "00d4869a16c68a8b": "Kör bara WSL-backenden. Flywheel startar om när detta ändras.",
+  "d33a58b1bf4792e7": "Låt dina andra enheter ansluta till Flywheel via nätverket. Parkoppla enheter för att ge dem åtkomst. Flywheel startas om.",
+  "072ebe42103d3b5a": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som T3 Connect eller Tailscale HTTPS, fortsätter att fungera. Flywheel startas om.",
+  "9c7235a7b0ea163c": "Flywheel startar om med Windows-backenden. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen och blir tillgängliga igen när du aktiverar WSL igen.",
+  "4fdde4a2e1cefa26": "WSL-backenden stoppas. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen, men de är inte tillgängliga i Flywheel förrän du aktiverar WSL igen.",
+  "1cbb8f6cc18ed840": "Flywheel startar om WSL-backenden på den nya distributionen. Sessioner som fortfarande körs på den nuvarande distributionen avbryts.",
+  "985dc60adac3d737": "Flywheel startar om och startar bara WSL-backenden. Dina projekt på Windows-sidan är inte åtkomliga förrän du stänger av det här igen.",
+  "c8b87b1af3d4dffa": "Flywheel startar om och startar Windows-backenden igen parallellt med WSL.",
+  "76bcae8f768019f5": "Flywheel startar om den lokala backenden utan Tailscale Serve.",
+  "a2231edd358a08ad": "Flywheel startar om den lokala backenden med Tailscale Serve aktiverat och ber Tailscale att vidarebefordra HTTPS-trafik till den här backenden.",
+  "6b81c109da204aab": ["Flywheel där startar om och är tillbaka om cirka ", ["minutes"], " min."],
+  "201051610c900905": ["Startar om Flywheel där. Det är offline i cirka ", ["minutes"], " min."],
+  "c0d2283dd622e5e1": [
+    "Flywheel på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " stoppar, bygger om sin databas och startar igen. Det är offline i cirka ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " min. Agenter som körs stoppas vid omstarten."
+  ],
+  "ad0372f1a8b4d575": "När du klickar på en länk till en pull request öppnas den i Flywheel. Stäng av för att öppna länkar till pull requests som vanliga länkar, hos din Git-värd.",
+  "34ddd011594a0c4c": "Återställ Öppna pull requests i Flywheel till standard",
+  "e7f9de7c0b223b58": "Öppna pull requests i Flywheel",
+  "b0f2f28c492cd42d": "Flywheel känner inte igen det här villkoret än. Det kan ändå sparas, men det kanske inte matchar om inte körmiljön tillhandahåller det.",
+  "0e6eba259874b342": "När du ber om det visar agenter en kort rapport om Flywheel och skickar den till T3-teamet om du godkänner den.",
+  "8310e04fe7eb7c2b": "Agenter rapporterar även problem med Flywheel som de själva stöter på, till exempel ett T3-verktyg som misslyckats.",
+  "214243dde888d942": "Agenter når HTTP MCP-servrar via Flywheel, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
+  "a160bc7292a76055": [
+    "Låt enhetspanelen hyra simulatorer och emulatorer från din egen",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "Simlock"
+    },
+    "-",
+    "pool, tillagd under",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Enheter"
+    },
+    ". En alfaversion som kan ändras eller sluta fungera. Flywheel installerar aldrig Simlock."
+  ],
+  "3ff02730ae5ed4c2": "Länka en annan dator som kör Flywheel, till exempel en VPS, så att agenter här kan starta och styra trådar där.",
+  "ccaee9247a1dcaac": [
+    "Återkalla ”Flywheel · …” under Delning och åtkomst på ",
+    ["label"],
+    " för att avsluta sessionen där också."
+  ],
+  "268e1d22b11d29a4": "Kör agenter på den här datorn. Stäng av för att bara använda Flywheel med fjärrmiljöer.",
+  "c4fc04be0213ce22": "Flywheel startar om utan att köra en server på den här datorn. Agenter och terminaler som körs här stoppas, och andra enheter kan inte längre ansluta till den här datorn. Dina projekt, din historik och dina fjärrmiljöer påverkas inte.",
+  "5ccffba35e03d2d1": "Flywheel startar om och börjar köra en server på den här datorn igen.",
+  "5dc12d8eab642f5d": ["Lägg till ", ["server"], " i Flywheel"],
+  "087f33d4170ba1db": "Hur Flywheel når den",
+  "dd271adbc90c1562": ["Flywheel behåller inte de här inställningarna: ", ["settings"], "."],
+  "dc7afd95503cea2f": "Alla agenter får den från Flywheel. Agentens egen konfiguration förblir som den är.",
+  "5798c3320802e8ba": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter Flywheel registrera en.",
+  "f4a49f5f2e5e590f": "Flywheel registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
+  "fb1c3e970efce7c3": "Flywheel har redan en server med det här namnet.",
+  "599bd9878b38a9be": [
+    "Vi rekommenderar inte att du hanterar flera ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "-konton i Flywheel.",
+    " ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "Mer info"
+    }
+  ],
+  "f7d22909d4e9a3b4": "Systemaviseringar när en tråd blir klar, misslyckas eller behöver indata eller godkännande. Gäller den här enheten medan Flywheel är öppen.",
+  "a3c2a0df3e6d9fac": "Lämna tomt för att låta Flywheel starta servern vid behov.",
+  "4146ab3079fb1609": "Miljön stöder inte den här inställningen. Uppdatera Flywheel där.",
+  "9f13f037d00629a8": "Leverantören är installerad men inaktiverad för nya sessioner i Flywheel.",
+  "80966f0826f065f6": "Det här är Flywheel. Agentens svar är redo att läsas upp.",
+  "56020bc9e95b6a73": "Uppdatera Flywheel i den här miljön för att byta namn på den.",
+  "f9acf20e109d2055": "Kör `t3 connect link` på värden och starta sedan om Flywheel där.",
+  "0dc8510112f6563b": "Den här miljön kör en äldre version av Flywheel. Uppdatera den för att schemalägga en engångsuppgift, eller välj ett annat schema.",
+  "66ea97aed7b1f8ed": [
+    "Uppdatera Flywheel på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " för att hantera dess hemlighetsleverantörer."
+  ],
+  "518893f91e445430": ["Hämta ", ["version"]],
+  "e5b4fb9946efaa19": "Starta om och uppdatera",
+  "63a828f6f3edcda2": ["Flywheel ", ["version"], " är redo"],
+  "72e4830b33d609c7": ["Uppdatering tillgänglig · ", ["version"]],
+  "56797e3d37a036a9": "Flywheel skickar ingen produktanvändningsdata. Det här är T3 Codes policy för T3-tjänster som Flywheel kan använda, till exempel T3 Connect.",
+  "0e3ae3c13fdd8924": "Meddelanden för beroenden, resurser och valfria verktyg som Flywheel använder.",
+  "a99d6a1b175b7d94": ["Flywheel använder redan detta för ”", ["command"], "”."],
+  "0503166be4c52fdb": "Med GNOME-tillägget för Flywheel kan du fånga andra fönster och ta in dem i ditt utkast. Logga ut en gång efter installationen.",
+  "66492b2975cbb9e0": "Aktivera Flywheel SnapShots för att börja fånga fönster.",
+  "35e76fdab9036e6d": "Kontrollera Flywheel SnapShots i GNOME Extensions och försök sedan igen.",
+  "485d630601e42bc8": "Med Flywheels fångsthjälp kan du fånga andra appar och återgå till ditt utkast. Den ingår i Flywheel.",
+  "dde88df79aa77de2": "Ingår i Flywheel. Ingen nedladdning behövs.",
+  "5b10d9a01b7049bc": "Släpp .json-filer från Flywheel eller VS Code",
+  "6a4e0cd14adaa1db": ["Slå på ", ["server"], " igen för agenter i Flywheel"],
+  "4009e5408fc55e81": "Redan i Flywheel.",
+  "ed99468c3c63d285": "Använder SSE, som Flywheel inte stöder.",
+  "45d271c475be8966": "Avstängd i inställningarna. Flywheel har kvar inloggningen.",
+  "ce1e2269d8e34027": "Körs på den här datorn. Flywheel har kvar inloggningen.",
+  "7f865adde646f9b0": "Okrypterad HTTP till en annan dator; Flywheel skickar ingen inloggning dit. Flywheel har kvar inloggningen.",
+  "8a3b552f2279f849": "Okrypterad HTTP till en annan dator; Flywheel skickar ingen inloggning dit.",
+  "a4df8606631d06d8": "Agenterna slutar få den från Flywheel, och Flywheel loggar ut från den.",
+  "9d774b36bb91a24d": "Agenterna slutar få den från Flywheel.",
+  "12d514d1e798e0c1": "Servrar från dina agenters egna konfigurationer. När du lägger till en kopieras den till Flywheel utan att ändra deras filer.",
+  "a94c4fbefbfbc316": "Om Flywheel inte öppnas igen efter omstarten öppnar du det igen.",
+  "c93f0e7b12257eb6": "Flywheel kunde inte läsa mappens sökväg.",
+  "8a9127270af85d10": [
+    ["free"],
+    " kvar där Flywheel sparar sina data och worktrees. Agenterna misslyckas när det är fullt. Ta bort worktrees du inte längre behöver."
+  ],
+  "8c91bbcd6c6f71c6": "uppdatera Flywheel på den datorn",
+  "2bb4d7acc0d8c76f": [
+    "Flywheel har fortfarande ",
+    ["current"],
+    ". Installera ",
+    ["version"],
+    " igen med uppdateringsknappen."
+  ],
+  "ab6644202c4342d0": "Flywheel läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
+  "035269f0ef6e4f52": "Frågar Grok Build om kontots användning med API-nyckeln du gav Flywheel.",
+  "79af4a80517f33df": "Flywheel kan inte visa gränser för ChatGPT-anslutningar. Visa din användning i ChatGPT eller använd en prenumerationsinloggning i Codex CLI för att se gränserna här."
 }

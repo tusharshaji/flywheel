@@ -5,8 +5,8 @@ import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
-import { CheckIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
+import { CheckIcon, DownloadIcon } from "lucide-react";
+import { msg, T, useGT, useLocale, useMessages, plural, part, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import {
@@ -44,6 +44,7 @@ import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import {
   canCheckForUpdate,
+  formatDesktopDownloadProgress,
   getDesktopUpdateActionError,
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateDisabledReason,
@@ -340,25 +341,58 @@ function AboutVersionSection() {
       ? !canCheckForUpdate(updateState)
       : isDesktopUpdateButtonDisabled(updateState);
 
-  const actionLabel: Record<string, string> = { download: gt`Download`, install: gt`Install` };
+  const locale = useLocale();
+  const target =
+    action === "install"
+      ? (updateState?.downloadedVersion ?? updateState?.availableVersion)
+      : updateState?.availableVersion;
+  const version = target ? `v${target}` : null;
+  const actionLabel: Record<string, string> = {
+    download: version ? gt`Download ${{ version }}` : gt`Download`,
+    install: gt`Restart & Update`,
+  };
   const statusLabel: Record<string, string> = {
     checking: gt`Checking…`,
-    downloading: gt`Downloading…`,
+    downloading:
+      updateState?.downloadPercent == null
+        ? gt`Downloading…`
+        : gt`Downloading ${{ percent: Math.floor(updateState.downloadPercent) }}%`,
   };
   const buttonLabel =
     actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt`Check for Updates`;
   // Off its track, "up to date" only means no switch is pending; Review moves it.
   const upToDate = updateState?.status === "up-to-date" && !appOffTrack;
+  const downloadTitle = version ? gt`Downloading ${{ name: version }}` : gt`Downloading…`;
   const description =
-    action === "download" || action === "install"
-      ? gt`Update available.`
-      : (disabledReason ?? (upToDate ? gt`Up to date` : gt`Current version of the application.`));
+    updateState?.status === "downloading" ? (
+      <span className="flex flex-col gap-1 tabular-nums">
+        {updateState.downloadPercent !== null ? (
+          <progress
+            aria-label={downloadTitle}
+            max={100}
+            value={updateState.downloadPercent}
+            className="block h-1 w-full overflow-hidden rounded-full accent-primary"
+          />
+        ) : null}
+        {formatDesktopDownloadProgress(updateState, locale)}
+      </span>
+    ) : action === "install" && version ? (
+      gt`Flywheel ${{ version }} is ready`
+    ) : action === "download" || action === "install" ? (
+      version ? (
+        gt`Update available · ${{ version }}`
+      ) : (
+        gt`Update available.`
+      )
+    ) : (
+      (disabledReason ?? (upToDate ? gt`Up to date` : gt`Current version of the application.`))
+    );
 
   return (
     <>
       <SettingsRow
         id={setting("app-version").id}
-        title={<AboutVersionTitle />}
+        title={updateState?.status === "downloading" ? downloadTitle : <AboutVersionTitle />}
         description={description}
         managed={updatesDenial}
         control={
@@ -372,6 +406,7 @@ function AboutVersionSection() {
                   onClick={handleButtonClick}
                 >
                   {buttonLabel}
+                  {action === "download" ? <DownloadIcon aria-hidden="true" /> : null}
                 </Button>
               }
             />
@@ -2635,7 +2670,7 @@ export function AboutSettingsPanel() {
           {...setting("privacy-policy")}
           description={
             telemetryOff === undefined
-              ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`
+              ? gt`Flywheel does not send product usage data. This is T3 Code's policy, for T3 services Flywheel can use, such as T3 Connect.`
               : gt`How we handle your data. ${{ telemetryOff }}`
           }
           control={
@@ -2650,7 +2685,7 @@ export function AboutSettingsPanel() {
         />
         <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt`Notices for dependencies, assets, and optional tools used by T3 Code.`}
+          description={gt`Notices for dependencies, assets, and optional tools used by Flywheel.`}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

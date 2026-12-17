@@ -8,8 +8,8 @@ const REPEAT_FAILURE_MS = 5 * 60_000;
 const MAX_CAUSES = 3;
 const MAX_ERROR_CHARS = 6_000;
 const COPY_BLOCKED = "Copy was blocked. The text is selected so you can copy it manually.";
-const UPDATE_DOWNLOAD_FAILED = "The update download failed. Try Download update again.";
-const UPDATE_INSTALL_FAILED = "The update install failed. Try Restart to update again.";
+const UPDATE_DOWNLOAD_FAILED = "The update download failed. Try downloading again.";
+const UPDATE_INSTALL_FAILED = "The update install failed. Try restarting again.";
 
 /** The Windows launcher is a `.cmd` run from PowerShell, which needs `&` to run a quoted path. */
 function launcherCommand(launcherPath: string) {
@@ -213,10 +213,13 @@ function mountUpdateButton(
     button.hidden = action === null;
     // aria-disabled keeps keyboard focus on the button while the download runs.
     button.setAttribute("aria-disabled", String(action?.kind === "downloading"));
-    if (action?.kind === "download") button.textContent = "Download update";
+    if (action?.kind === "download")
+      button.textContent = state.availableVersion
+        ? `Download v${state.availableVersion}`
+        : "Download update";
     if (action?.kind === "downloading")
       button.textContent = `Downloading update (${action.percent}%)`;
-    if (action?.kind === "install") button.textContent = "Restart to update";
+    if (action?.kind === "install") button.textContent = "Restart & Update";
     const failure = !action
       ? ""
       : state.errorContext === "download"
