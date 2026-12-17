@@ -19746,7 +19746,7 @@
   "2cc1ee6977e4b43a": "Godkänn appen på GitHub för att slutföra inloggningen.",
   "7979a498bb621ce5": "En mycket högre gräns för GitHub API än en personlig token eller gh login.",
   "f3884f4e29e50718": "Logga in med GitHub",
-  "edf393ff951b533a": "Välkommen till T3 Code",
+  "851f15eec2ea8e4e": ["Välkommen till ", { "i": 1, "v": "v" }],
   "f932a5c20cca3fa7": "Logga in nedan för bästa upplevelse",
   "4ce0ed431793c08c": "Logga in med Google",
   "ac1c9d60f51adb0b": "Logga in med e-post",

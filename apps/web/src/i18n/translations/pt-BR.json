@@ -19881,7 +19881,7 @@
   "2cc1ee6977e4b43a": "Aprove o app no GitHub para concluir o login.",
   "7979a498bb621ce5": "Um limite de requisições da API do GitHub bem maior que o de um token pessoal ou do gh login.",
   "f3884f4e29e50718": "Entrar com o GitHub",
-  "edf393ff951b533a": "Boas-vindas ao T3 Code",
+  "851f15eec2ea8e4e": ["Boas-vindas ao ", { "i": 1, "v": "v" }],
   "f932a5c20cca3fa7": "Entre abaixo para ter a melhor experiência",
   "4ce0ed431793c08c": "Entrar com o Google",
   "ac1c9d60f51adb0b": "Entrar com e-mail",

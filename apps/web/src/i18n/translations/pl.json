@@ -21307,7 +21307,7 @@
   "2cc1ee6977e4b43a": "Zatwierdź aplikację na GitHubie, aby dokończyć logowanie.",
   "7979a498bb621ce5": "Znacznie wyższy limit zapytań API GitHuba niż token osobisty lub login gh.",
   "f3884f4e29e50718": "Zaloguj się przez GitHub",
-  "edf393ff951b533a": "Witamy w T3 Code",
+  "851f15eec2ea8e4e": ["Witamy w ", { "i": 1, "v": "v" }],
   "f932a5c20cca3fa7": "Zaloguj się poniżej, aby w pełni korzystać z aplikacji",
   "4ce0ed431793c08c": "Zaloguj się przez Google",
   "ac1c9d60f51adb0b": "Zaloguj się przez e-mail",

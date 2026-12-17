@@ -18549,7 +18549,7 @@
   "2cc1ee6977e4b43a": "在 GitHub 上授权此应用以完成登录。",
   "7979a498bb621ce5": "GitHub API 请求额度远高于个人 token 或 gh 登录。",
   "f3884f4e29e50718": "使用 GitHub 登录",
-  "edf393ff951b533a": "欢迎使用 T3 Code",
+  "851f15eec2ea8e4e": ["欢迎使用 ", { "i": 1, "v": "v" }],
   "f932a5c20cca3fa7": "在下方登录以获得最佳体验",
   "4ce0ed431793c08c": "使用 Google 登录",
   "ac1c9d60f51adb0b": "使用邮箱登录",
