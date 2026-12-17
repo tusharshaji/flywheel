@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 
 import {
+  formatDesktopDownloadProgress,
   getDesktopUpdateButtonTooltip,
   getDesktopUpdateActionError,
   installDesktopUpdate,
@@ -28,6 +29,17 @@ const baseState: DesktopUpdateState = {
 };
 
 describe("desktop update button state", () => {
+  it("shows download metrics only when the updater has reported them", () => {
+    const state = { ...baseState, transferred: 2_500_000, total: 12_500_000 };
+    expect(formatDesktopDownloadProgress(baseState, "en")).toBe("");
+    expect(formatDesktopDownloadProgress({ ...state, bytesPerSecond: 0 }, "en")).toBe(
+      "2.5 / 12.5 MB",
+    );
+    expect(formatDesktopDownloadProgress({ ...state, bytesPerSecond: 500_000 }, "en")).toBe(
+      "2.5 / 12.5 MB · 0.5 MB/s · in 20 sec.",
+    );
+  });
+
   it("keeps retry action available after a download error", () => {
     const state: DesktopUpdateState = {
       ...baseState,

@@ -55,6 +55,7 @@ import {
   reduceDesktopUpdateStateOnDownloadFailure,
   reduceDesktopUpdateStateOnDownloadLost,
   reduceDesktopUpdateStateOnDownloadProgress,
+  withoutTransientFields,
   reduceDesktopUpdateStateOnDownloadStart,
   reduceDesktopUpdateStateOnInstallFailure,
   reduceDesktopUpdateStateOnNoUpdate,
@@ -91,7 +92,10 @@ const UpdateInfo = Schema.Struct({
 });
 
 const DownloadProgressInfo = Schema.Struct({
-  percent: Schema.Number,
+  percent: Schema.Finite,
+  transferred: Schema.optionalKey(Schema.Finite),
+  total: Schema.optionalKey(Schema.Finite),
+  bytesPerSecond: Schema.optionalKey(Schema.Finite),
 });
 export const DESKTOP_UPDATE_INSTALL_RECORD_FILE = "desktop-update-install.json";
 const DesktopUpdateInstallRecord = Schema.fromJsonString(
@@ -337,24 +341,6 @@ function isOffered(state: DesktopUpdateState): boolean {
   return state.status === "available" || state.status === "downloaded";
 }
 
-function shouldBroadcastDownloadProgress(
-  currentState: DesktopUpdateState,
-  nextPercent: number,
-): boolean {
-  if (currentState.status !== "downloading") {
-    return true;
-  }
-
-  const currentPercent = currentState.downloadPercent;
-  if (currentPercent === null) {
-    return true;
-  }
-
-  const previousStep = Math.floor(currentPercent / 10);
-  const nextStep = Math.floor(nextPercent / 10);
-  return nextStep !== previousStep || nextPercent === 100;
-}
-
 function getAutoUpdateDisabledReason(args: {
   policy: DesktopUpdatePolicy.UpdatePolicy;
   isDevelopment: boolean;
@@ -418,6 +404,7 @@ export const make = Effect.gen(function* () {
   const finishedUpdateActions = yield* PubSub.unbounded<UpdateAction>();
   const updaterConfiguredRef = yield* Ref.make(false);
   const lastCheckFailedRef = yield* Ref.make(false);
+  let lastProgressAt: number | undefined;
   const lastLoggedDownloadMilestoneRef = yield* Ref.make(-1);
   const notAppliedVersionRef = yield* Ref.make(Option.none<string>());
   const downloadedFileRef = yield* Ref.make(Option.none<string>());
@@ -750,6 +737,8 @@ export const make = Effect.gen(function* () {
       if (state.status !== "available") {
         return { accepted: true, completed: false };
       }
+      lastProgressAt = undefined;
+      yield* Ref.set(lastLoggedDownloadMilestoneRef, -1);
       yield* setState(reduceDesktopUpdateStateOnDownloadStart(state));
       yield* electronUpdater.setDisableDifferentialDownload(
         isArm64HostRunningIntelBuild(environment.runtimeInfo),
@@ -1293,8 +1282,8 @@ export const make = Effect.gen(function* () {
 
     if (Option.isNone(activeAction)) {
       const checkedAt = yield* currentIsoTimestamp;
-      yield* updateState(({ trackMismatch: _trackMismatch, ...current }) => ({
-        ...current,
+      yield* updateState((current) => ({
+        ...withoutTransientFields(current),
         status: "error",
         message: error.message,
         checkedAt,
@@ -1318,15 +1307,22 @@ export const make = Effect.gen(function* () {
       Effect.flatMap(
         Effect.fn("desktop.updates.applyDownloadProgress")(function* (progress) {
           const state = yield* Ref.get(updateStateRef);
+          if (state.status !== "downloading") return;
+          const now = DateTime.toEpochMillis(yield* DateTime.now);
+          if (
+            lastProgressAt !== undefined &&
+            now - lastProgressAt < 500 &&
+            !(progress.percent === 100 && state.downloadPercent !== 100)
+          )
+            return;
+          lastProgressAt = now;
+          yield* setState(reduceDesktopUpdateStateOnDownloadProgress(state, progress));
           const percent = Math.floor(progress.percent);
-          if (shouldBroadcastDownloadProgress(state, progress.percent) || state.message !== null) {
-            yield* setState(reduceDesktopUpdateStateOnDownloadProgress(state, progress.percent));
-          }
           const milestone = percent - (percent % 10);
           const lastLoggedMilestone = yield* Ref.get(lastLoggedDownloadMilestoneRef);
           if (milestone > lastLoggedMilestone) {
             yield* Ref.set(lastLoggedDownloadMilestoneRef, milestone);
-            yield* logUpdaterInfo("download progress", { percent });
+            yield* logUpdaterInfo("download progress", { ...progress, percent });
           }
         }),
       ),
@@ -1367,7 +1363,25 @@ export const make = Effect.gen(function* () {
           }
           yield* Ref.set(downloadedFileRef, Option.fromNullishOr(info.downloadedFile));
           yield* setState(reduceDesktopUpdateStateOnDownloadComplete(state, info.version));
-          yield* logUpdaterInfo("update downloaded", { version: info.version });
+          const installerBytes = info.downloadedFile
+            ? yield* fileSystem.stat(info.downloadedFile).pipe(
+                Effect.map((stat) => Number(stat.size)),
+                Effect.orElseSucceed(() => undefined),
+              )
+            : undefined;
+          const total = state.total;
+          const estimatedMode =
+            installerBytes && total && total > 0 && total <= installerBytes
+              ? total === installerBytes
+                ? "full"
+                : "differential"
+              : "unknown";
+          yield* logUpdaterInfo("update downloaded", {
+            version: info.version,
+            installerBytes,
+            total,
+            estimatedMode,
+          });
         }),
       ),
       Effect.catchCause((cause) => {
@@ -1508,7 +1522,7 @@ export const make = Effect.gen(function* () {
       if (Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
-          policyMessage: policy.message ?? "Your administrator manages T3 Code updates.",
+          policyMessage: policy.message ?? "Your administrator manages Flywheel updates.",
         });
       }
       // A background check holds the updater only briefly, so wait it out instead of refusing.

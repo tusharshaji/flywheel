@@ -11,8 +11,10 @@ function nextStatusAfterDownloadFailure(
   return currentState.availableVersion ? "available" : "error";
 }
 
-// A mismatch describes only the check that found it.
-function withoutTrackMismatch({
+export function withoutTransientFields({
+  transferred: _transferred,
+  total: _total,
+  bytesPerSecond: _bytesPerSecond,
   trackMismatch: _trackMismatch,
   ...state
 }: DesktopUpdateState): DesktopUpdateState {
@@ -54,7 +56,7 @@ export function reduceDesktopUpdateStateOnCheckStart(
 ): DesktopUpdateState {
   const hasDownloadedUpdate = state.downloadedVersion !== null;
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "checking",
     checkedAt,
     releaseNotes: hasDownloadedUpdate ? state.releaseNotes : [],
@@ -74,7 +76,7 @@ export function reduceDesktopUpdateStateOnCheckFailure(
 ): DesktopUpdateState {
   if (state.downloadedVersion !== null) {
     return {
-      ...withoutTrackMismatch(state),
+      ...withoutTransientFields(state),
       status: "downloaded",
       message: null,
       checkedAt,
@@ -85,7 +87,7 @@ export function reduceDesktopUpdateStateOnCheckFailure(
   }
 
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "error",
     message,
     checkedAt,
@@ -106,7 +108,7 @@ export function reduceDesktopUpdateStateOnUpdateAvailable(
   const isDownloadedVersion = state.downloadedVersion === version;
   const preserveReleaseNotes = isDownloadedVersion && releaseNotes.length === 0;
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: isDownloadedVersion ? "downloaded" : "available",
     availableVersion: version,
     downloadedVersion: isDownloadedVersion ? version : null,
@@ -126,7 +128,7 @@ export function reduceDesktopUpdateStateOnNoUpdate(
 ): DesktopUpdateState {
   if (state.downloadedVersion !== null) {
     return {
-      ...withoutTrackMismatch(state),
+      ...withoutTransientFields(state),
       status: "downloaded",
       availableVersion: state.downloadedVersion,
       downloadPercent: 100,
@@ -138,7 +140,7 @@ export function reduceDesktopUpdateStateOnNoUpdate(
   }
 
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "up-to-date",
     availableVersion: null,
     downloadedVersion: null,
@@ -156,7 +158,7 @@ export function reduceDesktopUpdateStateOnDownloadStart(
   state: DesktopUpdateState,
 ): DesktopUpdateState {
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "downloading",
     downloadPercent: 0,
     message: null,
@@ -170,7 +172,7 @@ export function reduceDesktopUpdateStateOnDownloadFailure(
   message: string,
 ): DesktopUpdateState {
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: nextStatusAfterDownloadFailure(state),
     message,
     downloadPercent: null,
@@ -181,12 +183,19 @@ export function reduceDesktopUpdateStateOnDownloadFailure(
 
 export function reduceDesktopUpdateStateOnDownloadProgress(
   state: DesktopUpdateState,
-  percent: number,
+  {
+    percent,
+    ...metrics
+  }: { readonly percent: number } & Pick<
+    DesktopUpdateState,
+    "transferred" | "total" | "bytesPerSecond"
+  >,
 ): DesktopUpdateState {
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "downloading",
     downloadPercent: percent,
+    ...metrics,
     message: null,
     errorContext: null,
     canRetry: false,
@@ -198,7 +207,7 @@ export function reduceDesktopUpdateStateOnDownloadComplete(
   version: string,
 ): DesktopUpdateState {
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "downloaded",
     availableVersion: version,
     downloadedVersion: version,
@@ -214,7 +223,7 @@ export function reduceDesktopUpdateStateOnDownloadLost(
 ): DesktopUpdateState {
   if (state.downloadedVersion === null) return state;
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "available",
     availableVersion: state.downloadedVersion,
     downloadedVersion: null,
@@ -230,7 +239,7 @@ export function reduceDesktopUpdateStateOnInstallFailure(
   message: string,
 ): DesktopUpdateState {
   return {
-    ...withoutTrackMismatch(state),
+    ...withoutTransientFields(state),
     status: "downloaded",
     message,
     errorContext: "install",

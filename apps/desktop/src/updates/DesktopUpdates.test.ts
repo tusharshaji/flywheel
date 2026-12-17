@@ -421,10 +421,26 @@ describe("DesktopUpdates", () => {
 
           const downloadFiber = yield* updates.download.pipe(Effect.forkScoped);
           yield* Deferred.await(actionStarted);
+          const sample = { transferred: 41, total: 1000, bytesPerSecond: 20 };
+          const progress = (percent: number) =>
+            harness.emit("download-progress", { ...sample, percent });
+          const first = yield* nextPublishedState(() => progress(4.1));
+          assert.include(yield* encodeUpdateState(first), sample);
+          progress(4.2);
+          yield* flushCallbacks;
+          assert.equal((yield* updates.getState).downloadPercent, 4.1);
+          yield* TestClock.adjust("500 millis");
+          assert.equal((yield* nextPublishedState(() => progress(4.3))).downloadPercent, 4.3);
+          assert.equal((yield* nextPublishedState(() => progress(100))).downloadPercent, 100);
           yield* Fiber.interrupt(downloadFiber);
+          progress(99);
+          yield* flushCallbacks;
 
           const interruptedState = yield* updates.getState;
           assert.equal(interruptedState.status, "available");
+          assert.notProperty(interruptedState, "transferred");
+          assert.notProperty(interruptedState, "total");
+          assert.notProperty(interruptedState, "bytesPerSecond");
           assert.isNull(interruptedState.message);
 
           const retry = yield* updates.download;
@@ -735,7 +751,7 @@ describe("describeUpdateErrorCause", () => {
 });
 
 describe("DesktopUpdates under a managed policy", () => {
-  const message = "Example Corp manages T3 Code updates.";
+  const message = "Example Corp manages Flywheel updates.";
   const managed = (
     policy: Partial<DesktopUpdatePolicy.UpdatePolicy>,
   ): DesktopUpdatePolicy.UpdatePolicy => ({

@@ -37,6 +37,33 @@ export function getDesktopUpdateDownloadedVersion(state: DesktopUpdateState): st
   return state.downloadedVersion ?? state.availableVersion;
 }
 
+export function formatDesktopDownloadProgress(
+  { transferred, total, bytesPerSecond }: DesktopUpdateState,
+  locale: string,
+): string {
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const mb = (bytes: number) => number.format(bytes / 1_000_000);
+  const parts: string[] = [];
+  if (transferred !== undefined && transferred >= 0) {
+    parts.push(
+      total && total > 0 ? `${mb(transferred)} / ${mb(total)} MB` : `${mb(transferred)} MB`,
+    );
+  }
+  if (bytesPerSecond !== undefined && bytesPerSecond > 0) {
+    parts.push(`${mb(bytesPerSecond)} MB/s`);
+    if (total !== undefined && transferred !== undefined && total > transferred) {
+      const seconds = Math.ceil((total - transferred) / bytesPerSecond);
+      const eta = new Intl.RelativeTimeFormat(locale, { style: "short" });
+      parts.push(
+        seconds < 60
+          ? eta.format(seconds, "second")
+          : eta.format(Math.ceil(seconds / 60), "minute"),
+      );
+    }
+  }
+  return parts.join(" · ");
+}
+
 export function getDesktopUpdateReleaseUrl(
   version: string | null,
   repository: string | undefined = import.meta.env.T3CODE_DESKTOP_UPDATE_REPOSITORY,
@@ -94,20 +121,20 @@ export function getArm64IntelBuildWarningDescription(
   if (action === "download") {
     return resolve(
       msg(
-        "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
+        "This Mac has Apple Silicon, but Flywheel is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
       ),
     );
   }
   if (action === "install") {
     return resolve(
       msg(
-        "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
+        "This Mac has Apple Silicon, but Flywheel is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
       ),
     );
   }
   return resolve(
     msg(
-      "This Mac has Apple Silicon, but T3 Code is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
+      "This Mac has Apple Silicon, but Flywheel is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
     ),
   );
 }

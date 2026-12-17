@@ -490,6 +490,7 @@ function SidebarUpdateControl() {
         </SidebarMenuItem>
       );
     } else {
+      const version = localUpdateVersion && !runsEverything ? `v${localUpdateVersion}` : null;
       const updateButton = (
         <button
           type="button"
@@ -499,6 +500,8 @@ function SidebarUpdateControl() {
           aria-disabled={isInteractionDisabled || undefined}
           className={cn(
             "inline-flex size-8 items-center justify-center rounded-full outline-hidden ring-ring transition-colors focus-visible:ring-2 focus-visible:ring-inset",
+            version &&
+              "max-w-full @min-[11rem]/sidebar-update:w-auto @min-[11rem]/sidebar-update:gap-1.5 @min-[11rem]/sidebar-update:px-2",
             isInteractionDisabled ? "cursor-not-allowed" : "cursor-pointer",
             showUpdateIconState
               ? cn(
@@ -537,11 +540,24 @@ function SidebarUpdateControl() {
           }}
         >
           {statusIcon}
+          {version ? (
+            <span className="hidden truncate text-xs @min-[11rem]/sidebar-update:block">
+              {action === "install"
+                ? gt`Flywheel ${{ version }} is ready`
+                : gt`Update available · ${{ version }}`}
+            </span>
+          ) : null}
         </button>
       );
 
       control = (
-        <SidebarMenuItem className="ml-auto shrink-0">
+        <SidebarMenuItem
+          className={
+            version
+              ? "@container/sidebar-update ml-auto flex min-w-8 flex-1 justify-end"
+              : "ml-auto shrink-0"
+          }
+        >
           <Popover
             handle={releaseNotesPopoverHandle}
             open={releaseNotesOpen && showReleaseNotesPopover}

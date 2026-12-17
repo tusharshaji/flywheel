@@ -1,4 +1,5 @@
 import type { EnvironmentId, ModelSelection, ThreadId } from "@t3tools/contracts";
+import type { CheckResult, FailureStreak } from "./flywheelChecks";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -67,6 +68,10 @@ export interface FlywheelRun {
   readonly resumeRequested?: boolean;
   /** Assistant messages already acted on, so a re-render never sends twice. */
   readonly handledMessageIds: readonly string[];
+  readonly checks?: readonly CheckResult[];
+  readonly awaitingAcceptance?: boolean;
+  readonly missingStatuses?: number;
+  readonly failureStreaks?: readonly FailureStreak[];
   readonly events: readonly FlywheelRunEvent[];
   readonly decisions: readonly FlywheelRunDecision[];
   /** Whether the Flywheel bar above the composer shows this session. */
@@ -166,10 +171,12 @@ export function withStatus(
     return { ...run, status, pausedAt: run.pausedAt ?? now };
   const pausedFor = run.pausedAt == null ? 0 : Math.max(0, now - run.pausedAt);
   const pausedMs = (run.pausedMs ?? 0) + pausedFor;
-  if (status === "ended") return { ...run, status, endedAt: now, pausedAt: null, pausedMs };
+  if (status === "ended")
+    return { ...run, awaitingAcceptance: false, status, endedAt: now, pausedAt: null, pausedMs };
   return {
     ...run,
     status,
+    awaitingAcceptance: false,
     pausedAt: null,
     pausedMs,
     deadlineAt: run.deadlineAt === null ? null : run.deadlineAt + pausedFor,
@@ -187,7 +194,13 @@ export function withAutonomy(
 ): FlywheelRun {
   const current = run.autonomy ?? "build";
   if (current === autonomy) return run;
-  const switched = { ...run, autonomy, sentAutonomy: run.sentAutonomy ?? current };
+  const switched = {
+    ...run,
+    awaitingAcceptance: false,
+    statusDetail: run.awaitingAcceptance ? null : run.statusDetail,
+    autonomy,
+    sentAutonomy: run.sentAutonomy ?? current,
+  };
   const title = autonomy === "build" ? "Switched to Build mode" : "Switched to Consult mode";
   if (run.status !== "ended")
     return withEvent(switched, title, "The lead gets the change with the next iteration.");
@@ -240,6 +253,9 @@ export function withPromptUpdate(
   return withEvent(
     {
       ...run,
+      checks: [],
+      awaitingAcceptance: false,
+      statusDetail: run.awaitingAcceptance ? null : run.statusDetail,
       objective: objectiveChanged ? objective : run.objective,
       pendingNote: [run.pendingNote, ...parts].filter(Boolean).join("\n"),
     },
@@ -322,4 +338,69 @@ if (typeof window !== "undefined") {
 
 export function useFlywheelRun(threadKey: string | null) {
   return useFlywheelStore((state) => (threadKey === null ? null : (state.runs[threadKey] ?? null)));
+}
+
+export function acceptanceCriteria(objective: string) {
+  const criteria: { id: string; text: string }[] = [];
+  let fence = "";
+  for (const line of objective.split(/\r?\n/)) {
+    if (fence) {
+      if (line.trim().startsWith(fence)) fence = "";
+      continue;
+    }
+    fence = /^ {0,3}(\x60{3,}|~{3,})/.exec(line)?.[1] ?? "";
+    const criterion = /^\s*[-*+]\s+\[ \]\s+(.+)/.exec(line)?.[1]?.trim();
+    if (criterion) criteria.push({ id: String(criteria.length), text: criterion });
+  }
+  return criteria;
+}
+
+export function resumeRunForWork(run: FlywheelRun, now = Date.now()) {
+  if (run.status !== "paused") return run;
+  const resumed = withStatus({ ...run, statusDetail: null, resumeRequested: true }, "running", now);
+  const spent =
+    (resumed.deadlineAt !== null && now >= resumed.deadlineAt) ||
+    (resumed.maxIterations > 0 && resumed.iteration >= resumed.maxIterations);
+  if (!spent) return withEvent(resumed, "Resumed");
+  return withEvent(
+    {
+      ...resumed,
+      deadlineAt:
+        resumed.deadlineAt !== null && resumed.deadlineAt > now ? resumed.deadlineAt : null,
+      maxIterations: resumed.iteration + 1,
+    },
+    "Resumed",
+    "One additional iteration after reaching the limit.",
+  );
+}
+
+export function requestAcceptance(run: FlywheelRun) {
+  if (run.autonomy === "consult" || !acceptanceCriteria(run.objective).length) return run;
+  const statusDetail = "Review the acceptance criteria or resume to request more work.";
+  return withEvent(
+    withStatus({ ...run, awaitingAcceptance: true, statusDetail }, "paused"),
+    "Awaiting acceptance",
+    statusDetail,
+  );
+}
+
+export function acceptRun(run: FlywheelRun, snapshot: FlywheelRun, approved: ReadonlySet<string>) {
+  if (
+    run.status !== "paused" ||
+    run.autonomy === "consult" ||
+    !run.awaitingAcceptance ||
+    run.pendingNote ||
+    run.startedAt !== snapshot.startedAt ||
+    run.iteration !== snapshot.iteration ||
+    run.objective !== snapshot.objective ||
+    run.autonomy !== snapshot.autonomy
+  )
+    return run;
+  const criteria = acceptanceCriteria(run.objective);
+  if (!criteria.length || !criteria.every((item) => approved.has(item.id))) return run;
+  return withEvent(
+    withStatus({ ...run, statusDetail: "You accepted the listed criteria." }, "ended"),
+    "Accepted by you",
+    criteria.map((item) => item.text).join("\n"),
+  );
 }

@@ -33,9 +33,11 @@ import {
   sameSelection,
   type FlywheelConfig,
 } from "./flywheelModel";
+import { collectChecks, continuationReason, failureStreaks } from "./flywheelChecks";
 import { isRunnable, readQuota, selectionTier, similarTierCandidates } from "./flywheelQuota";
 import { balanceSubagents, describeSelection } from "./flywheelSend";
 import {
+  requestAcceptance,
   BLOCKED_EVENT_TITLE,
   useFlywheelStore,
   withDecisions,
@@ -70,7 +72,7 @@ async function withRunLock(threadKey: string, act: () => void) {
  * tier to the lead. Only providers this environment can run now qualify, so a switch never
  * targets a dead one.
  */
-export function reserveCandidates(
+function reserveCandidates(
   config: FlywheelConfig,
   entries: ReadonlyArray<ProviderInstanceEntry>,
   lead: ModelSelection,
@@ -141,19 +143,16 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         (message) => message.id === candidate.userMessageId && FLYWHEEL_PROMPT.test(message.text),
       ),
   );
-  // Count only this run's messages: from the one that carried its contract, after the latest
-  // Flywheel prompt. Until that message lands in the projection, nothing counts.
-  const start =
-    run?.startMessageId === undefined
-      ? 0
-      : messages.findIndex((message) => String(message.id) === run.startMessageId);
-  const anchor =
-    start < 0
-      ? -1
-      : messages.findLastIndex(
-          (message, index) =>
-            index >= start && message.role === "user" && FLYWHEEL_PROMPT.test(message.text),
-        );
+  // A delayed projection may still end with the previous iteration's reply.
+  const expectedPrompt =
+    run && run.iteration > 1
+      ? `flywheel:${run.threadId}:${run.startedAt}:${run.iteration}`
+      : run?.startMessageId;
+  const anchor = messages.findLastIndex(
+    (message) =>
+      message.role === "user" &&
+      (expectedPrompt ? String(message.id) === expectedPrompt : FLYWHEEL_PROMPT.test(message.text)),
+  );
   const replies =
     anchor < 0
       ? []
@@ -199,7 +198,13 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     const act = () => {
       const store = useFlywheelStore.getState();
       const live = store.runs[threadKey];
-      if (!live || live.status !== "running") return;
+      if (
+        !live ||
+        live.status !== "running" ||
+        live.startedAt !== run?.startedAt ||
+        live.iteration !== run.iteration
+      )
+        return;
       const acting =
         shouldAct &&
         latest !== undefined &&
@@ -228,6 +233,23 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
             )
         : live;
       if (live.resumeRequested) next = { ...next, resumeRequested: false };
+      const updated =
+        Boolean(live.pendingNote) || (live.sentAutonomy ?? live.autonomy) !== live.autonomy;
+      const reset = live.resumeRequested || updated;
+      const commands = (projection?.turnItems ?? []).flatMap((item) =>
+        item.type === "command_execution" || item.type === "file_change" ? [item] : [],
+      );
+      const evidence =
+        acting && latest.runId != null
+          ? commands.filter((item) => item.runId === latest.runId)
+          : [];
+      const checks = updated ? [] : collectChecks(live.checks ?? [], evidence);
+      const failures = reset
+        ? []
+        : failureStreaks(live.failureStreaks ?? [], commands, collectChecks([], evidence));
+      const repeatedFailures = Math.max(0, ...failures.map((entry) => entry.count));
+      const missingStatuses = !reset && !status ? (live.missingStatuses ?? 0) + 1 : 0;
+      next = { ...next, checks, failureStreaks: failures, missingStatuses };
       const now = Date.now();
       const timeUp = live.deadlineAt !== null && now >= live.deadlineAt;
       const capped = live.maxIterations > 0 && live.iteration >= live.maxIterations;
@@ -250,7 +272,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         );
         return;
       }
-      if (status === null && stopped) {
+      if (stopped) {
         const detail =
           (acting ? latestRunStatus : promptRunStatus) === "failed"
             ? "The last turn failed before it finished."
@@ -266,14 +288,47 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       }
       // Resume or Continue in Build asked for more work, so a reply that said it was done
       // (sent before the user asked) does not end the session again.
-      const finished = !live.resumeRequested;
+      const finished = !reset;
+      if (finished && status?.status === "complete" && failures.length > 0) {
+        const reason =
+          "The lead reported completion, but a check failed. Review Verification before resuming.";
+        update(() =>
+          withEvent(
+            withStatus({ ...next, statusDetail: reason }, "paused"),
+            "Paused for review",
+            reason,
+          ),
+        );
+        return;
+      }
       if (finished && status?.status === "exhausted")
         return end("The lead found no further meaningful work.");
-      if (finished && status?.status === "complete" && live.deadlineAt === null)
-        return end("Objective complete and verified.");
+      if (
+        finished &&
+        status?.status === "complete" &&
+        (live.deadlineAt === null || timeUp || capped)
+      ) {
+        const review = requestAcceptance(next);
+        if (review !== next) return update(() => review);
+        return end("The lead reported completion. Review the results before relying on them.");
+      }
       if (timeUp) return end("Time limit reached.");
       if (capped) return end(`Reached ${pluralize(live.maxIterations, "iteration")}.`);
 
+      if (missingStatuses >= 2 || repeatedFailures >= 4) {
+        const reason =
+          missingStatuses >= 2
+            ? "Two replies had no status. Review the latest reply before resuming."
+            : "The same check failed in four consecutive iterations. Review the failures before resuming.";
+        update(() =>
+          withEvent(
+            withStatus({ ...next, statusDetail: reason }, "paused"),
+            "Paused for review",
+            reason,
+          ),
+        );
+        return;
+      }
       const route = decideReserveRoute({
         current: live.lead,
         candidates: reserveCandidates(config, entries, live.lead),
@@ -310,6 +365,12 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       const read = (selection: ModelSelection) =>
         readQuota(selection, (providers ?? []) as ServerProvider[], sources, now);
       const notes: string[] = [];
+      if (repeatedFailures === 2)
+        notes.push("The same check failed twice. Reconsider the approach before retrying.");
+      if (repeatedFailures === 3)
+        notes.push("The check failed again. Diagnose the cause independently before retrying.");
+      if (missingStatuses)
+        notes.push("Your last reply omitted its status. Include the required status line.");
       const remainingMinutes = live.deadlineAt === null ? null : (live.deadlineAt - now) / 60_000;
       const endingSoon =
         (remainingMinutes !== null && remainingMinutes < 15) ||
@@ -463,12 +524,32 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         );
         next = { ...next, pendingNote: null };
       }
+      if (!sameSelection(live.lead, next.lead)) {
+        notes.push(
+          JSON.stringify({
+            objective: live.objective,
+            iteration,
+            recentDecisions: next.decisions.slice(0, 5).map(({ what, why }) => ({ what, why })),
+            observedChecks: checks.map(({ name, result }) => ({ name, result })),
+            previousStatus: status?.status,
+          }),
+        );
+      }
       const note = notes.length ? notes.join("\n") : null;
 
       // The iteration is recorded before it is sent, and its command id is fixed per run and
       // iteration, so a second tab or a repeated effect resolves to the same server command.
       const sendKey = `flywheel:${live.threadId}:${live.startedAt}:${iteration}`;
-      next = withEvent({ ...next, iteration }, `Iteration ${iteration}`, status?.detail ?? null);
+      next = withEvent(
+        { ...next, iteration },
+        `Iteration ${iteration}`,
+        continuationReason({
+          resume: Boolean(live.resumeRequested),
+          updated,
+          status: status?.status,
+          detail: status?.detail ?? null,
+        }),
+      );
       update(() => next);
       void startTurn({
         environmentId: live.environmentId,
@@ -534,6 +615,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     latestRunStatus,
     promptRunStatus,
     replies,
+    projection,
     providers,
     sources,
     threadKey,

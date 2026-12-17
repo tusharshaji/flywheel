@@ -1,3 +1,4 @@
+import { collectChecks, continuationReason, failureStreaks } from "./flywheelChecks";
 import {
   EnvironmentId,
   ThreadId,
@@ -27,6 +28,10 @@ import {
   type QuotaReading,
 } from "./flywheelModel";
 import {
+  acceptRun,
+  resumeRunForWork,
+  acceptanceCriteria,
+  requestAcceptance,
   activeRunMs,
   withAutonomy,
   withPromptUpdate,
@@ -492,5 +497,62 @@ describe("usage balancing", () => {
       codex,
     );
     expect(balance({ claudeAgent: left(50, 80), codex: left(70, 90) }, 25)).toBeNull();
+  });
+});
+
+describe("iteration evidence", () => {
+  it("requires explicit acceptance of all current requirements and ignores examples", () => {
+    const run = { ...baseRun, objective: "- [ ] Login\n~~~\n- [ ] Example\n~~~\n- [ ] Logout" };
+    expect(acceptanceCriteria(run.objective).map((item) => item.text)).toEqual(["Login", "Logout"]);
+    expect(requestAcceptance({ ...run, autonomy: "consult" }).status).toBe("running");
+    const review = requestAcceptance(run);
+    expect(review.status).toBe("paused");
+    const all = new Set(["0", "1"]);
+    const duplicate = requestAcceptance({ ...run, objective: "- [ ] Login\n- [ ] Login" });
+    expect(acceptRun(duplicate, duplicate, new Set(["0"]))).toBe(duplicate);
+    expect(withAutonomy(review, "consult").awaitingAcceptance).toBe(false);
+    expect(
+      resumeRunForWork({ ...review, pausedAt: 10, deadlineAt: 10, maxIterations: 1 }, 20),
+    ).toMatchObject({ maxIterations: 2, deadlineAt: null, awaitingAcceptance: false });
+    expect(acceptRun(review, review, new Set(["0"]))).toBe(review);
+    expect(
+      resumeRunForWork({ ...review, pausedAt: 10, deadlineAt: 100, maxIterations: 1 }, 20),
+    ).toMatchObject({ deadlineAt: 110, maxIterations: 2 });
+    expect(acceptRun(withStatus(review, "running"), review, all).status).toBe("running");
+    const edited = withPromptUpdate(review, { objective: "- [ ] Other", instructions: "" });
+    expect(acceptRun(edited, review, all)).toBe(edited);
+    expect(acceptRun(review, review, all).status).toBe("ended");
+  });
+  it("tracks the same failing check across shell wrappers and unrelated successes", () => {
+    const items = [
+      { type: "command_execution", id: "prev", input: "pytest a", exitCode: 1 },
+      { type: "command_execution", id: "current", input: "/bin/bash -lc 'pytest a'", exitCode: 1 },
+      { type: "command_execution", id: "other", input: "pytest b", exitCode: 0 },
+      { type: "command_execution", id: "lint", input: "vp lint", exitCode: 0 },
+    ] as const;
+    expect(
+      failureStreaks([{ id: "prev", count: 3 }], items, collectChecks([], items.slice(1))),
+    ).toEqual([{ id: "current", count: 4 }]);
+  });
+  it("keeps observed outcomes separate from claims and invalidates checks on edits", () => {
+    const checks = collectChecks(
+      [],
+      [
+        { type: "command_execution", id: "vp", input: "vp test run private.ts", exitCode: 0 },
+        { type: "file_change" },
+        { type: "command_execution", id: "pnpm", input: "pnpm run build", exitCode: 1 },
+        { type: "command_execution", id: "tsc", input: "tsc --noEmit" },
+        { type: "command_execution", id: "echo", input: "echo passed", exitCode: 0 },
+        { type: "command_execution", id: "pytest", input: "pytest || true", exitCode: 0 },
+      ],
+    );
+    expect(checks).toEqual([
+      { id: "tsc", name: "tsc", result: "unknown" },
+      { id: "pnpm", name: "pnpm run build", result: "failed" },
+      { id: "vp", name: "vp test", result: "stale" },
+    ]);
+    expect(
+      continuationReason({ resume: true, updated: false, status: "complete", detail: null }),
+    ).toBe("Session resumed.");
   });
 });

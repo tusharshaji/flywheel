@@ -57,6 +57,9 @@ describe("updateMachine", () => {
         status: "downloading",
         availableVersion: "1.1.0",
         downloadPercent: 43,
+        transferred: 43,
+        total: 100,
+        bytesPerSecond: 10,
       },
       "checksum mismatch",
     );
@@ -64,6 +67,9 @@ describe("updateMachine", () => {
     expect(state.status).toBe("available");
     expect(state.availableVersion).toBe("1.1.0");
     expect(state.errorContext).toBe("download");
+    expect(state.transferred).toBeUndefined();
+    expect(state.total).toBeUndefined();
+    expect(state.bytesPerSecond).toBeUndefined();
     expect(state.canRetry).toBe(true);
   });
 

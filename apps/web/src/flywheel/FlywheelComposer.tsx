@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import type {
   EnvironmentId,
@@ -1176,6 +1177,8 @@ export function PromptmaxxingButton(props: {
     sections: BriefSections;
     enabled: Record<BriefSectionId, boolean>;
   } | null>(null);
+  const gt = useGT();
+  const improvePrompt = gt`Improve prompt`;
   const profile = resolveProfile(config, props.prompt);
   const start = () => {
     const sections = buildBriefSections({
@@ -1204,7 +1207,7 @@ export function PromptmaxxingButton(props: {
                   size="icon-xs"
                   variant="ghost-muted"
                   disabled={props.disabled}
-                  aria-label="Promptmaxxing"
+                  aria-label={improvePrompt}
                 />
               }
             />
@@ -1212,7 +1215,7 @@ export function PromptmaxxingButton(props: {
         >
           <WandIcon />
         </TooltipTrigger>
-        <TooltipPopup side="top">Promptmaxxing: turn your idea into an expert brief</TooltipPopup>
+        <TooltipPopup side="top">{improvePrompt}</TooltipPopup>
       </Tooltip>
       <PopoverPopup
         side="top"

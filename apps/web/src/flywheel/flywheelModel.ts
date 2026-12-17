@@ -136,7 +136,7 @@ export interface FlywheelConfig {
   readonly balanceUsage: boolean;
 }
 
-export const BUILT_IN_ROLES: readonly FlywheelRole[] = [
+const BUILT_IN_ROLES: readonly FlywheelRole[] = [
   {
     id: "ui",
     name: "UI specialist",
@@ -390,7 +390,7 @@ export function formatSubagents(subagents: FlywheelSubagents): string {
   return `Up to ${subagents.max}`;
 }
 
-export function enabledRoles(config: FlywheelConfig) {
+function enabledRoles(config: FlywheelConfig) {
   return config.roles.filter((role) => role.enabled);
 }
 
@@ -575,7 +575,7 @@ export function composeBrief(
 
 // The session contract the lead receives with the first message.
 
-export const FLYWHEEL_STATUS_PREFIX = "FLYWHEEL:";
+const FLYWHEEL_STATUS_PREFIX = "FLYWHEEL:";
 export type FlywheelLeadStatus = "continue" | "complete" | "blocked" | "exhausted";
 
 export interface FlywheelRoleTarget {
@@ -891,7 +891,7 @@ export function belowReserve(reading: QuotaReading, reserves: FlywheelReserves) 
   return null;
 }
 
-export function nearReserve(reading: QuotaReading, reserves: FlywheelReserves) {
+function nearReserve(reading: QuotaReading, reserves: FlywheelReserves) {
   return (
     (reading.session !== null && reading.session - reserves.sessionPercent <= 5) ||
     (reading.weekly !== null && reading.weekly - reserves.weeklyPercent <= 5)

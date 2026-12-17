@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
@@ -40,6 +41,7 @@ import { cn } from "~/lib/utils";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { Button } from "../components/ui/button";
+import { Checkbox } from "../components/ui/checkbox";
 import { Textarea } from "../components/ui/textarea";
 import { barColor } from "../components/usage/UsageLimits";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
@@ -59,6 +61,9 @@ import {
 import { readQuota } from "./flywheelQuota";
 import { describeSelection } from "./flywheelSend";
 import {
+  acceptRun,
+  resumeRunForWork,
+  acceptanceCriteria,
   activeRunMs,
   BLOCKED_EVENT_TITLE,
   flywheelThreadKey,
@@ -386,6 +391,7 @@ function PromptEditor(props: {
   readonly onSave: (update: { readonly objective: string; readonly instructions: string }) => void;
   readonly onCancel: () => void;
 }) {
+  const gt = useGT();
   const [objective, setObjective] = useState(props.objective);
   const [instructions, setInstructions] = useState("");
   const changed =
@@ -405,6 +411,7 @@ function PromptEditor(props: {
           value={objective}
           onChange={(event) => setObjective(event.currentTarget.value)}
         />
+        <span className="text-2xs text-muted-foreground">{gt`In Build, start each requirement with - [ ] to review it before finishing.`}</span>
       </label>
       <label className="grid gap-0.5">
         <span className="text-2xs text-muted-foreground">Add instructions</span>
@@ -427,6 +434,39 @@ function PromptEditor(props: {
         </Button>
       </div>
     </form>
+  );
+}
+
+function AcceptanceReview({ run }: { run: FlywheelRun }) {
+  const gt = useGT();
+  const updateRun = useFlywheelStore((state) => state.updateRun);
+  const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
+  const criteria = acceptanceCriteria(run.objective);
+  return (
+    <fieldset className="grid min-w-0 gap-2 rounded-md border p-2">
+      <legend className="text-xs font-medium">{gt`Acceptance criteria`}</legend>
+      {criteria.map((item) => (
+        <label key={item.id} className="flex min-w-0 items-start gap-2 text-xs">
+          <Checkbox
+            checked={approved.has(item.id)}
+            onCheckedChange={(checked) =>
+              setApproved((previous) => {
+                const next = new Set(previous);
+                if (checked) next.add(item.id);
+                else next.delete(item.id);
+                return next;
+              })
+            }
+          />
+          <span className="min-w-0 break-words">{item.text}</span>
+        </label>
+      ))}
+      <Button
+        size="sm"
+        disabled={!criteria.length || !criteria.every((item) => approved.has(item.id))}
+        onClick={() => updateRun(run.threadKey, (current) => acceptRun(current, run, approved))}
+      >{gt`Accept and finish`}</Button>
+    </fieldset>
   );
 }
 
@@ -685,6 +725,13 @@ export function FlywheelRunPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }) {
+  const gt = useGT();
+  const outcomes = {
+    passed: gt`Passed`,
+    failed: gt`Failed`,
+    stale: gt`Outdated`,
+    unknown: gt`Unknown`,
+  };
   const threadKey = flywheelThreadKey(props.environmentId, props.threadId);
   const run = useFlywheelRun(threadKey);
   const ref = scopeThreadRef(props.environmentId, props.threadId);
@@ -716,13 +763,7 @@ export function FlywheelRunPanel(props: {
   const category = runStatusCategory(run);
   const statusMeta = STATUS_META[category];
   const StatusIcon = statusMeta.icon;
-  const resumeRun = () =>
-    updateRun(threadKey, (current) =>
-      withEvent(
-        withStatus({ ...current, statusDetail: null, resumeRequested: true }, "running"),
-        "Resumed",
-      ),
-    );
+  const resumeRun = () => updateRun(threadKey, resumeRunForWork);
   const approveSwitch = () =>
     updateRun(threadKey, (current) =>
       current.pendingSwitch
@@ -917,6 +958,9 @@ export function FlywheelRunPanel(props: {
                 onContinueInBuild={continueInBuild}
               />
 
+              {run.status === "paused" && run.awaitingAcceptance ? (
+                <AcceptanceReview key={run.startedAt + ":" + run.iteration} run={run} />
+              ) : null}
               {live && run.pendingNote ? (
                 <div className="flex items-start gap-2 rounded-md border border-info/25 bg-info/8 p-2">
                   <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-info-foreground" aria-hidden />
@@ -968,6 +1012,27 @@ export function FlywheelRunPanel(props: {
               )}
             </Collapsible>
 
+            {run.autonomy !== "consult" && (
+              <Collapsible title={gt`Verification`} count={run.checks?.length ?? 0}>
+                <p className="px-2.5 text-muted-foreground">
+                  {run.checks?.length
+                    ? gt`Checks by the lead, newest first. Edits make earlier results outdated.`
+                    : gt`No checks recorded for this objective.`}
+                </p>
+                {run.checks?.map((check) => (
+                  <div key={check.id} className="flex justify-between gap-2 px-2.5 py-1">
+                    <code className="truncate">{check.name}</code>
+                    <span
+                      className={
+                        check.result === "failed" ? "text-destructive" : "text-muted-foreground"
+                      }
+                    >
+                      {outcomes[check.result]}
+                    </span>
+                  </div>
+                ))}
+              </Collapsible>
+            )}
             <Collapsible title="Activity" count={run.events.length}>
               <ActivityList events={run.events} />
             </Collapsible>
