@@ -15,6 +15,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
+  NetworkIcon,
   GaugeIcon,
   LayersIcon,
   PlusIcon,
@@ -66,8 +67,14 @@ import {
   type FlywheelReserveAction,
 } from "./flywheelModel";
 import { readQuota } from "./flywheelQuota";
+import { FlywheelAgentsMenu, useFlywheelAgents } from "./FlywheelRunPanel";
 import { describeSelection } from "./flywheelSend";
-import { flywheelThreadKey, useFlywheelRun, useFlywheelStore } from "./flywheelStore";
+import {
+  flywheelThreadKey,
+  useFlywheelRun,
+  useFlywheelStore,
+  type FlywheelRun,
+} from "./flywheelStore";
 
 type PickerProps = ComponentProps<typeof ProviderModelPicker>;
 
@@ -111,8 +118,8 @@ export function FlywheelComposerButton(props: {
   const live = run !== null && run.status !== "ended";
   const label = live
     ? run.panelOpen
-      ? "Hide Flywheel panel"
-      : "Show Flywheel panel"
+      ? "Hide Flywheel"
+      : "Show Flywheel"
     : armed
       ? "Turn Flywheel off"
       : "Turn Flywheel on";
@@ -161,7 +168,7 @@ export function FlywheelComposerButton(props: {
   );
 }
 
-// The tray: quick menus above the composer while Flywheel is armed.
+// The tray: quick menus above the composer while Flywheel is armed or a session is shown.
 
 function TrayChip(props: {
   readonly icon: ReactNode;
@@ -323,29 +330,32 @@ function ProfileMenu({ idea }: { readonly idea: string }) {
           {FLYWHEEL_PROFILES.map((entry) => {
             const selected = config.profile === entry.id;
             return (
-              <button
-                key={entry.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setConfig((current) => ({ ...current, profile: entry.id }))}
-                className={cn(
-                  "h-7 truncate rounded-md border px-2 text-start text-xs",
-                  selected
-                    ? "border-foreground/30 bg-accent font-medium text-foreground"
-                    : "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                )}
-              >
-                {entry.id === "auto" && idea.trim() && suggestion !== "auto"
-                  ? `Auto · ${profileLabel(suggestion)}`
-                  : entry.label}
-              </button>
+              <Tooltip key={entry.id}>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setConfig((current) => ({ ...current, profile: entry.id }))}
+                      className={cn(
+                        "h-7 truncate rounded-md border px-2 text-start text-xs",
+                        selected
+                          ? "border-foreground/30 bg-accent font-medium text-foreground"
+                          : "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                      )}
+                    />
+                  }
+                >
+                  {entry.id === "auto" && idea.trim() && suggestion !== "auto"
+                    ? `Auto · ${profileLabel(suggestion)}`
+                    : entry.label}
+                </TooltipTrigger>
+                <TooltipPopup side="top">{entry.description}</TooltipPopup>
+              </Tooltip>
             );
           })}
         </div>
-        <p className="px-1 text-muted-foreground text-xs">
-          {FLYWHEEL_PROFILES.find((entry) => entry.id === config.profile)?.description}
-        </p>
       </div>
       <div className="grid gap-1.5">
         <SectionLabel>{profileLabel(profile)} tasks</SectionLabel>
@@ -507,13 +517,11 @@ function SubagentsMenu() {
         <Choice
           selected={subagents.mode === "asNeeded"}
           title="Use subagents as needed"
-          description="The lead delegates when parallel or specialist work helps."
           onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "asNeeded" } }))}
         />
         <Choice
           selected={subagents.mode === "limit"}
           title="Limit subagents"
-          description="Cap the total and how many run at once."
           onSelect={() =>
             setConfig((current) =>
               current.subagents.mode === "limit"
@@ -567,7 +575,6 @@ function SubagentsMenu() {
         <Choice
           selected={subagents.mode === "none"}
           title="Lead only"
-          description="No delegation; the chat model does everything."
           onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "none" } }))}
         />
       </div>
@@ -788,15 +795,16 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
               </section>
             );
           })}
-          <p className="text-muted-foreground text-xs">
-            When the lead reaches a reserve, Flywheel{" "}
-            {reserves.onReserve === "switch"
-              ? "moves the next iteration to a model with separate quota"
-              : reserves.onReserve === "ask"
-                ? "asks before moving to another model"
-                : "pauses the session"}
-            .
-          </p>
+          <label className="flex items-center justify-between gap-2 border-border border-t pt-2 text-xs">
+            <span className="font-medium">Balance usage across providers</span>
+            <Switch
+              size="sm"
+              checked={config.balanceUsage}
+              onCheckedChange={(balanceUsage) =>
+                setConfig((current) => ({ ...current, balanceUsage }))
+              }
+            />
+          </label>
         </div>
       )}
     </div>
@@ -1013,16 +1021,36 @@ function leadQuotaSummary(
   };
 }
 
+function AgentsChip({ run }: { readonly run: FlywheelRun }) {
+  const agents = useFlywheelAgents(run);
+  const working = agents.filter((agent) => agent.activeRunId !== null).length;
+  return (
+    <TrayChip
+      icon={<NetworkIcon />}
+      label="Agents"
+      value={`${agents.length + 1} agents${working ? ` · ${working} working` : ""}`}
+      width="lg"
+    >
+      <FlywheelAgentsMenu run={run} />
+    </TrayChip>
+  );
+}
+
 export function FlywheelTray(props: {
   readonly context: FlywheelPickerContext;
   readonly idea: string;
+  /** The thread's live session; its settings changes reach the lead with the next iteration. */
+  readonly run: FlywheelRun | null;
 }) {
   const [config] = useConfig();
   const setArmed = useFlywheelStore((state) => state.setArmed);
-  const { providers, sources } = useUsageInputs(props.context.environmentId);
+  const updateRun = useFlywheelStore((state) => state.updateRun);
+  const run = props.run !== null && props.run.status !== "ended" ? props.run : null;
+  const context = run ? { ...props.context, lead: run.lead } : props.context;
+  const { providers, sources } = useUsageInputs(context.environmentId);
   const profile = resolveProfile(config, props.idea);
   const enabledRoleCount = config.roles.filter((role) => role.enabled).length;
-  const quota = leadQuotaSummary(props.context, providers, sources, config.reserves);
+  const quota = leadQuotaSummary(context, providers, sources, config.reserves);
   const durationLabel =
     config.maxIterations > 0
       ? `${formatDuration(config.duration)} · ${config.maxIterations} iter`
@@ -1032,23 +1060,32 @@ export function FlywheelTray(props: {
       <ComposerBanner.Root data-flywheel-tray="true" variant="default">
         <ComposerBanner.Row>
           <ComposerBanner.Icon>
-            <FlywheelIcon className="size-3.5 text-foreground" />
+            <FlywheelIcon
+              className="size-3.5 text-foreground"
+              spinning={run?.status === "running"}
+            />
           </ComposerBanner.Icon>
           <ComposerBanner.Content className="flex-wrap gap-0.5">
-            <TrayChip
-              icon={<LayersIcon />}
-              label="Profile"
-              value={
-                config.profile === "auto"
-                  ? `Auto${profile !== "auto" ? ` · ${profileLabel(profile)}` : ""}`
-                  : profileLabel(profile)
-              }
-            >
-              <ProfileMenu idea={props.idea} />
-            </TrayChip>
-            <TrayChip icon={<ClockIcon />} label="Duration" value={durationLabel} width="sm">
-              <DurationMenu />
-            </TrayChip>
+            {/* Profile and duration shape the session's start, so a live session hides them. */}
+            {run ? null : (
+              <TrayChip
+                icon={<LayersIcon />}
+                label="Profile"
+                value={
+                  config.profile === "auto"
+                    ? `Auto${profile !== "auto" ? ` · ${profileLabel(profile)}` : ""}`
+                    : profileLabel(profile)
+                }
+              >
+                <ProfileMenu idea={props.idea} />
+              </TrayChip>
+            )}
+            {run ? null : (
+              <TrayChip icon={<ClockIcon />} label="Duration" value={durationLabel} width="sm">
+                <DurationMenu />
+              </TrayChip>
+            )}
+            {run ? <AgentsChip run={run} /> : null}
             <TrayChip
               icon={<BotIcon />}
               label="Subagents"
@@ -1069,7 +1106,7 @@ export function FlywheelTray(props: {
               {...(quota.belowReserve ? { valueClassName: "text-warning-foreground" } : {})}
               width="lg"
             >
-              <UsageMenu context={props.context} />
+              <UsageMenu context={context} />
             </TrayChip>
             <TrayChip
               icon={<UsersIcon />}
@@ -1081,13 +1118,17 @@ export function FlywheelTray(props: {
               }
               width="lg"
             >
-              <TeamMenu context={props.context} />
+              <TeamMenu context={context} />
             </TrayChip>
           </ComposerBanner.Content>
           <ComposerBanner.Actions>
             <ComposerBanner.Dismiss
-              aria-label="Turn Flywheel off"
-              onClick={() => setArmed(false)}
+              aria-label={run ? "Hide Flywheel" : "Turn Flywheel off"}
+              onClick={() =>
+                run
+                  ? updateRun(run.threadKey, (current) => ({ ...current, panelOpen: false }))
+                  : setArmed(false)
+              }
             />
           </ComposerBanner.Actions>
         </ComposerBanner.Row>

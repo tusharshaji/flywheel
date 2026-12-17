@@ -5,22 +5,29 @@ import type {
   ModelSelection,
   OrchestrationV2ThreadShell,
   ServerProvider,
+  ServerProviderUsageWindow,
   ThreadId,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import {
   ArrowLeftRightIcon,
   ChevronDownIcon,
   CircleAlertIcon,
   CircleDotIcon,
+  ClockIcon,
   FlagIcon,
   GaugeIcon,
+  InfoIcon,
+  MessageCircleQuestionIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
   RefreshCwIcon,
+  ScaleIcon,
+  SlidersHorizontalIcon,
   SquareIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -31,7 +38,7 @@ import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
-import { LimitWindows } from "../components/usage/UsageLimits";
+import { barColor } from "../components/usage/UsageLimits";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
 import {
   useServerConfigs,
@@ -40,7 +47,12 @@ import {
 } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
-import { belowReserve, collectRunDecisions, profileLabel } from "./flywheelModel";
+import {
+  belowReserve,
+  collectRunDecisions,
+  profileLabel,
+  type FlywheelReserves,
+} from "./flywheelModel";
 import { readQuota } from "./flywheelQuota";
 import { describeSelection } from "./flywheelSend";
 import {
@@ -85,31 +97,220 @@ function formatRunTime(run: FlywheelRun, now: number) {
     : `${formatMinutes(run.deadlineAt - at)} left`;
 }
 
-function leadLabel(status: FlywheelRun["status"]) {
-  if (status === "running") return "Leading";
-  if (status === "paused") return "Paused";
-  if (status === "awaitingApproval") return "Waiting";
-  return "Finished";
+type RunStatusCategory = "working" | "needsYou" | "needsApproval" | "paused" | "finished";
+
+function runStatusCategory(run: FlywheelRun): RunStatusCategory {
+  if (run.status === "running") return "working";
+  if (run.status === "awaitingApproval") return "needsApproval";
+  if (run.status === "ended") return "finished";
+  if (run.events[0]?.title === BLOCKED_EVENT_TITLE) return "needsYou";
+  return "paused";
 }
 
-function statusLabel(run: FlywheelRun) {
-  if (run.status === "running")
-    return `Iteration ${run.iteration}${run.maxIterations > 0 ? `/${run.maxIterations}` : ""}`;
-  if (run.status === "paused") return "Paused";
-  if (run.status === "awaitingApproval") return "Needs approval";
-  return "Ended";
+const STATUS_META: Record<
+  RunStatusCategory,
+  { readonly label: string; readonly badgeClass: string; readonly icon: LucideIcon | null }
+> = {
+  working: {
+    label: "Working",
+    badgeClass: "border-success/25 bg-success/12 text-success-foreground",
+    icon: null,
+  },
+  needsYou: {
+    label: "Needs you",
+    badgeClass: "border-warning/30 bg-warning/16 text-warning-foreground",
+    icon: MessageCircleQuestionIcon,
+  },
+  needsApproval: {
+    label: "Needs approval",
+    badgeClass: "border-warning/30 bg-warning/16 text-warning-foreground",
+    icon: CircleAlertIcon,
+  },
+  paused: {
+    label: "Paused",
+    badgeClass: "border-info/25 bg-info/10 text-info-foreground",
+    icon: PauseIcon,
+  },
+  finished: {
+    label: "Finished",
+    badgeClass: "border-border bg-muted text-muted-foreground",
+    icon: FlagIcon,
+  },
+};
+
+function iterationLabel(run: FlywheelRun) {
+  return `Iteration ${run.iteration}${run.maxIterations > 0 ? `/${run.maxIterations}` : ""}`;
+}
+
+function leadStatus(category: RunStatusCategory) {
+  if (category === "working")
+    return { label: "Leading", pillClass: "bg-success/12 text-success-foreground" };
+  if (category === "needsYou")
+    return { label: "Paused", pillClass: "bg-warning/16 text-warning-foreground" };
+  if (category === "needsApproval")
+    return { label: "Waiting", pillClass: "bg-warning/16 text-warning-foreground" };
+  if (category === "paused")
+    return { label: "Paused", pillClass: "bg-info/10 text-info-foreground" };
+  return { label: "Finished", pillClass: "bg-muted text-muted-foreground" };
+}
+
+function pausedCalloutCopy(run: FlywheelRun): {
+  readonly title: string;
+  readonly detail: string | null;
+} {
+  const latestTitle = run.events[0]?.title ?? "";
+  const detail = run.statusDetail;
+  if (latestTitle === "Paused by you" || detail === "Paused by you.") {
+    return { title: "Paused by you", detail: "Resume when you are ready to continue." };
+  }
+  if (latestTitle === "Paused: send failed") {
+    return { title: "Could not start next iteration", detail: detail ?? "Resume to retry." };
+  }
+  if (latestTitle === "Paused: turn did not finish") {
+    return { title: "Last turn did not finish", detail };
+  }
+  if (latestTitle === "Paused at reserve" || detail === "Paused at reserve.") {
+    return {
+      title: "Paused at usage reserve",
+      detail: detail && detail !== "Paused at reserve." ? detail : "Resume when quota is ready.",
+    };
+  }
+  return { title: "Session paused", detail };
+}
+
+function StatusCallout(props: {
+  readonly run: FlywheelRun;
+  readonly category: RunStatusCategory;
+  readonly pendingSwitchLabel: string | null;
+  readonly onResume: () => void;
+  readonly onApproveSwitch: () => void;
+  readonly onPauseSwitch: () => void;
+}) {
+  if (props.category === "working") return null;
+
+  if (props.category === "needsYou") {
+    return (
+      <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning-surface p-2.5">
+        <MessageCircleQuestionIcon
+          className="mt-0.5 size-3.5 shrink-0 text-warning-foreground"
+          aria-hidden
+        />
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
+          <div className="grid grid-cols-1 gap-0.5">
+            <span className="text-xs font-semibold text-warning-foreground">
+              The lead is waiting on you
+            </span>
+            {props.run.statusDetail ? (
+              <p className="min-w-0 break-words text-xs leading-snug text-foreground/90">
+                {props.run.statusDetail}
+              </p>
+            ) : null}
+            <p className="min-w-0 break-words text-2xs leading-snug text-muted-foreground">
+              Reply in the chat or fix the blocker, then press Resume.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="micro" onClick={props.onResume}>
+              <PlayIcon />
+              Resume
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (props.category === "needsApproval") {
+    return (
+      <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning-surface p-2.5">
+        <CircleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warning-foreground" aria-hidden />
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
+          <div className="grid grid-cols-1 gap-0.5">
+            <span className="text-xs font-semibold text-warning-foreground">
+              Approve lead switch
+            </span>
+            {props.pendingSwitchLabel ? (
+              <p className="min-w-0 break-words text-xs leading-snug text-foreground/90">
+                Switch the lead to{" "}
+                <span className="font-medium text-foreground">{props.pendingSwitchLabel}</span>?
+              </p>
+            ) : null}
+            {props.run.statusDetail ? (
+              <p className="min-w-0 break-words text-2xs leading-snug text-muted-foreground">
+                {props.run.statusDetail}
+              </p>
+            ) : null}
+          </div>
+          {props.pendingSwitchLabel ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="micro" onClick={props.onApproveSwitch}>
+                Switch
+              </Button>
+              <Button size="micro" variant="ghost" onClick={props.onPauseSwitch}>
+                Pause
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
+  if (props.category === "paused") {
+    const copy = pausedCalloutCopy(props.run);
+    return (
+      <div className="flex items-start gap-2 rounded-md border border-border bg-accent/40 p-2.5">
+        <PauseIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
+          <div className="grid grid-cols-1 gap-0.5">
+            <span className="text-xs font-semibold text-foreground">{copy.title}</span>
+            {copy.detail ? (
+              <p className="min-w-0 break-words text-2xs leading-snug text-muted-foreground">
+                {copy.detail}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="micro" variant="outline" onClick={props.onResume}>
+              <PlayIcon />
+              Resume
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!props.run.statusDetail) return null;
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-border/70 bg-muted/40 p-2">
+      <FlagIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+        <span className="text-2xs font-semibold text-foreground/80">Session finished</span>
+        <p className="min-w-0 break-words text-2xs leading-snug text-muted-foreground">
+          {props.run.statusDetail}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function ModelBadge(props: {
   readonly entries: ReadonlyArray<ProviderInstanceEntry>;
   readonly selection: ModelSelection;
+  readonly className?: string;
 }) {
   const entry = props.entries.find(
     (candidate) => candidate.instanceId === props.selection.instanceId,
   );
   const described = describeSelection(props.entries, props.selection);
   return (
-    <span className="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-muted-foreground">
+    <span
+      className={cn(
+        "flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 text-muted-foreground",
+        props.className,
+      )}
+    >
       {entry ? (
         <ProviderInstanceIcon
           driverKind={entry.driverKind}
@@ -153,11 +354,13 @@ function Collapsible(props: {
 }
 
 function childStatus(shell: OrchestrationV2ThreadShell) {
-  if (shell.activeRunId !== null) return { label: "Working", tone: "text-primary" };
+  if (shell.activeRunId !== null)
+    return { label: "Working", pillClass: "bg-primary/12 text-primary" };
   if (shell.pendingRuntimeRequest !== null)
-    return { label: "Waiting", tone: "text-warning-foreground" };
-  if (shell.status === "failed") return { label: "Failed", tone: "text-destructive-foreground" };
-  return { label: "Done", tone: "text-success-foreground" };
+    return { label: "Waiting", pillClass: "bg-warning/16 text-warning-foreground" };
+  if (shell.status === "failed")
+    return { label: "Failed", pillClass: "bg-destructive/12 text-destructive-foreground" };
+  return { label: "Done", pillClass: "bg-success/12 text-success-foreground" };
 }
 
 function PromptEditor(props: {
@@ -171,7 +374,7 @@ function PromptEditor(props: {
     (objective.trim() !== "" && objective.trim() !== props.objective) || instructions.trim() !== "";
   return (
     <form
-      className="grid grid-cols-1 gap-1.5 rounded-md bg-accent/40 p-1.5"
+      className="grid grid-cols-1 gap-1.5 rounded-md border border-border/70 bg-accent/40 p-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (changed) props.onSave({ objective, instructions });
@@ -280,6 +483,9 @@ function eventStyle(title: string): { readonly icon: LucideIcon; readonly tone: 
   if (title.startsWith("Approve"))
     return { icon: CircleAlertIcon, tone: "text-warning-foreground" };
   if (title.startsWith("Switched")) return { icon: ArrowLeftRightIcon, tone: "text-foreground/80" };
+  if (title.startsWith("Subagents moved")) return { icon: ScaleIcon, tone: "text-primary" };
+  if (title.startsWith("Settings changed"))
+    return { icon: SlidersHorizontalIcon, tone: "text-foreground/80" };
   if (title.startsWith("Conserving")) return { icon: GaugeIcon, tone: "text-warning-foreground" };
   if (title.startsWith("Session ended")) return { icon: FlagIcon, tone: "text-muted-foreground" };
   if (title.includes("prompt")) return { icon: PencilIcon, tone: "text-foreground/80" };
@@ -315,6 +521,147 @@ function ActivityList(props: { readonly events: readonly FlywheelRunEvent[] }) {
   ));
 }
 
+/**
+ * Usage bars sized for the narrow panel: label and figures on one line, a full-width bar under
+ * it, and a tick where the reserve sits.
+ */
+function UsageBars(props: {
+  readonly color: string;
+  readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
+  readonly reserves: FlywheelReserves;
+  readonly now: number;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-1.5">
+      {props.windows.map((window) => {
+        const left = remainingPercent(window);
+        const reserve =
+          window.kind === "session"
+            ? props.reserves.sessionPercent
+            : window.kind === "weekly"
+              ? props.reserves.weeklyPercent
+              : null;
+        const low = reserve !== null && left <= reserve;
+        const resetsAt = window.resetsAt === undefined ? Number.NaN : Date.parse(window.resetsAt);
+        return (
+          <div key={window.id} className="grid grid-cols-1 gap-1">
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{window.label}</span>
+              <span
+                className={cn(
+                  "shrink-0 font-medium tabular-nums",
+                  low ? "text-warning-foreground" : "text-foreground",
+                )}
+              >
+                {left}%
+              </span>
+              {Number.isFinite(resetsAt) && resetsAt > props.now ? (
+                <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+                  {formatMinutes(resetsAt - props.now)}
+                </span>
+              ) : null}
+            </div>
+            <div className="relative h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${left}%`, background: props.color }}
+              />
+              {reserve !== null && reserve > 0 ? (
+                <span
+                  aria-hidden
+                  className="absolute inset-y-0 w-px bg-foreground/60"
+                  style={{ left: `${reserve}%` }}
+                />
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Subagents this run started, newest first. */
+function runAgents(related: readonly OrchestrationV2ThreadShell[], run: FlywheelRun) {
+  return related
+    .filter(
+      (shell) =>
+        shell.lineage.parentThreadId === run.threadId &&
+        DateTime.toEpochMillis(shell.createdAt) >= run.startedAt - 60_000,
+    )
+    .toReversed();
+}
+
+export function useFlywheelAgents(run: FlywheelRun) {
+  return runAgents(
+    useThreadRelationshipShells(scopeThreadRef(run.environmentId, run.threadId)),
+    run,
+  );
+}
+
+function AgentCard(props: {
+  readonly name: string;
+  readonly task: string | null;
+  readonly status: { readonly label: string; readonly pillClass: string };
+  readonly entries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly selection: ModelSelection;
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1 rounded-md border border-border/70 bg-muted/30 px-2.5 py-2 text-xs">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground text-sm">
+          {props.name}
+        </span>
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center rounded-sm px-1.5 py-px text-2xs font-medium",
+            props.status.pillClass,
+          )}
+        >
+          {props.status.label}
+        </span>
+      </div>
+      {props.task ? (
+        <p className="line-clamp-2 break-words text-foreground/80">{props.task}</p>
+      ) : null}
+      <ModelBadge entries={props.entries} selection={props.selection} className="max-w-full" />
+    </div>
+  );
+}
+
+/** Who is working in this run: shown from the Flywheel bar above the composer, where it has room. */
+export function FlywheelAgentsMenu({ run }: { readonly run: FlywheelRun }) {
+  const agents = useFlywheelAgents(run);
+  const providers = (useEnvironmentProviders().get(run.environmentId) ?? []) as ServerProvider[];
+  const entries = deriveProviderInstanceEntries(providers);
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+      <div className="px-1 font-medium text-muted-foreground text-xs">Agents</div>
+      <AgentCard
+        name="Lead"
+        task={null}
+        status={leadStatus(runStatusCategory(run))}
+        entries={entries}
+        selection={run.lead}
+      />
+      {agents.map((child) => {
+        const [role, ...rest] = child.title.split(":");
+        const hasRole = rest.length > 0 && (role?.length ?? 0) <= 28;
+        return (
+          <AgentCard
+            key={child.id}
+            name={hasRole ? (role ?? "").trim() : "Subagent"}
+            task={hasRole ? rest.join(":").trim() : child.title}
+            status={childStatus(child)}
+            entries={entries}
+            selection={child.modelSelection}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 /** The Flywheel block in the thread details card: who is doing what, why, and what is left. */
 export function FlywheelRunPanel(props: {
   readonly environmentId: EnvironmentId;
@@ -335,13 +682,7 @@ export function FlywheelRunPanel(props: {
   if (run === null || !run.panelOpen) return null;
 
   const entries = deriveProviderInstanceEntries(providers);
-  const children = related
-    .filter(
-      (shell) =>
-        shell.lineage.parentThreadId === props.threadId &&
-        DateTime.toEpochMillis(shell.createdAt) >= run.startedAt - 60_000,
-    )
-    .toReversed();
+  const children = runAgents(related, run);
   const label = (selection: ModelSelection) => {
     const described = describeSelection(entries, selection);
     return `${described.providerLabel} · ${described.modelLabel}`;
@@ -354,9 +695,49 @@ export function FlywheelRunPanel(props: {
   const decisions =
     collected.length > 0 ? collected.toSorted((a, b) => b.iteration - a.iteration) : run.decisions;
   const live = run.status !== "ended";
+  const category = runStatusCategory(run);
+  const statusMeta = STATUS_META[category];
+  const StatusIcon = statusMeta.icon;
+  const resumeRun = () =>
+    updateRun(threadKey, (current) =>
+      withEvent(
+        withStatus({ ...current, statusDetail: null, resumeRequested: true }, "running"),
+        "Resumed",
+      ),
+    );
+  const approveSwitch = () =>
+    updateRun(threadKey, (current) =>
+      current.pendingSwitch
+        ? withEvent(
+            withStatus(
+              {
+                ...current,
+                lead: current.pendingSwitch,
+                pendingSwitch: null,
+                handoffTo: null,
+                leadSwitchIteration: current.iteration + 1,
+                lowEffort: false,
+                statusDetail: null,
+                resumeRequested: true,
+              },
+              "running",
+            ),
+            `Switched lead to ${label(current.pendingSwitch)}`,
+            "Approved by you.",
+          )
+        : current,
+    );
+  const pauseSwitch = () =>
+    updateRun(threadKey, (current) =>
+      withStatus({ ...current, pendingSwitch: null, statusDetail: "Paused at reserve." }, "paused"),
+    );
   const leadReading = readQuota(run.lead, providers, sources, now);
   const usage = [
-    ...new Set([run.lead.instanceId, ...children.map((child) => child.modelSelection.instanceId)]),
+    ...new Set([
+      run.lead.instanceId,
+      ...(run.subagentTarget ? [run.subagentTarget.instanceId] : []),
+      ...children.map((child) => child.modelSelection.instanceId),
+    ]),
   ].flatMap((instanceId) => {
     const entry = entries.find((candidate) => candidate.instanceId === instanceId);
     if (!entry) return [];
@@ -390,22 +771,7 @@ export function FlywheelRunPanel(props: {
             </Button>
           ) : null}
           {run.status === "paused" ? (
-            <Button
-              size="icon-micro"
-              variant="ghost-muted"
-              aria-label="Resume"
-              onClick={() =>
-                updateRun(threadKey, (current) =>
-                  withEvent(
-                    withStatus(
-                      { ...current, statusDetail: null, resumeRequested: true },
-                      "running",
-                    ),
-                    "Resumed",
-                  ),
-                )
-              }
-            >
+            <Button size="icon-micro" variant="ghost-muted" aria-label="Resume" onClick={resumeRun}>
               <PlayIcon />
             </Button>
           ) : null}
@@ -435,26 +801,38 @@ export function FlywheelRunPanel(props: {
       }
     >
       <div className="grid grid-cols-1 gap-2 text-xs">
-        <div className="grid grid-cols-1 gap-1 px-2.5">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <FlywheelIcon className="size-3.5 shrink-0" spinning={run.status === "running"} />
-            <span className="min-w-0 truncate font-medium">{profileLabel(run.profile)}</span>
-            <span
-              className={cn(
-                "shrink-0 whitespace-nowrap rounded-sm px-1 text-2xs",
-                run.status === "running"
-                  ? "bg-success/12 text-success-foreground"
-                  : run.status === "ended"
-                    ? "bg-muted text-muted-foreground"
-                    : "bg-warning/16 text-warning-foreground",
-              )}
-            >
-              {statusLabel(run)}
-            </span>
-            <span className="ms-auto min-w-0 truncate text-end text-muted-foreground tabular-nums">
-              {time}
-            </span>
+        <div className="grid grid-cols-1 gap-2 px-2.5">
+          <div className="grid grid-cols-1 gap-1.5">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <span
+                className={cn(
+                  "inline-flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-0.5 text-2xs font-medium",
+                  statusMeta.badgeClass,
+                )}
+              >
+                {StatusIcon === null ? (
+                  <FlywheelIcon className="size-3 shrink-0" spinning />
+                ) : (
+                  <StatusIcon className="size-3 shrink-0" aria-hidden />
+                )}
+                <span className="truncate">{statusMeta.label}</span>
+              </span>
+              <span className="min-w-0 truncate text-2xs font-medium text-muted-foreground">
+                {profileLabel(run.profile)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex min-w-0 items-center gap-1 rounded-sm border border-border/60 bg-muted/50 px-1.5 py-0.5 text-2xs text-muted-foreground tabular-nums">
+                <RefreshCwIcon className="size-2.5 shrink-0 opacity-75" aria-hidden />
+                <span className="truncate">{iterationLabel(run)}</span>
+              </span>
+              <span className="inline-flex min-w-0 items-center gap-1 rounded-sm border border-border/60 bg-muted/50 px-1.5 py-0.5 text-2xs text-muted-foreground tabular-nums">
+                <ClockIcon className="size-2.5 shrink-0 opacity-75" aria-hidden />
+                <span className="truncate">{time}</span>
+              </span>
+            </div>
           </div>
+
           {editing && live ? (
             <PromptEditor
               objective={run.objective}
@@ -465,121 +843,68 @@ export function FlywheelRunPanel(props: {
               }}
             />
           ) : (
-            <div className="flex min-w-0 items-start gap-1">
-              <p className="line-clamp-2 min-w-0 flex-1 text-muted-foreground">{run.objective}</p>
-              {live ? (
-                <Button
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  aria-label="Edit the prompt"
-                  title="Edit or add to the prompt"
-                  onClick={() => setEditing(true)}
-                >
-                  <PencilIcon />
-                </Button>
-              ) : null}
+            <div className="grid grid-cols-1 gap-1 rounded-md border border-border/70 bg-muted/30 px-2.5 py-2">
+              <div className="flex min-w-0 items-center justify-between gap-1">
+                <span className="text-2xs font-medium text-muted-foreground">Objective</span>
+                {live ? (
+                  <Button
+                    size="icon-micro"
+                    variant="ghost-muted"
+                    aria-label="Edit the prompt"
+                    title="Edit or add to the prompt"
+                    onClick={() => setEditing(true)}
+                  >
+                    <PencilIcon />
+                  </Button>
+                ) : null}
+              </div>
+              <p className="line-clamp-3 min-w-0 break-words text-xs leading-relaxed text-foreground/90">
+                {run.objective}
+              </p>
             </div>
           )}
+
+          <StatusCallout
+            run={run}
+            category={category}
+            pendingSwitchLabel={run.pendingSwitch ? label(run.pendingSwitch) : null}
+            onResume={resumeRun}
+            onApproveSwitch={approveSwitch}
+            onPauseSwitch={pauseSwitch}
+          />
+
           {live && run.pendingNote ? (
-            <div className="flex items-start gap-1 rounded-md bg-accent/40 p-1.5">
-              <span className="min-w-0 flex-1 text-foreground/80">
-                Your update goes to the lead with the next iteration.
-              </span>
-              <Button
-                size="micro"
-                variant="ghost-muted"
-                onClick={() =>
-                  updateRun(threadKey, (current) =>
-                    withEvent({ ...current, pendingNote: null }, "Discarded your prompt update"),
-                  )
-                }
-              >
-                Discard
-              </Button>
-            </div>
-          ) : null}
-          {run.statusDetail ? <p className="text-foreground/80">{run.statusDetail}</p> : null}
-          {run.status === "paused" && run.events[0]?.title === BLOCKED_EVENT_TITLE ? (
-            <p className="text-muted-foreground">
-              Fix the blocker or reply in the chat, then Resume.
-            </p>
-          ) : null}
-          {run.status === "awaitingApproval" && run.pendingSwitch ? (
-            <div className="flex flex-wrap items-center gap-1 rounded-md bg-accent/50 p-1.5">
-              <span className="min-w-0 basis-full">
-                Switch the lead to{" "}
-                <span className="font-medium text-foreground">{label(run.pendingSwitch)}</span>?
-              </span>
-              <Button
-                size="micro"
-                onClick={() =>
-                  updateRun(threadKey, (current) =>
-                    current.pendingSwitch
-                      ? withEvent(
-                          withStatus(
-                            {
-                              ...current,
-                              lead: current.pendingSwitch,
-                              pendingSwitch: null,
-                              lowEffort: false,
-                              statusDetail: null,
-                              resumeRequested: true,
-                            },
-                            "running",
-                          ),
-                          `Switched lead to ${label(current.pendingSwitch)}`,
-                          "Approved by you.",
-                        )
-                      : current,
-                  )
-                }
-              >
-                Switch
-              </Button>
-              <Button
-                size="micro"
-                variant="ghost"
-                onClick={() =>
-                  updateRun(threadKey, (current) =>
-                    withStatus(
-                      { ...current, pendingSwitch: null, statusDetail: "Paused at reserve." },
-                      "paused",
-                    ),
-                  )
-                }
-              >
-                Pause
-              </Button>
+            <div className="flex items-start gap-2 rounded-md border border-info/25 bg-info/8 p-2">
+              <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-info-foreground" aria-hidden />
+              <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
+                <div className="grid grid-cols-1 gap-0.5">
+                  <span className="text-2xs font-semibold text-info-foreground">
+                    Prompt update queued
+                  </span>
+                  <p className="min-w-0 break-words text-2xs leading-snug text-foreground/80">
+                    Your update goes to the lead with the next iteration.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="micro"
+                    variant="outline"
+                    onClick={() =>
+                      updateRun(threadKey, (current) =>
+                        withEvent(
+                          { ...current, pendingNote: null },
+                          "Discarded your prompt update",
+                        ),
+                      )
+                    }
+                  >
+                    Discard
+                  </Button>
+                </div>
+              </div>
             </div>
           ) : null}
         </div>
-
-        <Collapsible title="Agents" count={children.length + 1} defaultOpen>
-          <div className="flex items-center gap-2 px-2.5 py-0.5">
-            <span className="w-16 shrink-0 font-medium">Lead</span>
-            <span className="min-w-0 flex-1 truncate text-foreground/80">
-              {leadLabel(run.status)}
-            </span>
-            <ModelBadge entries={entries} selection={run.lead} />
-          </div>
-          {children.map((child) => {
-            const state = childStatus(child);
-            const [role, ...rest] = child.title.split(":");
-            const hasRole = rest.length > 0 && (role?.length ?? 0) <= 28;
-            return (
-              <div key={child.id} className="flex items-center gap-2 px-2.5 py-0.5">
-                <span className="w-16 shrink-0 truncate font-medium">
-                  {hasRole ? role : "Subagent"}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-foreground/80">
-                  {hasRole ? rest.join(":").trim() : child.title}
-                </span>
-                <span className={cn("shrink-0", state.tone)}>{state.label}</span>
-                <ModelBadge entries={entries} selection={child.modelSelection} />
-              </div>
-            );
-          })}
-        </Collapsible>
 
         <Collapsible title="Decisions" count={decisions.length} defaultOpen={decisions.length > 0}>
           {decisions.length === 0 ? (
@@ -612,7 +937,7 @@ export function FlywheelRunPanel(props: {
           }
         >
           {usage.map(({ entry, account }) => (
-            <section key={entry.instanceId} className="grid gap-1 px-2.5 py-1">
+            <section key={entry.instanceId} className="grid grid-cols-1 gap-1.5 px-2.5 py-1">
               <span className="flex items-center gap-1.5">
                 <ProviderInstanceIcon
                   driverKind={entry.driverKind}
@@ -622,15 +947,23 @@ export function FlywheelRunPanel(props: {
                 />
                 <span className="font-medium">{entry.displayName}</span>
                 {entry.instanceId === run.lead.instanceId ? (
-                  <span className="text-muted-foreground">· lead</span>
+                  <span className="rounded-sm bg-muted px-1 text-2xs text-muted-foreground">
+                    Lead
+                  </span>
+                ) : null}
+                {run.subagentTarget && entry.instanceId === run.subagentTarget.instanceId ? (
+                  <span className="rounded-sm bg-primary/10 px-1 text-2xs text-primary">
+                    Subagents
+                  </span>
                 ) : null}
               </span>
               {account ? (
-                <LimitWindows
-                  compact
-                  driver={account.driver}
-                  accentColor={account.accentColor}
+                <UsageBars
+                  color={
+                    normalizeProviderAccentColor(account.accentColor) ?? barColor(account.driver)
+                  }
                   windows={account.limits.windows}
+                  reserves={reserves}
                   now={now}
                 />
               ) : (
@@ -638,9 +971,6 @@ export function FlywheelRunPanel(props: {
               )}
             </section>
           ))}
-          <p className="px-2.5 text-muted-foreground">
-            Reserves {reserves.sessionPercent}% (5-hour) · {reserves.weeklyPercent}% (weekly)
-          </p>
         </Collapsible>
       </div>
     </ThreadDetailsSection>

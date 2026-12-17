@@ -50,6 +50,14 @@ export interface FlywheelRun {
   readonly lead: ModelSelection;
   readonly originalLead: ModelSelection;
   readonly pendingSwitch: ModelSelection | null;
+  /** A balancing switch planned last iteration, so the outgoing lead could write a handoff. */
+  readonly handoffTo?: ModelSelection | null;
+  /** The iteration the lead last changed model; balancing waits a few iterations after it. */
+  readonly leadSwitchIteration?: number;
+  /** Where roles without their own model run when balancing moved them off the lead. */
+  readonly subagentTarget?: ModelSelection | null;
+  /** The team section the lead last received, to resend it when it changes. */
+  readonly teamBrief?: string | null;
   readonly lowEffort: boolean;
   /** The user's mid-run changes to the prompt, sent with the next iteration and then cleared. */
   readonly pendingNote?: string | null;

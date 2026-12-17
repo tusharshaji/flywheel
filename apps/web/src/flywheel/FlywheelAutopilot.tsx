@@ -20,16 +20,20 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { DEFAULT_INTERACTION_MODE } from "../types";
 import {
   buildContinuationPrompt,
+  buildTeamBrief,
   decideReserveRoute,
-  modelTier,
+  LEAD_BALANCE_GAIN,
+  LEAD_SWITCH_COOLDOWN,
   parseDecisions,
-  pickSimilarModel,
   parseLeadStatus,
+  pickBalanced,
   pluralize,
+  resolveRoleTargets,
+  sameSelection,
   type FlywheelConfig,
 } from "./flywheelModel";
-import { readQuota } from "./flywheelQuota";
-import { describeSelection } from "./flywheelSend";
+import { isRunnable, readQuota, selectionTier, similarTierCandidates } from "./flywheelQuota";
+import { balanceSubagents, describeSelection } from "./flywheelSend";
 import {
   BLOCKED_EVENT_TITLE,
   useFlywheelStore,
@@ -77,18 +81,20 @@ export function reserveCandidates(
   const roleModels = config.roles.flatMap((role) =>
     role.enabled && role.model && runnable(role.model) ? [role.model] : [],
   );
-  const leadModel = entries
-    .find((entry) => entry.instanceId === lead.instanceId)
-    ?.models.find((model) => model.slug === lead.model);
-  const leadTier = modelTier(leadModel?.name ?? lead.model);
-  const providerDefaults = ready.flatMap((entry) => {
-    const model = pickSimilarModel(
-      entry.models.filter((candidate) => !candidate.isCustom && !candidate.isLegacy),
-      leadTier,
-    );
-    return model ? [{ instanceId: entry.instanceId, model: model.slug } as ModelSelection] : [];
-  });
-  return [...roleModels, ...providerDefaults];
+  return [...roleModels, ...similarTierCandidates(entries, lead)];
+}
+
+/** Models the lead may hand off to for balance: approved fallbacks, else the lead's tier elsewhere. */
+function leadBalanceCandidates(
+  config: FlywheelConfig,
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  lead: ModelSelection,
+): ModelSelection[] {
+  if (config.fallbacks.length === 0) return similarTierCandidates(entries, lead, true);
+  const leadTier = selectionTier(entries, lead);
+  return config.fallbacks.filter(
+    (selection) => isRunnable(entries, selection) && selectionTier(entries, selection) <= leadTier,
+  );
 }
 
 /** Mounted once for the app. Each live run gets a watcher that acts between the lead's turns. */
@@ -295,15 +301,138 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         );
         return;
       }
-      let note: string | null = null;
+      const iteration = live.iteration + 1;
+      const read = (selection: ModelSelection) =>
+        readQuota(selection, (providers ?? []) as ServerProvider[], sources, now);
+      const notes: string[] = [];
+      const remainingMinutes = live.deadlineAt === null ? null : (live.deadlineAt - now) / 60_000;
+      const endingSoon =
+        (remainingMinutes !== null && remainingMinutes < 15) ||
+        (live.maxIterations > 0 && iteration >= live.maxIterations - 1);
+      // A planned handoff still has to be worth it: half the planning gap, so it rarely flips.
+      const handoff =
+        live.handoffTo &&
+        config.balanceUsage &&
+        !endingSoon &&
+        route.kind === "keep" &&
+        isRunnable(entries, live.handoffTo)
+          ? pickBalanced({
+              current: live.lead,
+              candidates: [live.handoffTo],
+              reserves: config.reserves,
+              read,
+              minGain: LEAD_BALANCE_GAIN / 2,
+              now,
+            })
+          : null;
       if (route.kind === "switch") {
         next = withEvent(
-          { ...next, lead: route.to, lowEffort: false },
+          {
+            ...next,
+            lead: route.to,
+            lowEffort: false,
+            handoffTo: null,
+            leadSwitchIteration: iteration,
+          },
           `Switched lead to ${label(route.to)}`,
           `${route.reason} It draws on separate quota.`,
         );
-        note = `The lead model changed to ${label(route.to)} because the previous model reached its usage reserve. Continue from the conversation so far.`;
-      } else if (route.lowEffort && !live.lowEffort) {
+        notes.push(
+          `The lead model changed to ${label(route.to)} because the previous model reached its usage reserve. Continue from the conversation so far.`,
+        );
+      } else if (handoff) {
+        next = withEvent(
+          {
+            ...next,
+            lead: handoff.selection,
+            lowEffort: false,
+            handoffTo: null,
+            leadSwitchIteration: iteration,
+          },
+          `Switched lead to ${label(handoff.selection)}`,
+          "Balancing usage. The previous lead wrote a handoff note.",
+        );
+        notes.push(
+          `The lead model changed to ${label(handoff.selection)} to balance usage across providers. Continue from the previous lead's handoff note and the conversation so far.`,
+        );
+      } else {
+        if (live.handoffTo) {
+          next = withEvent(
+            { ...next, handoffTo: null },
+            "Lead handoff cancelled",
+            "The usage gap closed, the run is nearly over, or that provider is unavailable.",
+          );
+          notes.push("The planned lead change was cancelled; you continue as the lead.");
+        }
+        const pick =
+          config.balanceUsage &&
+          !endingSoon &&
+          iteration - (live.leadSwitchIteration ?? 0) >= LEAD_SWITCH_COOLDOWN
+            ? pickBalanced({
+                current: live.lead,
+                candidates: leadBalanceCandidates(config, entries, live.lead),
+                reserves: config.reserves,
+                read,
+                minGain: LEAD_BALANCE_GAIN,
+                now,
+              })
+            : null;
+        if (pick) {
+          next = withEvent(
+            { ...next, handoffTo: pick.selection },
+            `Lead handoff planned to ${label(pick.selection)}`,
+            `It has ${Math.round(pick.to.points)} points above its reserve; the lead has ${Math.round(pick.from.points)}. The switch happens after this iteration.`,
+          );
+          notes.push(
+            `After this iteration the lead moves to ${label(pick.selection)} to balance usage. End this reply with a short handoff note for the next lead: what is done, what is in progress, the plan, and open decisions.`,
+          );
+        }
+      }
+
+      // Roles without their own model follow the lead, or the provider balancing moved them to.
+      const followed = live.subagentTarget ?? live.lead;
+      const subagents = balanceSubagents({
+        config,
+        lead: next.lead,
+        current: live.subagentTarget ?? next.lead,
+        entries,
+        providers: (providers ?? []) as ServerProvider[],
+        sources,
+        now,
+      });
+      const subagentTarget = sameSelection(subagents.target, next.lead) ? null : subagents.target;
+      next = { ...next, subagentTarget };
+      if (subagents.reason !== null)
+        next = withEvent(next, `Subagents moved to ${label(subagents.target)}`, subagents.reason);
+      const describe = (selection: ModelSelection) => describeSelection(entries, selection);
+      // The run keeps the autonomy it started with, even if the next session's setting changed.
+      const runConfig = { ...config, autonomy: live.autonomy ?? "build" };
+      const briefFor = (follow: ModelSelection) =>
+        buildTeamBrief({
+          config: runConfig,
+          roles: resolveRoleTargets({ config: runConfig, lead: follow, describe }),
+        });
+      // Runs from before briefs were stored resend theirs once, so later edits are compared.
+      const baseline = live.teamBrief ?? "";
+      const brief = briefFor(subagentTarget ?? next.lead);
+      if (brief !== baseline) {
+        if (live.teamBrief != null && briefFor(followed) !== baseline)
+          next = withEvent(
+            next,
+            "Settings changed",
+            "Sent your subagent and team changes to the lead.",
+          );
+        next = { ...next, teamBrief: brief };
+        notes.push(
+          `The team settings changed. This replaces the Subagents and Team sections from the start of the session:\n${brief}`,
+        );
+        if (subagentTarget !== null && !sameSelection(subagentTarget, followed))
+          notes.push(
+            "Subagents moved to the provider with more usage left. Keep reasoning effort at the target's default; do not raise it.",
+          );
+      }
+
+      if (route.kind === "keep" && route.lowEffort && !live.lowEffort) {
         next = withEvent(
           { ...next, lowEffort: true },
           "Conserving quota",
@@ -311,16 +440,20 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         );
       }
       if (next.lowEffort)
-        note = `${note ? `${note} ` : ""}Quota is close to its reserve: prefer lighter steps and delegate routine work to cheaper models.`;
+        notes.push(
+          "Quota is close to its reserve: prefer lighter steps and delegate routine work to cheaper models.",
+        );
 
       if (live.pendingNote) {
-        note = `The user updated this session; it takes precedence over earlier instructions.\n${live.pendingNote}${note ? `\n${note}` : ""}`;
+        notes.unshift(
+          `The user updated this session; it takes precedence over earlier instructions.\n${live.pendingNote}`,
+        );
         next = { ...next, pendingNote: null };
       }
+      const note = notes.length ? notes.join("\n") : null;
 
       // The iteration is recorded before it is sent, and its command id is fixed per run and
       // iteration, so a second tab or a repeated effect resolves to the same server command.
-      const iteration = live.iteration + 1;
       const sendKey = `flywheel:${live.threadId}:${live.startedAt}:${iteration}`;
       next = withEvent({ ...next, iteration }, `Iteration ${iteration}`, status?.detail ?? null);
       update(() => next);
@@ -334,7 +467,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
             role: "user",
             text: buildContinuationPrompt({
               iteration,
-              remainingMinutes: live.deadlineAt === null ? null : (live.deadlineAt - now) / 60_000,
+              remainingMinutes,
               note,
               consult: live.autonomy === "consult",
             }),
@@ -356,6 +489,13 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
                   {
                     ...current,
                     iteration: current.iteration === iteration ? iteration - 1 : current.iteration,
+                    // Nothing reached the lead, so the next attempt decides model moves and
+                    // resends team changes afresh.
+                    lead: live.lead,
+                    handoffTo: live.handoffTo ?? null,
+                    leadSwitchIteration: live.leadSwitchIteration ?? 0,
+                    subagentTarget: live.subagentTarget ?? null,
+                    teamBrief: live.teamBrief ?? null,
                     // The user's update was never sent; keep it for the retry.
                     pendingNote:
                       [live.pendingNote, current.pendingNote].filter(Boolean).join("\n") || null,

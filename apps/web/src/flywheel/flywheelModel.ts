@@ -132,6 +132,8 @@ export interface FlywheelConfig {
   readonly reserves: FlywheelReserves;
   /** Approved models to move to when the lead's quota reaches its reserve, in order. */
   readonly fallbacks: readonly ModelSelection[];
+  /** Spread work across providers by usage left: subagents first, the lead rarely. */
+  readonly balanceUsage: boolean;
 }
 
 export const BUILT_IN_ROLES: readonly FlywheelRole[] = [
@@ -181,6 +183,7 @@ export const DEFAULT_FLYWHEEL_CONFIG: FlywheelConfig = {
   roles: BUILT_IN_ROLES,
   reserves: { sessionPercent: 20, weeklyPercent: 15, onReserve: "switch", reduceEffort: true },
   fallbacks: [],
+  balanceUsage: true,
 };
 
 // Decoding: stored config is untrusted, so every field falls back to its default.
@@ -303,6 +306,7 @@ export function decodeFlywheelConfig(value: unknown): FlywheelConfig {
     fallbacks: Array.isArray(value.fallbacks)
       ? value.fallbacks.map(decodeModelSelection).filter((s): s is ModelSelection => s !== null)
       : [],
+    balanceUsage: value.balanceUsage !== false,
   };
 }
 
@@ -617,22 +621,15 @@ const BUILD_MODE_LINE =
 const CONSULT_MODE_LINE =
   "Mode: Consult (READ-ONLY). Do NOT create, edit, move or delete any file, and do not run commands that change the project, its git state or the machine (no installs, writes, formatters, migrations or commits). Reading files and running read-only commands is fine. Propose every change as a diff or exact steps the user can apply. This overrides any request in the objective to make the change yourself.";
 
-export function buildFlywheelContract(input: {
+/**
+ * The subagent policy and team roster. Sent with the contract, and again in full whenever it
+ * changes mid-run (settings edits, or subagents moving to another provider).
+ */
+export function buildTeamBrief(input: {
   readonly config: FlywheelConfig;
-  readonly profile: FlywheelProfileId;
-  readonly tasks: readonly string[];
   readonly roles: readonly FlywheelRoleTarget[];
-  readonly leadLabel: string;
 }) {
   const { config } = input;
-  const duration =
-    config.duration.kind === "untilFinished"
-      ? "Work until the objective is fully done and verified, then stop."
-      : `You have about ${formatDuration(config.duration)}. Finish the objective first, then use the remaining time on meaningful improvements and verification. Do not churn working code just to use time.`;
-  const iterations =
-    config.maxIterations > 0
-      ? ` Stop after at most ${pluralize(config.maxIterations, "iteration")}.`
-      : "";
   const consult = config.autonomy === "consult";
   const roleLines = input.roles.length
     ? input.roles
@@ -658,6 +655,34 @@ export function buildFlywheelContract(input: {
   ]
     .filter(Boolean)
     .join("\n");
+  return [
+    `Subagents: ${describeSubagentPolicy(config.subagents)}`,
+    config.subagents.mode === "none" ? "" : team,
+    config.branchPerSubagent && !consult && config.subagents.mode !== "none"
+      ? BRANCH_PER_SUBAGENT_LINE
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function buildFlywheelContract(input: {
+  readonly config: FlywheelConfig;
+  readonly profile: FlywheelProfileId;
+  readonly tasks: readonly string[];
+  readonly roles: readonly FlywheelRoleTarget[];
+  readonly leadLabel: string;
+}) {
+  const { config } = input;
+  const duration =
+    config.duration.kind === "untilFinished"
+      ? "Work until the objective is fully done and verified, then stop."
+      : `You have about ${formatDuration(config.duration)}. Finish the objective first, then use the remaining time on meaningful improvements and verification. Do not churn working code just to use time.`;
+  const iterations =
+    config.maxIterations > 0
+      ? ` Stop after at most ${pluralize(config.maxIterations, "iteration")}.`
+      : "";
+  const consult = config.autonomy === "consult";
   const autoDefaults = defaultTasks("auto");
   const defaultFocus =
     input.profile === "auto" &&
@@ -671,11 +696,7 @@ export function buildFlywheelContract(input: {
     consult ? CONSULT_MODE_LINE : BUILD_MODE_LINE,
     `Time: ${duration}${iterations}`,
     input.tasks.length && !defaultFocus ? `Focus areas: ${input.tasks.join(", ")}.` : "",
-    `Subagents: ${describeSubagentPolicy(config.subagents)}`,
-    config.subagents.mode === "none" ? "" : team,
-    config.branchPerSubagent && !consult && config.subagents.mode !== "none"
-      ? BRANCH_PER_SUBAGENT_LINE
-      : "",
+    buildTeamBrief({ config, roles: input.roles }),
     consult
       ? `Work in iterations: investigate, then propose changes as diffs or exact steps for the user to apply, ${reviews ? "get an independent review of the proposal, then refine it" : "then check and refine the proposal"}. Each iteration must have a purpose you can state.`
       : `Work in iterations: plan, implement, test, ${reviews ? "get an independent review, then fix what it found" : "then fix what you find"}. Each iteration must have a purpose you can state.`,
@@ -814,6 +835,9 @@ export interface QuotaReading {
   /** Remaining percent per window kind; null when the provider reports nothing for it. */
   readonly session: number | null;
   readonly weekly: number | null;
+  /** When the tightest window of each kind resets, in epoch ms; null when unreported. */
+  readonly sessionResetsAt?: number | null;
+  readonly weeklyResetsAt?: number | null;
   /** True when no usable reading exists (unsupported, failed probe, not granted). */
   readonly unknown: boolean;
 }
@@ -904,4 +928,82 @@ export function decideReserveRoute(input: {
   return input.reserves.onReserve === "ask"
     ? { kind: "ask", to: next, reason }
     : { kind: "switch", to: next, reason };
+}
+
+// Usage balancing: move work toward the provider with the most room above its reserves. Subagents
+// start fresh, so they move freely; the lead moves rarely, because the next model re-reads a
+// summary of the run instead of its own context.
+
+/** Points a subagent target must gain before subagents move. */
+export const SUBAGENT_BALANCE_GAIN = 10;
+/** Points the lead must gain before it hands off; high because a switch costs context. */
+export const LEAD_BALANCE_GAIN = 25;
+/** Iterations between lead switches. */
+export const LEAD_SWITCH_COOLDOWN = 3;
+const RESETS_SOON_MS = 30 * 60_000;
+/** Within this many points, the window that resets sooner is used first. */
+const RESET_TIE_POINTS = 5;
+
+interface Headroom {
+  /** Remaining percent above the reserve in the tighter window; negative when below it. */
+  readonly points: number;
+  readonly resetsAt: number | null;
+}
+
+function headroom(reading: QuotaReading, reserves: FlywheelReserves): Headroom | null {
+  const windows: Headroom[] = [];
+  if (reading.session !== null)
+    windows.push({
+      points: reading.session - reserves.sessionPercent,
+      resetsAt: reading.sessionResetsAt ?? null,
+    });
+  if (reading.weekly !== null)
+    windows.push({
+      points: reading.weekly - reserves.weeklyPercent,
+      resetsAt: reading.weeklyResetsAt ?? null,
+    });
+  return windows.reduce<Headroom | null>(
+    (tightest, window) =>
+      tightest === null || window.points < tightest.points ? window : tightest,
+    null,
+  );
+}
+
+const resetOrder = (room: Headroom) => room.resetsAt ?? Number.MAX_SAFE_INTEGER;
+
+export function sameSelection(a: ModelSelection, b: ModelSelection) {
+  return a.instanceId === b.instanceId && a.model === b.model;
+}
+
+/**
+ * The candidate with clearly more room than `current`, or null to stay. Providers that report no
+ * usage are never chosen and never moved away from: using them is the user's call.
+ */
+export function pickBalanced(input: {
+  readonly current: ModelSelection;
+  readonly candidates: readonly ModelSelection[];
+  readonly reserves: FlywheelReserves;
+  readonly read: (selection: ModelSelection) => QuotaReading;
+  readonly minGain: number;
+  readonly now: number;
+}): { readonly selection: ModelSelection; readonly from: Headroom; readonly to: Headroom } | null {
+  const from = headroom(input.read(input.current), input.reserves);
+  if (from === null) return null;
+  // A window about to reset refills on its own.
+  if (from.resetsAt !== null && from.resetsAt - input.now <= RESETS_SOON_MS) return null;
+  const needed = from.points <= 0 ? 1 : input.minGain;
+  const best = input.candidates
+    .filter((candidate) => candidate.instanceId !== input.current.instanceId)
+    .flatMap((selection) => {
+      const room = headroom(input.read(selection), input.reserves);
+      return room !== null && room.points > 0 && room.points - from.points >= needed
+        ? [{ selection, room }]
+        : [];
+    })
+    .toSorted((a, b) =>
+      Math.abs(a.room.points - b.room.points) <= RESET_TIE_POINTS
+        ? resetOrder(a.room) - resetOrder(b.room) || b.room.points - a.room.points
+        : b.room.points - a.room.points,
+    )[0];
+  return best === undefined ? null : { selection: best.selection, from, to: best.room };
 }

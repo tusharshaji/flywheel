@@ -19,6 +19,7 @@ import {
   parseDecisions,
   pickSimilarModel,
   parseLeadStatus,
+  pickBalanced,
   resolveRoleTargets,
   stripLeadStatusLine,
   suggestProfile,
@@ -380,5 +381,76 @@ describe("editing the prompt mid-run", () => {
       "The user changed the objective to: Add two tests\nNew instructions from the user: Skip docs",
     );
     expect(added.events[0]?.title).toBe("You updated the prompt");
+  });
+});
+
+describe("usage balancing", () => {
+  const antigravity = selection("antigravity", "gemini-4-neon");
+  const now = Date.parse("2026-12-17T00:00:00Z");
+  const reserves = DEFAULT_FLYWHEEL_CONFIG.reserves;
+  const readings = (map: Record<string, QuotaReading>) => (s: ModelSelection) =>
+    map[s.instanceId] ?? { session: null, weekly: null, unknown: true };
+  const left = (session: number, weekly: number, sessionResetsAt: number | null = null) => ({
+    session,
+    weekly,
+    sessionResetsAt,
+    weeklyResetsAt: null,
+    unknown: false,
+  });
+  const balance = (map: Record<string, QuotaReading>, minGain = 10, current = claude) =>
+    pickBalanced({
+      current,
+      candidates: [claude, codex, antigravity],
+      reserves,
+      read: readings(map),
+      minGain,
+      now,
+    });
+
+  it("moves to the provider with clearly more room, judged by its tighter window", () => {
+    const pick = balance({
+      claudeAgent: left(40, 80),
+      codex: left(95, 90),
+      antigravity: left(90, 60),
+    });
+    expect(pick?.selection).toEqual(codex);
+    expect(pick?.from.points).toBe(20);
+  });
+
+  it("stays when the gain is small or the current window resets soon", () => {
+    expect(balance({ claudeAgent: left(60, 80), codex: left(65, 90) })).toBeNull();
+    expect(
+      balance({ claudeAgent: left(30, 80, now + 10 * 60_000), codex: left(95, 90) }),
+    ).toBeNull();
+  });
+
+  it("prefers the window that resets sooner when room is close", () => {
+    const pick = balance({
+      claudeAgent: left(30, 80),
+      codex: left(92, 90, now + 4 * 3_600_000),
+      antigravity: left(90, 90, now + 3_600_000),
+    });
+    expect(pick?.selection).toEqual(antigravity);
+  });
+
+  it("does not let a sooner reset hide a candidate that clears the gain", () => {
+    const pick = balance({
+      claudeAgent: left(40, 80),
+      codex: left(49, 90, now + 3_600_000),
+      antigravity: left(53, 90, now + 4 * 3_600_000),
+    });
+    expect(pick?.selection).toEqual(antigravity);
+  });
+
+  it("never picks or leaves a provider that reports no usage", () => {
+    expect(balance({ claudeAgent: left(30, 80) })).toBeNull();
+    expect(balance({ codex: left(95, 95) })).toBeNull();
+  });
+
+  it("leaves a provider below its reserve for any with room, and the lead needs a big gain", () => {
+    expect(balance({ claudeAgent: left(15, 80), codex: left(30, 90) }, 25)?.selection).toEqual(
+      codex,
+    );
+    expect(balance({ claudeAgent: left(50, 80), codex: left(70, 90) }, 25)).toBeNull();
   });
 });

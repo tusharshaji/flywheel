@@ -344,15 +344,15 @@ function AboutVersionSection() {
   const statusLabel: Record<string, string> = {
     checking: gt`Checking…`,
     downloading: gt`Downloading…`,
-    // Off its track, "up to date" only means no switch is pending; Review moves it.
-    ...(appOffTrack ? {} : { "up-to-date": gt`Up to Date` }),
   };
   const buttonLabel =
     actionLabel[action] ?? statusLabel[updateState?.status ?? ""] ?? gt`Check for Updates`;
+  // Off its track, "up to date" only means no switch is pending; Review moves it.
+  const upToDate = updateState?.status === "up-to-date" && !appOffTrack;
   const description =
     action === "download" || action === "install"
       ? gt`Update available.`
-      : (disabledReason ?? gt`Current version of the application.`);
+      : (disabledReason ?? (upToDate ? gt`Up to date` : gt`Current version of the application.`));
 
   return (
     <>

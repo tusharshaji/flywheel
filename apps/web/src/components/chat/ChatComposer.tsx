@@ -3161,7 +3161,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId ? flywheelThreadKey(environmentId, activeThreadId) : null,
   );
   const showFlywheelTray =
-    flywheelArmed && (flywheelRun === null || flywheelRun.status === "ended");
+    flywheelRun !== null && flywheelRun.status !== "ended" ? flywheelRun.panelOpen : flywheelArmed;
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
@@ -4530,6 +4530,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           {showFlywheelTray ? (
             <FlywheelTray
               idea={prompt}
+              run={flywheelRun}
               context={{
                 environmentId,
                 workspaceCwd: gitCwd ?? null,
