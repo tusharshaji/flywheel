@@ -1053,7 +1053,11 @@ export function FlywheelTray(props: {
               icon={<BotIcon />}
               label="Subagents"
               value={`${formatSubagents(config.subagents)}${
-                config.branchPerSubagent && config.subagents.mode !== "none" ? " · PRs" : ""
+                config.branchPerSubagent &&
+                config.subagents.mode !== "none" &&
+                config.autonomy !== "consult"
+                  ? " · PRs"
+                  : ""
               }`}
             >
               <SubagentsMenu />

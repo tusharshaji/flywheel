@@ -607,7 +607,7 @@ function describeSubagentPolicy(subagents: FlywheelSubagents) {
 
 const BRANCH_PER_SUBAGENT_LINE = [
   'Branches and pull requests: pass isolation: "worktree" to every delegate_task that may edit files, so each subagent gets its own checkout. Tell it to work on a new branch named flywheel/<short-task>, commit, push the branch and open a pull request with pull_request_create, and never push to or merge into the default branch.',
-  "When a subagent reports its PR, review it (delegate to the Reviewer when that role is enabled): its checks pass and it does what its task asked. Merge approved PRs one at a time with pull_request_merge, and have each next branch rebased onto the updated default branch before merging it. Send a PR with failing checks, review findings or conflicts back to the subagent that made it, with what to fix.",
+  'When a subagent reports its PR, review it (delegate to the Reviewer when that role is enabled): its checks pass and it does what its task asked. Merge approved PRs one at a time with pull_request_merge. A PR that needs work (failing checks, review findings, or conflicts after an earlier merge) goes to a new delegate_task with isolation: "worktree" whose task says to check out that PR\'s branch, rebase it onto the updated default branch, fix what you list, and push to that same branch, not open a new PR.',
   "If the project has no remote or pull request support, keep each subagent on its own branch and, after review, merge the branches locally yourself one at a time.",
   "In your final reply, list the PRs merged and any left open, with why.",
 ].join(" ");

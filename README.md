@@ -20,7 +20,7 @@ irm https://raw.githubusercontent.com/tusharshaji/flywheel/main/scripts/install-
 curl -fsSL https://raw.githubusercontent.com/tusharshaji/flywheel/main/scripts/install-flywheel.sh | sh
 ```
 
-Run the same command again to update. You also need at least one coding agent CLI installed and signed in, such as Claude Code or Codex.
+Run the same command again to update. On Windows, the installed app can also update itself from **Settings → Check for Updates**. You also need at least one coding agent CLI installed and signed in, such as Claude Code or Codex.
 
 You can instead download the installer from the [latest release](https://github.com/tusharshaji/flywheel/releases/latest). It is unsigned, so Windows asks you to choose **More info → Run anyway**, and macOS reports a downloaded copy as damaged; the commands above avoid both.
 
@@ -109,7 +109,7 @@ Flywheel is isolated from T3 Code so both apps can stay installed and run side b
 
 ## Staying up to date with upstream
 
-Flywheel has no auto-update feed; local installers set `publish` to `null` and never pull updates from T3 Code. Update by running the install command again, or by pulling source changes and rebuilding.
+Flywheel never pulls updates from T3 Code. Release builds on Windows update from this repository's GitHub Releases. On macOS (unsigned builds cannot update themselves) and for apps built locally with `install-local.ps1`, update by running the install command again, or by pulling source changes and rebuilding.
 
 Upstream ([`pingdotgg/t3code`](https://github.com/pingdotgg/t3code)) is tracked in [`UPSTREAM.md`](./UPSTREAM.md). Because this fork started from a `v0.1.15` source snapshot rather than a shared git history, upstream updates are applied as 3-way diffs against the `upstream` git remote (`https://github.com/pingdotgg/t3code.git`):
 

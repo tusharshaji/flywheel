@@ -31,7 +31,8 @@ cleanup() {
   hdiutil detach "$mount" -quiet >/dev/null 2>&1 || true
   rm -rf "$work"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 echo "Downloading Flywheel..."
 curl -fL --progress-bar -o "$work/$asset" "$url" || fail "could not download $url"
