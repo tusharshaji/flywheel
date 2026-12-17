@@ -35,7 +35,14 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 echo "Downloading Flywheel..."
-curl -fL --progress-bar -o "$work/$asset" "$url" || fail "could not download $url"
+if ! curl -fL --progress-bar -o "$work/$asset" "$url"; then
+  [ -z "${FLYWHEEL_VERSION:-}" ] || fail "could not download $url"
+  # A release can ship before its Mac build does; use the newest release that has one.
+  url="$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=20" |
+    grep -o "https://github.com/$repo/releases/download/[^\"]*/$asset" | head -n 1)" || true
+  [ -n "$url" ] || fail "no release has a macOS build yet."
+  curl -fL --progress-bar -o "$work/$asset" "$url" || fail "could not download $url"
+fi
 
 mkdir "$mount"
 hdiutil attach "$work/$asset" -nobrowse -readonly -mountpoint "$mount" -quiet ||

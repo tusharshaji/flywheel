@@ -135,6 +135,9 @@ jobs:
   publish:
     name: Publish release
     needs: build
+    # GitHub sometimes finds no macOS arm64 runner for a job, so a missing Mac build does not
+    # hold back Windows. Rerunning the failed job later adds its installer to the same release.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -146,12 +149,21 @@ jobs:
           path: upload
           merge-multiple: true
 
-      - name: Create release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          [[ -f upload/Flywheel-Windows-x64.exe ]] || { echo "::error::The Windows build is missing."; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" upload/* --clobber
+            if [[ -f upload/Flywheel-macOS-arm64.dmg ]]; then
+              gh release view "$TAG" --json body -q .body | grep -v '^> The macOS build is not in this release yet' > notes.md || true
+              gh release edit "$TAG" --notes-file notes.md
+            fi
+            exit 0
+          fi
           raw="https://raw.githubusercontent.com/${GH_REPO}/main/scripts"
           cat > notes.md <<EOF
           ## Install
@@ -172,4 +184,7 @@ jobs:
 
           You also need a coding agent CLI installed and signed in, such as Claude Code or Codex.
           EOF
+          if [[ ! -f upload/Flywheel-macOS-arm64.dmg ]]; then
+            printf '\n> The macOS build is not in this release yet. The macOS install command installs the newest release that has one.\n' >> notes.md
+          fi
           gh release create "$TAG" upload/* --title "Flywheel ${TAG#v}" --notes-file notes.md --generate-notes --target "$GITHUB_SHA" --latest
