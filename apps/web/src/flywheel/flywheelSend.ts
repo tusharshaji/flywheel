@@ -27,7 +27,7 @@ import { routeByStrength, teamModels, type StrengthRouting } from "./flywheelRou
 import { flywheelThreadKey, useFlywheelStore, withEvent, type FlywheelRun } from "./flywheelStore";
 
 /** "Light: X · Standard: Y · Strong: Z", for the Activity list. */
-export function describeModels(models: TeamModels) {
+function describeModels(models: TeamModels) {
   return STRENGTHS.flatMap((strength) => {
     const best = models[strength][0];
     return best ? [`${strength[0]?.toUpperCase()}${strength.slice(1)}: ${best.label}`] : [];
@@ -67,10 +67,7 @@ export function routeSubagents(input: {
   });
 }
 
-export function selectionLabel(
-  entries: ReadonlyArray<ProviderInstanceEntry>,
-  selection: ModelSelection,
-) {
+function selectionLabel(entries: ReadonlyArray<ProviderInstanceEntry>, selection: ModelSelection) {
   const described = describeSelection(entries, selection);
   return `${described.providerLabel} · ${described.modelLabel}`;
 }

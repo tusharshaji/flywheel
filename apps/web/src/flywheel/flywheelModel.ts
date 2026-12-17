@@ -609,7 +609,7 @@ const STRENGTH_USE: Record<FlywheelStrength, string> = {
 };
 
 /** The strength a role usually needs; the lead can pick another per task. */
-export function roleStrength(role: FlywheelRole): FlywheelStrength {
+function roleStrength(role: FlywheelRole): FlywheelStrength {
   return role.id === "reviewer" ? "strong" : "standard";
 }
 
