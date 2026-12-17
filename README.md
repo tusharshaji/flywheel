@@ -4,7 +4,25 @@ An unofficial personal fork of [T3 Code](https://github.com/pingdotgg/t3code) th
 
 > **Unofficial fork:** Flywheel is an independent personal fork published at [github.com/tusharshaji/flywheel](https://github.com/tusharshaji/flywheel) under the MIT License. It is not affiliated with, endorsed by, or supported by T3 Tools Inc. (Ping Labs). "T3 Code", "T3 Connect", "T3 Tools", and the T3 logos and wordmarks are trademarks of T3 Tools Inc.; Flywheel replaces upstream branding with its own name, application identifiers, and icon assets per [TRADEMARK.md](./TRADEMARK.md) and [NOTICE](./NOTICE).
 
-Upstream base: [T3 Code](https://github.com/pingdotgg/t3code) `v0.1.15` (`4a68c84103da3859d8b363a009216590b1b795ed`). There are no published binary releases yet; build and run from source below.
+Upstream base: [T3 Code](https://github.com/pingdotgg/t3code) `v0.1.15` (`4a68c84103da3859d8b363a009216590b1b795ed`).
+
+## Install
+
+**Windows** — in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/tusharshaji/flywheel/main/scripts/install-flywheel.ps1 | iex
+```
+
+**macOS (Apple silicon)** — in Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/tusharshaji/flywheel/main/scripts/install-flywheel.sh | sh
+```
+
+Run the same command again to update. You also need at least one coding agent CLI installed and signed in, such as Claude Code or Codex.
+
+You can instead download the installer from the [latest release](https://github.com/tusharshaji/flywheel/releases/latest). It is unsigned, so Windows asks you to choose **More info → Run anyway**, and macOS reports a downloaded copy as damaged; the commands above avoid both.
 
 ## What Flywheel adds
 
@@ -40,9 +58,7 @@ Clicking the wand button next to the composer's attach button expands a rough pr
 
 Flywheel builds on [T3 Code](https://github.com/pingdotgg/t3code), inheriting its multi-provider web and Electron desktop GUI for coding agents (Codex, Claude Code, Cursor, OpenCode, Kiro, Pi, and ACP agents including Antigravity), git worktree isolation, diff review, source control and pull request workflows, integrated terminals, shared browser preview, cross-provider `delegate_task` subagent orchestration, and remote environments over LAN, SSH, or Tailscale.
 
-## Install and build from source
-
-There are no published binary releases yet. Build and run Flywheel locally.
+## Build from source
 
 ### Prerequisites
 
@@ -78,6 +94,10 @@ Unsigned installers are written to `release/`:
 - **macOS (DMG):** Install Xcode Command Line Tools (`xcode-select --install`) and Rust, then run `pnpm run dist:desktop:dmg` (or `dist:desktop:dmg:arm64`, `dist:desktop:dmg:x64`).
 - **Linux (AppImage):** Build on Linux with Rust, C/C++ build tools, `libsecret` dev headers, `pkg-config`, ImageMagick, and Electron runtime libraries (`gtk3`, `nss`, `alsa`, `gbm`; see [`docs/operations/00_development.md`](./docs/operations/00_development.md) for package names), then run `pnpm run dist:desktop:linux` (x64) or `pnpm run dist:desktop:artifact` with custom `--platform`, `--target`, and `--arch` flags.
 
+### Publish a release
+
+To publish a release, push a version tag such as `v0.2.0` (or run the **Flywheel release** workflow with a tag). [`flywheel-release.yml`](./.github/workflows/flywheel-release.yml) builds the Windows and macOS installers and attaches them to a GitHub Release, where the install commands find them.
+
 ## Running alongside T3 Code
 
 Flywheel is isolated from T3 Code so both apps can stay installed and run side by side without touching `~/.t3`:
@@ -89,7 +109,7 @@ Flywheel is isolated from T3 Code so both apps can stay installed and run side b
 
 ## Staying up to date with upstream
 
-Flywheel has no auto-update feed; local installers set `publish` to `null` and never pull updates from T3 Code. Update by pulling source changes and rebuilding.
+Flywheel has no auto-update feed; local installers set `publish` to `null` and never pull updates from T3 Code. Update by running the install command again, or by pulling source changes and rebuilding.
 
 Upstream ([`pingdotgg/t3code`](https://github.com/pingdotgg/t3code)) is tracked in [`UPSTREAM.md`](./UPSTREAM.md). Because this fork started from a `v0.1.15` source snapshot rather than a shared git history, upstream updates are applied as 3-way diffs against the `upstream` git remote (`https://github.com/pingdotgg/t3code.git`):
 
