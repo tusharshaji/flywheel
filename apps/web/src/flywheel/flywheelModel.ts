@@ -125,6 +125,8 @@ export interface FlywheelConfig {
   /** Zero means no iteration cap. */
   readonly maxIterations: number;
   readonly subagents: FlywheelSubagents;
+  /** Each editing subagent works on its own branch and opens a PR the lead reviews and merges. */
+  readonly branchPerSubagent: boolean;
   readonly autonomy: FlywheelAutonomy;
   readonly roles: readonly FlywheelRole[];
   readonly reserves: FlywheelReserves;
@@ -174,6 +176,7 @@ export const DEFAULT_FLYWHEEL_CONFIG: FlywheelConfig = {
   duration: { kind: "minutes", minutes: 60 },
   maxIterations: 0,
   subagents: { mode: "asNeeded" },
+  branchPerSubagent: false,
   autonomy: "build",
   roles: BUILT_IN_ROLES,
   reserves: { sessionPercent: 20, weeklyPercent: 15, onReserve: "switch", reduceEffort: true },
@@ -285,6 +288,7 @@ export function decodeFlywheelConfig(value: unknown): FlywheelConfig {
     duration,
     maxIterations: clamp(Math.round(asNumber(value.maxIterations, 0)), 0, 500),
     subagents,
+    branchPerSubagent: value.branchPerSubagent === true,
     autonomy: value.autonomy === "consult" ? "consult" : "build",
     roles: decodeRoles(value.roles),
     reserves: {
@@ -601,6 +605,13 @@ function describeSubagentPolicy(subagents: FlywheelSubagents) {
   return "Delegate to subagents as needed: give a specialist a task when parallel or specialized work will finish sooner or better, and keep small tasks yourself.";
 }
 
+const BRANCH_PER_SUBAGENT_LINE = [
+  'Branches and pull requests: pass isolation: "worktree" to every delegate_task that may edit files, so each subagent gets its own checkout. Tell it to work on a new branch named flywheel/<short-task>, commit, push the branch and open a pull request with pull_request_create, and never push to or merge into the default branch.',
+  "When a subagent reports its PR, review it (delegate to the Reviewer when that role is enabled): its checks pass and it does what its task asked. Merge approved PRs one at a time with pull_request_merge, and have each next branch rebased onto the updated default branch before merging it. Send a PR with failing checks, review findings or conflicts back to the subagent that made it, with what to fix.",
+  "If the project has no remote or pull request support, keep each subagent on its own branch and, after review, merge the branches locally yourself one at a time.",
+  "In your final reply, list the PRs merged and any left open, with why.",
+].join(" ");
+
 const BUILD_MODE_LINE =
   "Mode: Build. Work autonomously: make decisions, edit files, run commands and tests without waiting for approval, unless an action is destructive or irreversible outside this project.";
 const CONSULT_MODE_LINE =
@@ -662,6 +673,9 @@ export function buildFlywheelContract(input: {
     input.tasks.length && !defaultFocus ? `Focus areas: ${input.tasks.join(", ")}.` : "",
     `Subagents: ${describeSubagentPolicy(config.subagents)}`,
     config.subagents.mode === "none" ? "" : team,
+    config.branchPerSubagent && !consult && config.subagents.mode !== "none"
+      ? BRANCH_PER_SUBAGENT_LINE
+      : "",
     consult
       ? `Work in iterations: investigate, then propose changes as diffs or exact steps for the user to apply, ${reviews ? "get an independent review of the proposal, then refine it" : "then check and refine the proposal"}. Each iteration must have a purpose you can state.`
       : `Work in iterations: plan, implement, test, ${reviews ? "get an independent review, then fix what it found" : "then fix what you find"}. Each iteration must have a purpose you can state.`,

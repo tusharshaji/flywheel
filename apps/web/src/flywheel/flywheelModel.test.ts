@@ -21,6 +21,7 @@ import {
   resolveRoleTargets,
   stripLeadStatusLine,
   suggestProfile,
+  type FlywheelConfig,
   type QuotaReading,
 } from "./flywheelModel";
 import { activeRunMs, withStatus, type FlywheelRun } from "./flywheelStore";
@@ -125,6 +126,27 @@ describe("flywheel session contract", () => {
     expect(contract).not.toContain("Team (");
     expect(contract).not.toContain("independent review");
     expect(contract).toContain("Stop after at most 1 iteration.");
+  });
+
+  it("asks for a branch and PR per subagent only when that is on and edits are allowed", () => {
+    const contractFor = (overrides: Partial<FlywheelConfig>) =>
+      buildFlywheelContract({
+        config: { ...DEFAULT_FLYWHEEL_CONFIG, ...overrides },
+        profile: "auto",
+        tasks: [],
+        roles: [],
+        leadLabel: "Codex · gpt-6.3-astra",
+      });
+    expect(contractFor({})).not.toContain('isolation: "worktree"');
+    expect(contractFor({ branchPerSubagent: true })).toContain('isolation: "worktree"');
+    expect(contractFor({ branchPerSubagent: true, autonomy: "consult" })).not.toContain(
+      'isolation: "worktree"',
+    );
+    expect(contractFor({ branchPerSubagent: true, subagents: { mode: "none" } })).not.toContain(
+      'isolation: "worktree"',
+    );
+    expect(decodeFlywheelConfig({ branchPerSubagent: true }).branchPerSubagent).toBe(true);
+    expect(decodeFlywheelConfig({}).branchPerSubagent).toBe(false);
   });
 
   it("keeps Consult read-only throughout, with no implement step", () => {

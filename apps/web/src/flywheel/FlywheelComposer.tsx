@@ -501,74 +501,95 @@ function SubagentsMenu() {
   const [config, setConfig] = useConfig();
   const { subagents } = config;
   return (
-    <div role="radiogroup" aria-label="Subagents" className="grid gap-0.5">
-      <SectionLabel>Subagents</SectionLabel>
-      <Choice
-        selected={subagents.mode === "asNeeded"}
-        title="Use subagents as needed"
-        description="The lead delegates when parallel or specialist work helps."
-        onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "asNeeded" } }))}
-      />
-      <Choice
-        selected={subagents.mode === "limit"}
-        title="Limit subagents"
-        description="Cap the total and how many run at once."
-        onSelect={() =>
-          setConfig((current) =>
-            current.subagents.mode === "limit"
-              ? current
-              : { ...current, subagents: { mode: "limit", max: 4, concurrent: 2 } },
-          )
-        }
-      >
-        {subagents.mode === "limit" ? (
-          <div className="grid gap-1.5">
-            <NumberInput
-              label="Total"
-              value={subagents.max}
-              min={1}
-              max={12}
-              onChange={(max) =>
-                setConfig((current) => ({
-                  ...current,
-                  subagents: {
-                    mode: "limit",
-                    max,
-                    concurrent: Math.min(
-                      current.subagents.mode === "limit"
-                        ? current.subagents.concurrent
-                        : subagents.concurrent,
+    <div className="grid gap-2">
+      <div role="radiogroup" aria-label="Subagents" className="grid gap-0.5">
+        <SectionLabel>Subagents</SectionLabel>
+        <Choice
+          selected={subagents.mode === "asNeeded"}
+          title="Use subagents as needed"
+          description="The lead delegates when parallel or specialist work helps."
+          onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "asNeeded" } }))}
+        />
+        <Choice
+          selected={subagents.mode === "limit"}
+          title="Limit subagents"
+          description="Cap the total and how many run at once."
+          onSelect={() =>
+            setConfig((current) =>
+              current.subagents.mode === "limit"
+                ? current
+                : { ...current, subagents: { mode: "limit", max: 4, concurrent: 2 } },
+            )
+          }
+        >
+          {subagents.mode === "limit" ? (
+            <div className="grid gap-1.5">
+              <NumberInput
+                label="Total"
+                value={subagents.max}
+                min={1}
+                max={12}
+                onChange={(max) =>
+                  setConfig((current) => ({
+                    ...current,
+                    subagents: {
+                      mode: "limit",
                       max,
-                    ),
-                  },
-                }))
-              }
-            />
-            <NumberInput
-              label="At once"
-              value={subagents.concurrent}
-              min={1}
-              max={subagents.max}
-              onChange={(concurrent) =>
-                setConfig((current) => ({
-                  ...current,
-                  subagents: {
-                    mode: "limit",
-                    max: subagents.max,
-                    concurrent: Math.min(concurrent, subagents.max),
-                  },
-                }))
-              }
-            />
-          </div>
-        ) : null}
-      </Choice>
-      <Choice
-        selected={subagents.mode === "none"}
-        title="Lead only"
-        description="No delegation; the chat model does everything."
-        onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "none" } }))}
-      />
+                      concurrent: Math.min(
+                        current.subagents.mode === "limit"
+                          ? current.subagents.concurrent
+                          : subagents.concurrent,
+                        max,
+                      ),
+                    },
+                  }))
+                }
+              />
+              <NumberInput
+                label="At once"
+                value={subagents.concurrent}
+                min={1}
+                max={subagents.max}
+                onChange={(concurrent) =>
+                  setConfig((current) => ({
+                    ...current,
+                    subagents: {
+                      mode: "limit",
+                      max: subagents.max,
+                      concurrent: Math.min(concurrent, subagents.max),
+                    },
+                  }))
+                }
+              />
+            </div>
+          ) : null}
+        </Choice>
+        <Choice
+          selected={subagents.mode === "none"}
+          title="Lead only"
+          description="No delegation; the chat model does everything."
+          onSelect={() => setConfig((current) => ({ ...current, subagents: { mode: "none" } }))}
+        />
+      </div>
+      {subagents.mode === "none" ? null : (
+        <label className="flex items-start justify-between gap-3 border-border border-t px-1 pt-2 text-xs">
+          <span className="grid gap-0.5">
+            <span className="font-medium">Branch and PR per subagent</span>
+            <span className="text-muted-foreground">
+              {config.autonomy === "consult"
+                ? "Not used in Consult mode, which makes no edits."
+                : "Each subagent works on its own branch and opens a PR; the lead reviews and merges them. Uses more model usage."}
+            </span>
+          </span>
+          <Switch
+            size="sm"
+            checked={config.branchPerSubagent}
+            onCheckedChange={(branchPerSubagent) =>
+              setConfig((current) => ({ ...current, branchPerSubagent }))
+            }
+          />
+        </label>
+      )}
     </div>
   );
 }
@@ -1031,7 +1052,9 @@ export function FlywheelTray(props: {
             <TrayChip
               icon={<BotIcon />}
               label="Subagents"
-              value={formatSubagents(config.subagents)}
+              value={`${formatSubagents(config.subagents)}${
+                config.branchPerSubagent && config.subagents.mode !== "none" ? " · PRs" : ""
+              }`}
             >
               <SubagentsMenu />
             </TrayChip>
