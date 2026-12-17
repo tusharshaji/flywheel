@@ -23184,6 +23184,8 @@
   "90ccec40604a0e75": "Réussi",
   "ab976ceff43cea22": "Obsolète",
   "4b89531d89775d1d": "Vérification",
+  "e9e8cad672cbde6c": "Session en pause après votre message. Reprenez-la quand vous souhaitez que l’agent principal continue.",
+  "d8760b9a40ee1c53": "Consultez les contrôles échoués ou obsolètes dans Vérification, puis reprenez la session pour les relancer.",
   "370f2566e8c81682": "Vérifications de l’agent principal, les plus récentes en premier. Les modifications invalident les résultats précédents.",
   "427798ecc8ffaa4c": "Aucune vérification enregistrée pour cet objectif.",
   "298336e47701e42a": [["organization"], " gère les mises à jour de Flywheel."],

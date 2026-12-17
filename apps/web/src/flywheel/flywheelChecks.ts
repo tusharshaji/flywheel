@@ -1,6 +1,10 @@
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex } from "@noble/hashes/utils";
+
 export type CheckResult = {
   id: string;
   name: string;
+  fingerprint?: string;
   result: "passed" | "failed" | "unknown" | "stale";
 };
 
@@ -25,6 +29,27 @@ function commandText(input: string) {
       text,
     );
   return wrapper?.[2]?.trim() ?? text;
+}
+
+// A pipeline reports the last process's exit code. An && chain has one reliable
+// aggregate outcome, but a failed chain does not tell us which steps ran.
+function observedCommand(input: string) {
+  const command = commandText(input);
+  const pipe = /\s*\|\s*(?:tail|head|Select-Object)(?:\s+[-\w ]+)?$/i.exec(command);
+  const source = (pipe ? command.slice(0, pipe.index) : command).trim();
+  const body = source.replace(/^cd\s+[^;&|\r\n]+?(?:&&|;)\s*/i, "");
+  const steps = body.split(/\s*&&\s*/);
+  const names: string[] = [];
+  for (const step of steps) {
+    const name = checkCommand.exec(step)?.[0];
+    if (!name || /[;&|\r\n]/.test(step)) return null;
+    names.push(name);
+  }
+  return {
+    name: names.join(" && "),
+    key: bytesToHex(sha256(new TextEncoder().encode(source))),
+    piped: !!pipe,
+  };
 }
 
 export type FailureStreak = { id: string; count: number };
@@ -53,26 +78,50 @@ export function failureStreaks(
   return failures;
 }
 
-export function collectChecks(previous: readonly CheckResult[], items: readonly EvidenceItem[]) {
+function unresolved(check: CheckResult) {
+  return check.result === "failed" || check.result === "stale";
+}
+
+export function blocksCompletion(checks: readonly CheckResult[]) {
+  return checks.some(unresolved);
+}
+
+export function collectChecks(
+  previous: readonly CheckResult[],
+  items: readonly EvidenceItem[],
+  history: readonly EvidenceItem[] = items,
+) {
+  const keys = new Map<string, string>();
+  const ids = new Set(previous.filter((check) => !check.fingerprint).map((check) => check.id));
+  for (const item of ids.size ? history : []) {
+    if (item.type !== "command_execution" || !ids.has(item.id)) continue;
+    const command = observedCommand(item.input);
+    if (command) keys.set(item.id, command.key);
+  }
   let checks = [...previous];
   for (const item of items) {
     if (item.type === "file_change") {
-      checks = checks.map(({ id, name }) => ({ id, name, result: "stale" }));
+      checks = checks.map((check) =>
+        check.result === "passed" ? { ...check, result: "stale" } : check,
+      );
       continue;
     }
-    const name = checkCommand.exec(commandText(item.input))?.[0];
-    if (!name || /[;&|\r\n]/.test(item.input)) continue;
-    const result = item.outputIndicatesFailure
-      ? "failed"
-      : item.exitCode === undefined
-        ? "unknown"
-        : item.exitCode === 0
-          ? "passed"
-          : "failed";
-    checks.unshift({ id: item.id, name, result });
-    checks.length = Math.min(12, checks.length);
+    const command = observedCommand(item.input);
+    if (!command) continue;
+    const result =
+      item.outputIndicatesFailure || (item.exitCode !== undefined && item.exitCode !== 0)
+        ? "failed"
+        : command.piped || item.exitCode === undefined
+          ? "unknown"
+          : "passed";
+    checks = checks.filter(
+      (check) =>
+        (check.fingerprint ?? keys.get(check.id)) !== command.key ||
+        (result === "unknown" && unresolved(check)),
+    );
+    checks.unshift({ id: item.id, name: command.name, fingerprint: command.key, result });
   }
-  return checks;
+  return checks.filter((check, index) => index < 12 || unresolved(check));
 }
 
 export function continuationReason(input: {

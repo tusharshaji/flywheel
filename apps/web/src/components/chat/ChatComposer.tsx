@@ -364,13 +364,7 @@ import {
   FlywheelTray,
   PromptmaxxingButton,
 } from "../../flywheel/FlywheelComposer";
-import { sameLead } from "../../flywheel/flywheelModel";
-import {
-  flywheelThreadKey,
-  useFlywheelRun,
-  useFlywheelStore,
-  withEvent,
-} from "../../flywheel/flywheelStore";
+import { flywheelThreadKey, useFlywheelRun, useFlywheelStore } from "../../flywheel/flywheelStore";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
@@ -3168,25 +3162,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const showFlywheelTray =
     flywheelRun !== null && flywheelRun.status !== "ended" ? flywheelRun.panelOpen : flywheelArmed;
-  const pausedFlywheelLeadStale =
-    flywheelRun !== null &&
-    flywheelRun.status === "paused" &&
-    !sameLead(flywheelRun.lead, selectedModelSelection);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a paused Flywheel session resumes with the composer's model, which derives from drafts, the thread and settings the Flywheel store cannot see
-  useEffect(() => {
-    if (!pausedFlywheelLeadStale || !flywheelRun) return;
-    useFlywheelStore
-      .getState()
-      .updateRun(flywheelRun.threadKey, (current) =>
-        current.status === "paused" && !sameLead(current.lead, selectedModelSelection)
-          ? withEvent(
-              { ...current, lead: selectedModelSelection },
-              "Lead set from the composer",
-              selectedModelSelection.model,
-            )
-          : current,
-      );
-  }, [pausedFlywheelLeadStale, flywheelRun, selectedModelSelection]);
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar

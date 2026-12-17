@@ -22932,6 +22932,8 @@
   "90ccec40604a0e75": "Godkänd",
   "ab976ceff43cea22": "Inaktuell",
   "4b89531d89775d1d": "Verifiering",
+  "e9e8cad672cbde6c": "Sessionen pausades efter ditt meddelande. Återuppta den när du vill att huvudagenten ska fortsätta.",
+  "d8760b9a40ee1c53": "Granska misslyckade eller inaktuella kontroller under Verifiering och återuppta sessionen för att köra dem igen.",
   "370f2566e8c81682": "Huvudagentens kontroller, senaste först. Ändringar gör tidigare resultat inaktuella.",
   "427798ecc8ffaa4c": "Inga kontroller har registrerats för det här målet.",
   "298336e47701e42a": [["organization"], " hanterar uppdateringar av Flywheel."],

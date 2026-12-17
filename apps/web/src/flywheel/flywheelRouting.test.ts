@@ -9,7 +9,7 @@ import {
   resolveRoleTargets,
   type QuotaReading,
 } from "./flywheelModel";
-import { routeByStrength, teamModels } from "./flywheelRouting";
+import { leadForTurn, routeByStrength, teamModels } from "./flywheelRouting";
 
 const effort = {
   optionDescriptors: [
@@ -35,7 +35,7 @@ const entry = (instanceId: string, models: readonly string[]) =>
   }) as unknown as ProviderInstanceEntry;
 
 const entries = [
-  entry("codex", ["GPT Mini", "GPT Astra", "GPT Pro"]),
+  entry("codex", ["GPT Mini", "GPT Sol", "GPT Pro"]),
   entry("claude", ["Haiku", "Sonnet", "Opus"]),
   entry("gemini", ["Gemini Flash", "Gemini Pro"]),
 ];
@@ -62,8 +62,11 @@ describe("subagent routing by strength", () => {
       "codex",
     ]);
     expect(routing.strong[0]?.selection.model).toBe("Opus");
-    // Standard borrows the nearest tier on providers without one, so Gemini is absent there.
-    expect(routing.standard.map((pick) => pick.selection.instanceId)).toEqual(["claude", "codex"]);
+    expect(routing.standard.map((pick) => pick.selection.instanceId)).toEqual([
+      "claude",
+      "gemini",
+      "codex",
+    ]);
     expect(routing.light[0]?.selection).toEqual({
       instanceId: "claude",
       model: "Haiku",
@@ -71,11 +74,36 @@ describe("subagent routing by strength", () => {
     });
   });
 
+  it("uses a healthy provider's closest tier and honors the conservation toggle", () => {
+    const routing = routeByStrength({
+      entries,
+      reserves: { ...reserves, reduceEffort: false },
+      read: (pick) => reading(pick.instanceId === "gemini" ? 24 : 5),
+    });
+    expect(routing.standard[0]).toMatchObject({
+      selection: { model: "Gemini Flash" },
+      effort: "medium",
+    });
+    const lead = {
+      instanceId: "codex" as ProviderInstanceId,
+      model: "GPT Sol",
+      options: [
+        { id: "speed", value: "fast" },
+        { id: "effort", value: "high" },
+      ],
+    } as ModelSelection;
+    expect(leadForTurn(lead, entries, true).options).toEqual([
+      { id: "speed", value: "fast" },
+      { id: "effort", value: "medium" },
+    ]);
+    expect(leadForTurn(lead, entries, false)).toBe(lead);
+  });
+
   it("lowers reasoning near a reserve and stays on the lead's provider when balancing is off", () => {
     const routing = routeByStrength({
       entries,
       reserves,
-      read: () => reading(30),
+      read: () => reading(25),
       onlyInstance: "codex" as ProviderInstanceId,
     });
     expect(routing.strong).toHaveLength(1);
@@ -94,7 +122,7 @@ describe("team brief with routed models", () => {
       reserves,
       read: (selection) => reading(usage[selection.instanceId] ?? null),
     });
-    const lead = { instanceId: "codex", model: "GPT Astra" } as ModelSelection;
+    const lead = { instanceId: "codex", model: "GPT Sol" } as ModelSelection;
     const brief = buildTeamBrief({
       config: DEFAULT_FLYWHEEL_CONFIG,
       roles: resolveRoleTargets({
@@ -117,7 +145,7 @@ describe("team brief with routed models", () => {
 describe("lead balancing below a reserve", () => {
   it("moves off a provider below its reserve even when its window resets soon", () => {
     const now = 0;
-    const codex = { instanceId: "codex", model: "GPT Astra" } as ModelSelection;
+    const codex = { instanceId: "codex", model: "GPT Sol" } as ModelSelection;
     const claude = { instanceId: "claude", model: "Sonnet" } as ModelSelection;
     const pick = pickBalanced({
       current: codex,

@@ -34,13 +34,25 @@ Clicking **Flywheel** beside the composer's model picker arms a one-shot session
 - **Duration:** Pick a time preset (`5 min`, `15 min`, `30 min`, `45 min`, `1h`, `2h`, `4h`, `8h`), set a custom length (`1` to `1440` minutes), or select `Until the task is finished`. Includes an optional **Iteration cap** (`0` for none, up to `500`) and **Autonomy** mode: `Build` (autonomous edits, commands, and tests) or `Consult` (investigate and advise without editing files).
 - **Subagents:** Choose `Use subagents as needed`, `Limit subagents` (cap total subagents from `1` to `12` and concurrent subagents), or `Lead only` (no delegation).
 - **Usage:** Displays per-provider 5-hour (session) and weekly quota bars. Configure untouched **Reserves** (defaults: `20%` in the 5-hour window, `15%` in the weekly window), pick the action **At a reserve** (`Switch model`, `Ask first`, or `Pause`), toggle `Conserve within 5 points of a reserve`, and define an ordered fallback model list across configured providers.
-- **Team:** The chat's selected model is the **Lead** (coordinates and verifies). Built-in specialist roles (`UI specialist`, `Backend specialist`, `Quality engineer`, and `Reviewer`) can be toggled on or off, custom roles (name and mission) can be added or deleted, and each role can target a specific model on any available provider or stay on `Auto` to follow the lead.
+- **Team:** The chat's selected model is the **Lead** (coordinates and verifies). Built-in specialist roles (`UI specialist`, `Backend specialist`, `Quality engineer`, and `Reviewer`) can be toggled on or off, custom roles (name and mission) can be added or deleted, and each role can target a specific model on any available provider or use `Auto` for strength-based routing.
 
 ### How a session runs
 
 1. Sending a message while armed appends an agent-only `<flywheel-session>` contract (hidden from the rendered user message) covering the profile, autonomy mode, time and iteration budget, subagent policy, exact `delegate_task` targets for enabled Team roles, decision logging format (`Decision: <what>. Why: <reason>`), and a required closing status line (`FLYWHEEL: continue`, `FLYWHEEL: complete`, `FLYWHEEL: exhausted`, or `FLYWHEEL: blocked: <reason>`, also stripped from display).
 2. Once the lead and any delegated subagents or background tasks become idle, Flywheel's autopilot parses logged decisions and the status line, checks remaining time, the iteration cap, and live quota reserves, and automatically queues the next `<flywheel-iteration>` continuation turn (or pauses/ends the session).
-3. With a timed budget, the lead finishes the objective first and uses remaining time for meaningful improvements and verification; with `Until the task is finished`, the run ends as soon as the lead reports `FLYWHEEL: complete`. Time spent paused or awaiting approval extends the deadline when resumed.
+3. With a timed budget, the lead finishes the objective first and uses remaining time for meaningful improvements and verification; with `Until the task is finished`, the lead can finish after the checks and any requested sign-off below. Time spent paused or awaiting approval extends the deadline when resumed.
+
+### Routing and verification
+
+Each run starts with a copy of your settings. Changes in a live run's tray apply to that run. To change the lead, pause and pick a model or reasoning level in the composer. Pausing alone preserves a lead chosen by quota balancing. If you send an ordinary chat message during a run, Flywheel waits for your turn to finish and pauses until you resume.
+
+The lead chooses **light**, **standard**, or **strong** for each delegated task. Flywheel finds each ready provider's nearest model for that strength, preferring the cheaper tier on a tie. It ranks candidates by quota above your reserves, then considers providers with unknown usage ahead of those already at a reserve. Turning off balancing keeps automatic delegation on the lead's provider. Pinned roles keep their assigned model.
+
+With **Conserve within 5 points of a reserve** enabled, Flywheel lowers reasoning by one supported level on follow-up turns and delegated tasks when possible. It restores the lead's original setting when usage recovers.
+
+**Verification** lists checks observed in the lead's commands. A successful `&&` chain counts as one result. A pipeline ending in `tail` can hide a failure, so rerun the check directly for a reliable result. Edits invalidate earlier passes. A completion report pauses for review if any tracked check failed or is outdated. Rerun the same command with the same arguments to clear it.
+
+Flywheel also pauses after two consecutive replies without a status or four consecutive iterations failing the same check. For manual sign-off in Build mode, start each requirement in your objective with `- [ ]`. Review each item, then choose **Accept and finish** or resume for more work.
 
 ### Run monitor (right panel)
 
@@ -131,11 +143,10 @@ Every Monday, the **Flywheel upstream sync** workflow ([`flywheel-upstream-sync.
 
 ## Known limitations
 
-- **Telemetry inherited from upstream:** Upstream's server-side product analytics ([`docs/internals/08_product-analytics.md`](./docs/internals/08_product-analytics.md)) has not been reviewed or disabled yet. When active, the server sends anonymous product usage events (a hashed random install ID and closed-enum product metadata; never prompts, file paths, conversation IDs, or provider account identities) to `https://ingest.t3.codes`, along with any user-submitted feedback reports. Dev-runner sessions (`pnpm run dev*`) and CI environments disable telemetry by default, but packaged builds enable it unless opted out. There is no in-app toggle for desktop or server product analytics yet; opt out by setting `T3CODE_TELEMETRY_ENABLED=false` or `DO_NOT_TRACK=1` in your environment (and `T3CODE_OTEL_SDK_DISABLED=true` or `OTEL_SDK_DISABLED=true` to disable OpenTelemetry and relay tracing).
-- **Remaining "T3 Code" strings:** App names, window titles, desktop IDs, URL schemes, and icons use Flywheel branding, but some secondary UI copy, CLI help strings, diagnostics, and translations still say "T3 Code". Flywheel's own UI copy is English-only.
+- **Privacy and branding** — Flywheel disables server product analytics by default. Setting `T3CODE_TELEMETRY_ENABLED=true` opts in. T3 Connect, upstream links and integration identifiers retain their original names.
 - **Platform testing:** Windows is the primary tested platform; macOS and Linux builds are inherited from upstream and less tested in this fork.
 - **Mobile apps:** Mobile clients (`apps/mobile`) are not rebranded or published and do not include Flywheel controls.
-- **Session behavior:** The autopilot runs inside the open web or desktop client (closing all Flywheel windows pauses follow-up iterations), and `Conserve within 5 points of a reserve` adds prompt guidance rather than changing provider reasoning-effort settings.
+- **Session behavior** — The autopilot runs in the web or desktop client. Closing every window stops follow-up iterations. Run settings and history are local to that browser or desktop profile. Consult is an instruction to the agent and does not enforce read-only access. Verification observes commands the lead runs and cannot guarantee that every required check ran.
 - **Project name:** Another project and existing trademarks use the name "Flywheel", so this fork's name may change.
 
 ## License and trademarks

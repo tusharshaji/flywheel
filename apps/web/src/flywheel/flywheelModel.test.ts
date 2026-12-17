@@ -1,4 +1,9 @@
-import { collectChecks, continuationReason, failureStreaks } from "./flywheelChecks";
+import {
+  blocksCompletion,
+  collectChecks,
+  continuationReason,
+  failureStreaks,
+} from "./flywheelChecks";
 import {
   EnvironmentId,
   ThreadId,
@@ -16,6 +21,7 @@ import {
   decodeFlywheelConfig,
   DEFAULT_FLYWHEEL_CONFIG,
   defaultTasks,
+  iterationMessages,
   modelTier,
   parseDecisions,
   pickSimilarModel,
@@ -274,6 +280,9 @@ describe("reserve routing", () => {
   });
 
   it.each([
+    ["gemini_4_flash_lite", "claude", "Claude Haiku 5.5"],
+    ["gemini-4-neon", "claude", "Claude Opus 5.5"],
+    ["o3-mini", "claude", "Claude Haiku 5.5"],
     ["GPT-6-Luna", "claude", "Claude Haiku 5.5"],
     ["Claude Sonnet 5.5", "codex", "GPT-6.1-Sol"],
     ["Claude Opus 5.5", "codex", "GPT-6 Pro"],
@@ -387,6 +396,22 @@ describe("switching mode mid-session", () => {
 });
 
 describe("decisions logged during a run", () => {
+  it("separates a human follow-up from the lead's replies and automatic wakeups", () => {
+    const prompt = { id: "start", role: "user", createdBy: "user", streaming: false };
+    const reply = { id: "reply", role: "assistant", createdBy: "agent", streaming: false };
+    const messages = [prompt, { ...prompt, id: "wake", createdBy: "system" }, reply];
+    expect(iterationMessages(messages, -1, []).replies).toEqual([]);
+    expect(iterationMessages(messages, 0, [])).toEqual({
+      interruptedByUser: false,
+      replies: [reply],
+    });
+    expect(
+      iterationMessages([...messages, { ...prompt, id: "human" }, { ...reply, id: "chat" }], 0, [
+        "reply",
+      ]),
+    ).toEqual({ interruptedByUser: true, replies: [] });
+  });
+
   it("reads finished replies after the start message and numbers them by iteration", () => {
     const message = (id: string, role: string, text: string, streaming = false) => ({
       id,
@@ -523,6 +548,36 @@ describe("iteration evidence", () => {
     expect(acceptRun(edited, review, all)).toBe(edited);
     expect(acceptRun(review, review, all).status).toBe("ended");
   });
+  it("keeps failures across turns until the same command passes and invalidates passes on edits", () => {
+    const command = (id: string, input: string, exitCode = 0) => ({
+      type: "command_execution" as const,
+      id,
+      input,
+      exitCode,
+    });
+    const failed = collectChecks([], [command("1", "cd apps/web; pnpm test private.ts", 1)]);
+    const unrelated = collectChecks(failed, [
+      { type: "file_change" },
+      command("2", "pnpm test other.ts"),
+      command("3", "pnpm typecheck && pnpm lint"),
+    ]);
+    expect(unrelated.map((check) => check.name)).toEqual([
+      "pnpm typecheck && pnpm lint",
+      "pnpm test",
+      "pnpm test",
+    ]);
+    expect(blocksCompletion(unrelated)).toBe(true);
+    expect(JSON.stringify(unrelated)).not.toContain("private.ts");
+    const piped = collectChecks(unrelated, [
+      command("4", "cd apps/web; pnpm test private.ts | tail -n 30"),
+    ]);
+    expect(piped[0]?.result).toBe("unknown");
+    expect(blocksCompletion(piped)).toBe(true);
+    const passed = collectChecks(piped, [command("5", "cd apps/web; pnpm test private.ts")]);
+    expect(blocksCompletion(passed)).toBe(false);
+    expect(blocksCompletion(collectChecks(passed, [{ type: "file_change" }]))).toBe(true);
+  });
+
   it("tracks the same failing check across shell wrappers and unrelated successes", () => {
     const items = [
       { type: "command_execution", id: "prev", input: "pytest a", exitCode: 1 },
@@ -546,7 +601,7 @@ describe("iteration evidence", () => {
         { type: "command_execution", id: "pytest", input: "pytest || true", exitCode: 0 },
       ],
     );
-    expect(checks).toEqual([
+    expect(checks).toMatchObject([
       { id: "tsc", name: "tsc", result: "unknown" },
       { id: "pnpm", name: "pnpm run build", result: "failed" },
       { id: "vp", name: "vp test", result: "stale" },

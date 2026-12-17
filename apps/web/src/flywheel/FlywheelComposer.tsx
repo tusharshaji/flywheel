@@ -27,7 +27,14 @@ import {
   UsersIcon,
   XIcon,
 } from "lucide-react";
-import { useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import { cn } from "~/lib/utils";
 import { ComposerBanner } from "../components/chat/ComposerBanner";
@@ -94,11 +101,19 @@ export interface FlywheelPickerContext {
 
 const EMPTY_SOURCES: UsageLimitSourceSnapshots = [];
 
+const RunKeyContext = createContext<string | null>(null);
+
 function useConfig() {
-  return [
-    useFlywheelStore((state) => state.config),
-    useFlywheelStore((state) => state.setConfig),
-  ] as const;
+  const key = useContext(RunKeyContext);
+  const config = useFlywheelStore(
+    (state) => (key ? state.runs[key]?.config : undefined) ?? state.config,
+  );
+  const setConfig = (update: (current: FlywheelConfig) => FlywheelConfig) => {
+    const store = useFlywheelStore.getState();
+    if (!key) return store.setConfig(update);
+    store.updateRun(key, (run) => ({ ...run, config: update(run.config ?? store.config) }));
+  };
+  return [config, setConfig] as const;
 }
 
 function useUsageInputs(environmentId: EnvironmentId) {
@@ -1045,10 +1060,11 @@ export function FlywheelTray(props: {
   /** The thread's live session; its settings changes reach the lead with the next iteration. */
   readonly run: FlywheelRun | null;
 }) {
-  const [config] = useConfig();
+  const defaults = useFlywheelStore((state) => state.config);
   const setArmed = useFlywheelStore((state) => state.setArmed);
   const updateRun = useFlywheelStore((state) => state.updateRun);
   const run = props.run !== null && props.run.status !== "ended" ? props.run : null;
+  const config = run?.config ?? defaults;
   const { context } = props;
   const { providers, sources } = useUsageInputs(context.environmentId);
   const profile = resolveProfile(config, props.idea);
@@ -1059,107 +1075,109 @@ export function FlywheelTray(props: {
       ? `${formatDuration(config.duration)} · ${config.maxIterations} iter`
       : formatDuration(config.duration);
   return (
-    <ComposerBanner.Attachment>
-      <ComposerBanner.Root data-flywheel-tray="true" variant="default">
-        <ComposerBanner.Row>
-          <ComposerBanner.Icon>
-            <FlywheelIcon
-              className="size-3.5 text-foreground"
-              spinning={run?.status === "running"}
-            />
-          </ComposerBanner.Icon>
-          <ComposerBanner.Content className="flex-wrap gap-0.5">
-            {/* Profile and duration shape the session's start, so a live session hides them. */}
-            {run ? null : (
+    <RunKeyContext value={run?.threadKey ?? null}>
+      <ComposerBanner.Attachment>
+        <ComposerBanner.Root data-flywheel-tray="true" variant="default">
+          <ComposerBanner.Row>
+            <ComposerBanner.Icon>
+              <FlywheelIcon
+                className="size-3.5 text-foreground"
+                spinning={run?.status === "running"}
+              />
+            </ComposerBanner.Icon>
+            <ComposerBanner.Content className="flex-wrap gap-0.5">
+              {/* Profile and duration shape the session's start, so a live session hides them. */}
+              {run ? null : (
+                <TrayChip
+                  icon={<LayersIcon />}
+                  label="Profile"
+                  value={
+                    config.profile === "auto"
+                      ? `Auto${profile !== "auto" ? ` · ${profileLabel(profile)}` : ""}`
+                      : profileLabel(profile)
+                  }
+                >
+                  <ProfileMenu idea={props.idea} />
+                </TrayChip>
+              )}
+              {run ? null : (
+                <TrayChip icon={<ClockIcon />} label="Duration" value={durationLabel} width="sm">
+                  <DurationMenu />
+                </TrayChip>
+              )}
+              {run ? <AgentsChip run={run} /> : null}
+              {run ? (
+                <TrayChip
+                  icon={run.autonomy === "consult" ? <MessageSquareIcon /> : <HammerIcon />}
+                  label="Mode"
+                  value={run.autonomy === "consult" ? "Consult" : "Build"}
+                  width="sm"
+                >
+                  <div className="grid gap-1.5 px-1">
+                    <SectionLabel>Mode</SectionLabel>
+                    <Segmented
+                      label="Mode"
+                      value={run.autonomy ?? "build"}
+                      options={[
+                        { value: "build", label: "Build" },
+                        { value: "consult", label: "Consult" },
+                      ]}
+                      onChange={(autonomy) =>
+                        updateRun(run.threadKey, (current) => withAutonomy(current, autonomy))
+                      }
+                    />
+                  </div>
+                </TrayChip>
+              ) : null}
               <TrayChip
-                icon={<LayersIcon />}
-                label="Profile"
+                icon={<BotIcon />}
+                label="Subagents"
+                value={`${formatSubagents(config.subagents)}${
+                  config.branchPerSubagent &&
+                  config.subagents.mode !== "none" &&
+                  (run?.autonomy ?? config.autonomy) !== "consult"
+                    ? " · PRs"
+                    : ""
+                }`}
+              >
+                <SubagentsMenu autonomy={run?.autonomy ?? config.autonomy} />
+              </TrayChip>
+              <TrayChip
+                icon={<GaugeIcon />}
+                label={quota.belowReserve ? "Usage · below reserve" : "Usage"}
+                value={quota.value}
+                {...(quota.belowReserve ? { valueClassName: "text-warning-foreground" } : {})}
+                width="lg"
+              >
+                <UsageMenu context={context} />
+              </TrayChip>
+              <TrayChip
+                icon={<UsersIcon />}
+                label="Team"
                 value={
-                  config.profile === "auto"
-                    ? `Auto${profile !== "auto" ? ` · ${profileLabel(profile)}` : ""}`
-                    : profileLabel(profile)
+                  config.subagents.mode === "none"
+                    ? "Not used"
+                    : `${enabledRoleCount} role${enabledRoleCount === 1 ? "" : "s"}`
                 }
+                width="lg"
               >
-                <ProfileMenu idea={props.idea} />
+                <TeamMenu context={context} />
               </TrayChip>
-            )}
-            {run ? null : (
-              <TrayChip icon={<ClockIcon />} label="Duration" value={durationLabel} width="sm">
-                <DurationMenu />
-              </TrayChip>
-            )}
-            {run ? <AgentsChip run={run} /> : null}
-            {run ? (
-              <TrayChip
-                icon={run.autonomy === "consult" ? <MessageSquareIcon /> : <HammerIcon />}
-                label="Mode"
-                value={run.autonomy === "consult" ? "Consult" : "Build"}
-                width="sm"
-              >
-                <div className="grid gap-1.5 px-1">
-                  <SectionLabel>Mode</SectionLabel>
-                  <Segmented
-                    label="Mode"
-                    value={run.autonomy ?? "build"}
-                    options={[
-                      { value: "build", label: "Build" },
-                      { value: "consult", label: "Consult" },
-                    ]}
-                    onChange={(autonomy) =>
-                      updateRun(run.threadKey, (current) => withAutonomy(current, autonomy))
-                    }
-                  />
-                </div>
-              </TrayChip>
-            ) : null}
-            <TrayChip
-              icon={<BotIcon />}
-              label="Subagents"
-              value={`${formatSubagents(config.subagents)}${
-                config.branchPerSubagent &&
-                config.subagents.mode !== "none" &&
-                (run?.autonomy ?? config.autonomy) !== "consult"
-                  ? " · PRs"
-                  : ""
-              }`}
-            >
-              <SubagentsMenu autonomy={run?.autonomy ?? config.autonomy} />
-            </TrayChip>
-            <TrayChip
-              icon={<GaugeIcon />}
-              label={quota.belowReserve ? "Usage · below reserve" : "Usage"}
-              value={quota.value}
-              {...(quota.belowReserve ? { valueClassName: "text-warning-foreground" } : {})}
-              width="lg"
-            >
-              <UsageMenu context={context} />
-            </TrayChip>
-            <TrayChip
-              icon={<UsersIcon />}
-              label="Team"
-              value={
-                config.subagents.mode === "none"
-                  ? "Not used"
-                  : `${enabledRoleCount} role${enabledRoleCount === 1 ? "" : "s"}`
-              }
-              width="lg"
-            >
-              <TeamMenu context={context} />
-            </TrayChip>
-          </ComposerBanner.Content>
-          <ComposerBanner.Actions>
-            <ComposerBanner.Dismiss
-              aria-label={run ? "Hide Flywheel" : "Turn Flywheel off"}
-              onClick={() =>
-                run
-                  ? updateRun(run.threadKey, (current) => ({ ...current, panelOpen: false }))
-                  : setArmed(false)
-              }
-            />
-          </ComposerBanner.Actions>
-        </ComposerBanner.Row>
-      </ComposerBanner.Root>
-    </ComposerBanner.Attachment>
+            </ComposerBanner.Content>
+            <ComposerBanner.Actions>
+              <ComposerBanner.Dismiss
+                aria-label={run ? "Hide Flywheel" : "Turn Flywheel off"}
+                onClick={() =>
+                  run
+                    ? updateRun(run.threadKey, (current) => ({ ...current, panelOpen: false }))
+                    : setArmed(false)
+                }
+              />
+            </ComposerBanner.Actions>
+          </ComposerBanner.Row>
+        </ComposerBanner.Root>
+      </ComposerBanner.Attachment>
+    </RunKeyContext>
   );
 }
 

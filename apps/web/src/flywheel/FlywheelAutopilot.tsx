@@ -9,6 +9,8 @@ import {
   type ServerProvider,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -22,6 +24,8 @@ import {
   buildContinuationPrompt,
   buildTeamBrief,
   modeChangeNote,
+  iterationMessages,
+  nearReserve,
   decideReserveRoute,
   LEAD_BALANCE_GAIN,
   LEAD_SWITCH_COOLDOWN,
@@ -30,12 +34,18 @@ import {
   pickBalanced,
   pluralize,
   resolveRoleTargets,
+  sameLead,
   sameSelection,
   type FlywheelConfig,
 } from "./flywheelModel";
-import { collectChecks, continuationReason, failureStreaks } from "./flywheelChecks";
+import {
+  blocksCompletion,
+  collectChecks,
+  continuationReason,
+  failureStreaks,
+} from "./flywheelChecks";
 import { isRunnable, readQuota, selectionTier, similarTierCandidates } from "./flywheelQuota";
-import { routingHeads, teamModels } from "./flywheelRouting";
+import { leadForTurn, routingHeads, teamModels } from "./flywheelRouting";
 import { describeSelection, routeSubagents } from "./flywheelSend";
 import {
   requestAcceptance,
@@ -154,17 +164,11 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       message.role === "user" &&
       (expectedPrompt ? String(message.id) === expectedPrompt : FLYWHEEL_PROMPT.test(message.text)),
   );
-  const replies =
-    anchor < 0
-      ? []
-      : messages
-          .slice(anchor + 1)
-          .filter(
-            (message) =>
-              message.role === "assistant" &&
-              !message.streaming &&
-              !(run?.handledMessageIds.includes(String(message.id)) ?? false),
-          );
+  const { interruptedByUser, replies } = iterationMessages(
+    messages,
+    anchor,
+    run?.handledMessageIds ?? [],
+  );
   const latest = replies.at(-1);
   const latestId = latest ? String(latest.id) : null;
   const runStatusOf = (messageId: string | undefined) =>
@@ -187,7 +191,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
     run.status === "running" &&
     !waiting &&
     run.resumeRequested !== true &&
-    isUnfinished(promptRunStatus);
+    (interruptedByUser || isUnfinished(promptRunStatus));
 
   // Every path below marks the reply handled, clears resumeRequested or leaves "running" before
   // returning, so a re-run from a dependency change exits at the guard instead of sending twice.
@@ -206,7 +210,21 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         live.iteration !== run.iteration
       )
         return;
+      if (interruptedByUser && !live.resumeRequested) {
+        const detail = m(
+          msg("Paused after your message. Resume when you want the lead to continue."),
+        );
+        store.updateRun(threadKey, () =>
+          withEvent(
+            withStatus({ ...live, statusDetail: detail }, "paused"),
+            "Paused for review",
+            detail,
+          ),
+        );
+        return;
+      }
       const acting =
+        !interruptedByUser &&
         shouldAct &&
         latest !== undefined &&
         latestId !== null &&
@@ -214,7 +232,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       const stopped =
         (acting && isUnfinished(latestRunStatus)) || (shouldPause && !live.resumeRequested);
       if (!acting && !live.resumeRequested && !stopped) return;
-      const config = store.config;
+      const config = live.config ?? store.config;
       const entries = deriveProviderInstanceEntries((providers ?? []) as ServerProvider[]);
       const label = (selection: ModelSelection) => {
         const described = describeSelection(entries, selection);
@@ -240,11 +258,9 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       const commands = (projection?.turnItems ?? []).flatMap((item) =>
         item.type === "command_execution" || item.type === "file_change" ? [item] : [],
       );
-      const evidence =
-        acting && latest.runId != null
-          ? commands.filter((item) => item.runId === latest.runId)
-          : [];
-      const checks = updated ? [] : collectChecks(live.checks ?? [], evidence);
+      const replyRuns = new Set(replies.map((reply) => reply.runId).filter((id) => id != null));
+      const evidence = commands.filter((item) => item.runId !== null && replyRuns.has(item.runId));
+      const checks = collectChecks(live.checks ?? [], evidence, commands);
       const failures = reset
         ? []
         : failureStreaks(live.failureStreaks ?? [], commands, collectChecks([], evidence));
@@ -290,9 +306,10 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       // Resume or Continue in Build asked for more work, so a reply that said it was done
       // (sent before the user asked) does not end the session again.
       const finished = !reset;
-      if (finished && status?.status === "complete" && failures.length > 0) {
-        const reason =
-          "The lead reported completion, but a check failed. Review Verification before resuming.";
+      if (finished && status?.status === "complete" && blocksCompletion(checks)) {
+        const reason = m(
+          msg("Review failed or outdated checks in Verification, then resume to rerun them."),
+        );
         update(() =>
           withEvent(
             withStatus({ ...next, statusDetail: reason }, "paused"),
@@ -523,9 +540,14 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         );
       }
 
-      if (route.kind === "keep" && route.lowEffort && !live.lowEffort) {
+      const lowEffort =
+        route.kind === "keep" && !handoff
+          ? route.lowEffort
+          : config.reserves.reduceEffort && nearReserve(read(next.lead), config.reserves);
+      next = { ...next, lowEffort };
+      if (lowEffort && !live.lowEffort) {
         next = withEvent(
-          { ...next, lowEffort: true },
+          next,
           "Conserving quota",
           "A usage window is within five points of its reserve.",
         );
@@ -584,7 +606,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
             }),
             attachments: [],
           },
-          modelSelection: next.lead,
+          modelSelection: leadForTurn(next.lead, entries, next.lowEffort),
           runtimeMode: shell.runtimeMode,
           interactionMode: DEFAULT_INTERACTION_MODE,
           dispatchMode: "queue",
@@ -599,9 +621,14 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
           const unsent: FlywheelRun = {
             ...current,
             iteration: current.iteration === iteration ? iteration - 1 : current.iteration,
-            lead: live.lead,
-            handoffTo: live.handoffTo ?? null,
-            leadSwitchIteration: live.leadSwitchIteration ?? 0,
+            ...(sameLead(current.lead, next.lead)
+              ? {
+                  lowEffort: live.lowEffort,
+                  lead: live.lead,
+                  handoffTo: live.handoffTo ?? null,
+                  leadSwitchIteration: live.leadSwitchIteration ?? 0,
+                }
+              : {}),
             subagentModels: live.subagentModels ?? null,
             teamBrief: live.teamBrief ?? null,
             sentAutonomy: sentMode,
@@ -624,6 +651,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
   }, [
     run,
     shell,
+    interruptedByUser,
     shouldAct,
     shouldResume,
     shouldPause,

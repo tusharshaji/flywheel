@@ -22785,6 +22785,8 @@
   "90ccec40604a0e75": "Passed",
   "ab976ceff43cea22": "Outdated",
   "4b89531d89775d1d": "Verification",
+  "e9e8cad672cbde6c": "Paused after your message. Resume when you want the lead to continue.",
+  "d8760b9a40ee1c53": "Review failed or outdated checks in Verification, then resume to rerun them.",
   "370f2566e8c81682": "Checks by the lead, newest first. Edits make earlier results outdated.",
   "427798ecc8ffaa4c": "No checks recorded for this objective.",
   "298336e47701e42a": [["organization"], " manages Flywheel updates."],

@@ -23078,6 +23078,8 @@
   "90ccec40604a0e75": "Superada",
   "ab976ceff43cea22": "Obsoleta",
   "4b89531d89775d1d": "Verificación",
+  "e9e8cad672cbde6c": "Sesión en pausa tras tu mensaje. Reanúdala cuando quieras que el agente principal continúe.",
+  "d8760b9a40ee1c53": "Revisa las comprobaciones fallidas o desactualizadas en Verificación y reanuda la sesión para repetirlas.",
   "370f2566e8c81682": "Comprobaciones del agente principal, más recientes primero. Los cambios invalidan los resultados anteriores.",
   "427798ecc8ffaa4c": "No hay comprobaciones registradas para este objetivo.",
   "298336e47701e42a": [["organization"], " gestiona las actualizaciones de Flywheel."],

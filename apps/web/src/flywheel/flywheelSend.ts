@@ -131,6 +131,7 @@ export function prepareFlywheelSend(input: {
     const now = Date.now();
     const run: FlywheelRun = {
       threadKey,
+      config,
       environmentId: input.environmentId,
       threadId: input.threadId,
       objective,

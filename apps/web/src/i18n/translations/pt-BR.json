@@ -23085,6 +23085,8 @@
   "90ccec40604a0e75": "Aprovado",
   "ab976ceff43cea22": "Desatualizado",
   "4b89531d89775d1d": "Verificação",
+  "e9e8cad672cbde6c": "Sessão pausada após sua mensagem. Retome quando quiser que o agente principal continue.",
+  "d8760b9a40ee1c53": "Confira as verificações com falha ou desatualizadas em Verificação e retome a sessão para executá-las novamente.",
   "370f2566e8c81682": "Verificações do agente principal, da mais recente à mais antiga. Alterações invalidam resultados anteriores.",
   "427798ecc8ffaa4c": "Nenhuma verificação registrada para este objetivo.",
   "298336e47701e42a": [["organization"], " gerencia as atualizações do Flywheel."],

@@ -39,6 +39,13 @@ vi.mock(import("../../state/threads"), async (original) => {
 import { render } from "../../../test/render";
 import { queuedRunEditDraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
+import { prepareFlywheelSend } from "../../flywheel/flywheelSend";
+import {
+  flywheelThreadKey,
+  resumeRunForWork,
+  useFlywheelStore,
+  withStatus,
+} from "../../flywheel/flywheelStore";
 import { useComposerSelection } from "./useComposerSelection";
 
 // Kept alive so a shell set before the hook mounts is still there when it saves a pick.
@@ -205,5 +212,49 @@ it("keeps a started thread's hidden model when its checked row is picked again",
   expect(draft?.modelSelectionByProvider[codex]?.model).not.toBe("gpt-6-astra");
   for (const [call] of setModelSelection.mock.calls) {
     expect(call).not.toMatchObject({ input: { modelSelection: { model: "gpt-6-astra" } } });
+  }
+});
+
+it("keeps a switched Flywheel lead until a paused user picks a model", async () => {
+  const { setModelSelection } = setup();
+  setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const thread = cursorThread("flywheel-lead");
+  appAtomRegistry.set(shellAtom(thread.id), thread);
+  const key = flywheelThreadKey(environmentId, thread.id);
+  const store = useFlywheelStore.getState();
+  const current = () => useFlywheelStore.getState().runs[key]!;
+  const switched = createModelSelection(ProviderInstanceId.make("codex"), "gpt-6.2-sol");
+  try {
+    store.setArmed(true);
+    prepareFlywheelSend({
+      text: "Fix it",
+      messageId: "start",
+      environmentId,
+      threadId: thread.id,
+      lead: stored,
+      providerInstanceEntries: [],
+    })!.commit();
+    store.updateRun(key, (run) => ({ ...run, lead: switched, handoffTo: stored }));
+    store.setConfig((config) => ({ ...config, balanceUsage: !config.balanceUsage }));
+    await useFlywheelStore.persist.rehydrate();
+    expect(current().config?.balanceUsage).toBe(store.config.balanceUsage);
+    await using _screen = await render(
+      <AppAtomRegistryProvider>
+        <Picker thread={thread} runtime={null} model="auto-smart" />
+      </AppAtomRegistryProvider>,
+    );
+    const pick = page.getByRole("button", { name: "Pick the model" });
+    await pick.click();
+    store.updateRun(key, (run) => withStatus(run, "paused"));
+    expect(current().lead).toEqual(switched);
+    await pick.click();
+    expect(resumeRunForWork(current())).toMatchObject({
+      lead: { instanceId: cursor, model: "auto-smart" },
+      handoffTo: null,
+    });
+  } finally {
+    store.removeRun(key);
+    store.setArmed(store.armed);
+    store.setConfig(() => store.config);
   }
 });

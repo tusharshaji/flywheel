@@ -933,9 +933,9 @@ export type ReserveDecision =
 
 /** A rough cost tier from a model's name: 0 small, 1 standard, 2 flagship. */
 export function modelTier(name: string): 0 | 1 | 2 {
-  const lower = name.toLowerCase();
+  const lower = name.toLowerCase().replaceAll("_", "-");
   if (/\b(haiku|mini|nano|flash|lite|luna|small)\b/.test(lower)) return 0;
-  if (/\b(opus|max|ultra|pro)\b/.test(lower)) return 2;
+  if (/\b(opus|max|ultra|pro|astra|o3|neon|carbon)\b/.test(lower)) return 2;
   return 1;
 }
 
@@ -966,7 +966,7 @@ export function belowReserve(reading: QuotaReading, reserves: FlywheelReserves) 
   return null;
 }
 
-function nearReserve(reading: QuotaReading, reserves: FlywheelReserves) {
+export function nearReserve(reading: QuotaReading, reserves: FlywheelReserves) {
   return (
     (reading.session !== null && reading.session - reserves.sessionPercent <= 5) ||
     (reading.weekly !== null && reading.weekly - reserves.weeklyPercent <= 5)
@@ -1092,4 +1092,26 @@ export function pickBalanced(input: {
         : b.room.points - a.room.points,
     )[0];
   return best === undefined ? null : { selection: best.selection, from, to: best.room };
+}
+
+export function iterationMessages<
+  M extends {
+    role: string;
+    createdBy: string;
+    idleCompaction?: string | undefined;
+    id: string;
+    streaming: boolean;
+  },
+>(messages: readonly M[], anchor: number, handled: readonly string[]) {
+  const replies: M[] = [];
+  if (anchor >= 0) {
+    for (const message of messages.slice(anchor + 1)) {
+      if (message.role === "user" && message.createdBy === "user" && !message.idleCompaction) {
+        return { interruptedByUser: true, replies };
+      }
+      if (message.role === "assistant" && !message.streaming && !handled.includes(message.id))
+        replies.push(message);
+    }
+  }
+  return { interruptedByUser: false, replies };
 }

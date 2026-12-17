@@ -743,7 +743,7 @@ export function FlywheelRunPanel(props: {
   const updateRun = useFlywheelStore((state) => state.updateRun);
   const removeRun = useFlywheelStore((state) => state.removeRun);
   const sources = useServerConfigs().get(props.environmentId)?.usageLimitSources ?? EMPTY_SOURCES;
-  const reserves = useFlywheelStore((state) => state.config.reserves);
+  const reserves = useFlywheelStore((state) => run?.config?.reserves ?? state.config.reserves);
   const now = useMinuteClock(run !== null && run.status === "running");
   const [editing, setEditing] = useState(false);
   if (run === null) return null;

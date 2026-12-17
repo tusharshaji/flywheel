@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import {
   decodeFlywheelConfig,
+  sameLead,
   DEFAULT_FLYWHEEL_CONFIG,
   type FlywheelAutonomy,
   type FlywheelConfig,
@@ -28,6 +29,7 @@ export interface FlywheelRunDecision extends FlywheelDecision {
 }
 
 export interface FlywheelRun {
+  readonly config?: FlywheelConfig;
   readonly threadKey: string;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -254,7 +256,7 @@ export function withPromptUpdate(
   return withEvent(
     {
       ...run,
-      checks: [],
+      ...(objectiveChanged ? { checks: [] } : {}),
       awaitingAcceptance: false,
       statusDetail: run.awaitingAcceptance ? null : run.statusDetail,
       objective: objectiveChanged ? objective : run.objective,
@@ -318,9 +320,12 @@ export const useFlywheelStore = create<FlywheelState>()(
           runs: isRecord(stored.runs)
             ? pruneRuns(
                 Object.fromEntries(
-                  Object.entries(stored.runs).filter(
-                    ([key, run]) => isStoredRun(run) && run.threadKey === key,
-                  ),
+                  Object.entries(stored.runs)
+                    .filter(([key, run]) => isStoredRun(run) && run.threadKey === key)
+                    .map(([key, run]) => [
+                      key,
+                      { ...run, config: decodeFlywheelConfig(run.config ?? stored.config) },
+                    ]),
                 ),
               )
             : {},
@@ -335,6 +340,25 @@ if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
     if (event.key === STORAGE_KEY) void useFlywheelStore.persist.rehydrate();
   });
+}
+
+export function setPausedLead(threadKey: string, lead: ModelSelection) {
+  const store = useFlywheelStore.getState();
+  const run = store.runs[threadKey];
+  if (run?.status !== "paused" || sameLead(run.lead, lead)) return;
+  store.updateRun(threadKey, (current) =>
+    withEvent(
+      {
+        ...current,
+        lead,
+        lowEffort: false,
+        handoffTo: null,
+        leadSwitchIteration: current.iteration,
+      },
+      "Lead set from the composer",
+      lead.model,
+    ),
+  );
 }
 
 export function useFlywheelRun(threadKey: string | null) {
