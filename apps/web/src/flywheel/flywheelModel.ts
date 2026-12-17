@@ -1055,6 +1055,11 @@ export function sameSelection(a: ModelSelection, b: ModelSelection) {
   return a.instanceId === b.instanceId && a.model === b.model;
 }
 
+/** Also compares options, so a reasoning change in the composer reaches a paused session. */
+export function sameLead(a: ModelSelection, b: ModelSelection) {
+  return sameSelection(a, b) && JSON.stringify(a.options ?? []) === JSON.stringify(b.options ?? []);
+}
+
 /**
  * The candidate with clearly more room than `current`, or null to stay. Providers that report no
  * usage are never chosen and never moved away from: using them is the user's call.
