@@ -44,6 +44,8 @@ export interface FlywheelRun {
   readonly maxIterations: number;
   readonly iteration: number;
   readonly autonomy?: FlywheelAutonomy;
+  /** The mode the lead was last told, so a mid-run switch is sent once with the next iteration. */
+  readonly sentAutonomy?: FlywheelAutonomy;
   readonly status: FlywheelRunStatus;
   readonly statusDetail: string | null;
   /** What the lead runs on now; differs from `originalLead` after a reserve switch. */
@@ -67,7 +69,10 @@ export interface FlywheelRun {
   readonly handledMessageIds: readonly string[];
   readonly events: readonly FlywheelRunEvent[];
   readonly decisions: readonly FlywheelRunDecision[];
+  /** Whether the Flywheel bar above the composer shows this session. */
   readonly panelOpen: boolean;
+  /** The run's section in the thread details panel is folded to its status row. */
+  readonly detailsCollapsed?: boolean;
 }
 
 interface FlywheelState {
@@ -169,6 +174,45 @@ export function withStatus(
     pausedMs,
     deadlineAt: run.deadlineAt === null ? null : run.deadlineAt + pausedFor,
   };
+}
+
+/**
+ * Switches a session between Build and Consult. A live session tells its lead with the next
+ * iteration; a finished Consult session reopens in Build to carry out what it proposed.
+ */
+export function withAutonomy(
+  run: FlywheelRun,
+  autonomy: FlywheelAutonomy,
+  now = Date.now(),
+): FlywheelRun {
+  const current = run.autonomy ?? "build";
+  if (current === autonomy) return run;
+  const switched = { ...run, autonomy, sentAutonomy: run.sentAutonomy ?? current };
+  const title = autonomy === "build" ? "Switched to Build mode" : "Switched to Consult mode";
+  if (run.status !== "ended")
+    return withEvent(switched, title, "The lead gets the change with the next iteration.");
+  // The time it sat finished counts as paused, so the clock picks up where it stopped. A spent
+  // time limit or iteration cap would end it again at once, so the build runs until done.
+  const reopened = withStatus(
+    {
+      ...switched,
+      pausedAt: run.endedAt ?? now,
+      endedAt: null,
+      statusDetail: null,
+      resumeRequested: true,
+      panelOpen: true,
+    },
+    "running",
+    now,
+  );
+  const spent =
+    (reopened.deadlineAt !== null && now >= reopened.deadlineAt) ||
+    (reopened.maxIterations > 0 && reopened.iteration >= reopened.maxIterations);
+  return withEvent(
+    spent ? { ...reopened, deadlineAt: null, maxIterations: 0 } : reopened,
+    title,
+    spent ? "Carrying out the proposal until the objective is done." : "Carrying out the proposal.",
+  );
 }
 
 /** Working time so far: wall clock since the start, less any time spent paused. */

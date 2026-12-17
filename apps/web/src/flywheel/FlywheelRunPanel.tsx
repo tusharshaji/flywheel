@@ -15,13 +15,16 @@ import * as DateTime from "effect/DateTime";
 import {
   ArrowLeftRightIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   CircleDotIcon,
   ClockIcon,
   FlagIcon,
   GaugeIcon,
+  HammerIcon,
   InfoIcon,
   MessageCircleQuestionIcon,
+  MessageSquareIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
@@ -61,6 +64,7 @@ import {
   flywheelThreadKey,
   useFlywheelRun,
   useFlywheelStore,
+  withAutonomy,
   withEvent,
   withPromptUpdate,
   withStatus,
@@ -185,6 +189,7 @@ function StatusCallout(props: {
   readonly onResume: () => void;
   readonly onApproveSwitch: () => void;
   readonly onPauseSwitch: () => void;
+  readonly onContinueInBuild: () => void;
 }) {
   if (props.category === "working") return null;
 
@@ -281,15 +286,28 @@ function StatusCallout(props: {
     );
   }
 
-  if (!props.run.statusDetail) return null;
+  const consult = props.run.autonomy === "consult";
+  if (!props.run.statusDetail && !consult) return null;
   return (
     <div className="flex items-start gap-2 rounded-md border border-border/70 bg-muted/40 p-2">
       <FlagIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
-        <span className="text-2xs font-semibold text-foreground/80">Session finished</span>
-        <p className="min-w-0 break-words text-2xs leading-snug text-muted-foreground">
-          {props.run.statusDetail}
-        </p>
+      <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
+        <div className="grid grid-cols-1 gap-0.5">
+          <span className="text-2xs font-semibold text-foreground/80">Session finished</span>
+          {props.run.statusDetail ? (
+            <p className="min-w-0 break-words text-2xs leading-snug text-muted-foreground">
+              {props.run.statusDetail}
+            </p>
+          ) : null}
+        </div>
+        {consult ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button size="micro" variant="outline" onClick={props.onContinueInBuild}>
+              <HammerIcon />
+              Continue in Build
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -679,7 +697,7 @@ export function FlywheelRunPanel(props: {
   const reserves = useFlywheelStore((state) => state.config.reserves);
   const now = useMinuteClock(run !== null && run.status === "running");
   const [editing, setEditing] = useState(false);
-  if (run === null || !run.panelOpen) return null;
+  if (run === null) return null;
 
   const entries = deriveProviderInstanceEntries(providers);
   const children = runAgents(related, run);
@@ -727,6 +745,8 @@ export function FlywheelRunPanel(props: {
           )
         : current,
     );
+  const continueInBuild = () => updateRun(threadKey, (current) => withAutonomy(current, "build"));
+  const collapsed = run.detailsCollapsed === true;
   const pauseSwitch = () =>
     updateRun(threadKey, (current) =>
       withStatus({ ...current, pendingSwitch: null, statusDetail: "Paused at reserve." }, "paused"),
@@ -753,6 +773,20 @@ export function FlywheelRunPanel(props: {
       title="Flywheel"
       actions={
         <span className="flex items-center gap-0.5">
+          <Button
+            size="icon-micro"
+            variant="ghost-muted"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand Flywheel" : "Collapse Flywheel"}
+            onClick={() =>
+              updateRun(threadKey, (current) => ({
+                ...current,
+                detailsCollapsed: !collapsed,
+              }))
+            }
+          >
+            {collapsed ? <ChevronRightIcon /> : <ChevronDownIcon />}
+          </Button>
           {run.status === "running" ? (
             <Button
               size="icon-micro"
@@ -830,148 +864,169 @@ export function FlywheelRunPanel(props: {
                 <ClockIcon className="size-2.5 shrink-0 opacity-75" aria-hidden />
                 <span className="truncate">{time}</span>
               </span>
+              <span className="inline-flex min-w-0 items-center gap-1 rounded-sm border border-border/60 bg-muted/50 px-1.5 py-0.5 text-2xs text-muted-foreground">
+                {run.autonomy === "consult" ? (
+                  <MessageSquareIcon className="size-2.5 shrink-0 opacity-75" aria-hidden />
+                ) : (
+                  <HammerIcon className="size-2.5 shrink-0 opacity-75" aria-hidden />
+                )}
+                <span className="truncate">{run.autonomy === "consult" ? "Consult" : "Build"}</span>
+              </span>
             </div>
           </div>
-
-          {editing && live ? (
-            <PromptEditor
-              objective={run.objective}
-              onCancel={() => setEditing(false)}
-              onSave={(update) => {
-                updateRun(threadKey, (current) => withPromptUpdate(current, update));
-                setEditing(false);
-              }}
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-1 rounded-md border border-border/70 bg-muted/30 px-2.5 py-2">
-              <div className="flex min-w-0 items-center justify-between gap-1">
-                <span className="text-2xs font-medium text-muted-foreground">Objective</span>
-                {live ? (
-                  <Button
-                    size="icon-micro"
-                    variant="ghost-muted"
-                    aria-label="Edit the prompt"
-                    title="Edit or add to the prompt"
-                    onClick={() => setEditing(true)}
-                  >
-                    <PencilIcon />
-                  </Button>
-                ) : null}
-              </div>
-              <p className="line-clamp-3 min-w-0 break-words text-xs leading-relaxed text-foreground/90">
-                {run.objective}
-              </p>
-            </div>
-          )}
-
-          <StatusCallout
-            run={run}
-            category={category}
-            pendingSwitchLabel={run.pendingSwitch ? label(run.pendingSwitch) : null}
-            onResume={resumeRun}
-            onApproveSwitch={approveSwitch}
-            onPauseSwitch={pauseSwitch}
-          />
-
-          {live && run.pendingNote ? (
-            <div className="flex items-start gap-2 rounded-md border border-info/25 bg-info/8 p-2">
-              <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-info-foreground" aria-hidden />
-              <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
-                <div className="grid grid-cols-1 gap-0.5">
-                  <span className="text-2xs font-semibold text-info-foreground">
-                    Prompt update queued
-                  </span>
-                  <p className="min-w-0 break-words text-2xs leading-snug text-foreground/80">
-                    Your update goes to the lead with the next iteration.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    size="micro"
-                    variant="outline"
-                    onClick={() =>
-                      updateRun(threadKey, (current) =>
-                        withEvent(
-                          { ...current, pendingNote: null },
-                          "Discarded your prompt update",
-                        ),
-                      )
-                    }
-                  >
-                    Discard
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        <Collapsible title="Decisions" count={decisions.length} defaultOpen={decisions.length > 0}>
-          {decisions.length === 0 ? (
-            <p className="px-2.5 text-muted-foreground">
-              The lead logs each decision and its reason here as its replies finish.
-            </p>
-          ) : (
-            <DecisionList decisions={decisions} />
-          )}
-        </Collapsible>
-
-        <Collapsible title="Activity" count={run.events.length}>
-          <ActivityList events={run.events} />
-        </Collapsible>
-
-        <Collapsible
-          title="Usage"
-          defaultOpen
-          summary={
-            leadReading.unknown ? null : (
-              <span
-                className={cn(
-                  "font-normal tabular-nums",
-                  belowReserve(leadReading, reserves) !== null && "text-warning-foreground",
-                )}
-              >
-                {leadReading.session ?? "–"}% / {leadReading.weekly ?? "–"}%
-              </span>
-            )
-          }
-        >
-          {usage.map(({ entry, account }) => (
-            <section key={entry.instanceId} className="grid grid-cols-1 gap-1.5 px-2.5 py-1">
-              <span className="flex items-center gap-1.5">
-                <ProviderInstanceIcon
-                  driverKind={entry.driverKind}
-                  displayName={entry.displayName}
-                  accentColor={entry.accentColor}
-                  size="compact"
-                />
-                <span className="font-medium">{entry.displayName}</span>
-                {entry.instanceId === run.lead.instanceId ? (
-                  <span className="rounded-sm bg-muted px-1 text-2xs text-muted-foreground">
-                    Lead
-                  </span>
-                ) : null}
-                {run.subagentTarget && entry.instanceId === run.subagentTarget.instanceId ? (
-                  <span className="rounded-sm bg-primary/10 px-1 text-2xs text-primary">
-                    Subagents
-                  </span>
-                ) : null}
-              </span>
-              {account ? (
-                <UsageBars
-                  color={
-                    normalizeProviderAccentColor(account.accentColor) ?? barColor(account.driver)
-                  }
-                  windows={account.limits.windows}
-                  reserves={reserves}
-                  now={now}
+          {collapsed ? null : (
+            <>
+              {editing && live ? (
+                <PromptEditor
+                  objective={run.objective}
+                  onCancel={() => setEditing(false)}
+                  onSave={(update) => {
+                    updateRun(threadKey, (current) => withPromptUpdate(current, update));
+                    setEditing(false);
+                  }}
                 />
               ) : (
-                <span className="text-muted-foreground">No usage reported.</span>
+                <div className="grid grid-cols-1 gap-1 rounded-md border border-border/70 bg-muted/30 px-2.5 py-2">
+                  <div className="flex min-w-0 items-center justify-between gap-1">
+                    <span className="text-2xs font-medium text-muted-foreground">Objective</span>
+                    {live ? (
+                      <Button
+                        size="icon-micro"
+                        variant="ghost-muted"
+                        aria-label="Edit the prompt"
+                        title="Edit or add to the prompt"
+                        onClick={() => setEditing(true)}
+                      >
+                        <PencilIcon />
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className="line-clamp-3 min-w-0 break-words text-xs leading-relaxed text-foreground/90">
+                    {run.objective}
+                  </p>
+                </div>
               )}
-            </section>
-          ))}
-        </Collapsible>
+
+              <StatusCallout
+                run={run}
+                category={category}
+                pendingSwitchLabel={run.pendingSwitch ? label(run.pendingSwitch) : null}
+                onResume={resumeRun}
+                onApproveSwitch={approveSwitch}
+                onPauseSwitch={pauseSwitch}
+                onContinueInBuild={continueInBuild}
+              />
+
+              {live && run.pendingNote ? (
+                <div className="flex items-start gap-2 rounded-md border border-info/25 bg-info/8 p-2">
+                  <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-info-foreground" aria-hidden />
+                  <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
+                    <div className="grid grid-cols-1 gap-0.5">
+                      <span className="text-2xs font-semibold text-info-foreground">
+                        Prompt update queued
+                      </span>
+                      <p className="min-w-0 break-words text-2xs leading-snug text-foreground/80">
+                        Your update goes to the lead with the next iteration.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="micro"
+                        variant="outline"
+                        onClick={() =>
+                          updateRun(threadKey, (current) =>
+                            withEvent(
+                              { ...current, pendingNote: null },
+                              "Discarded your prompt update",
+                            ),
+                          )
+                        }
+                      >
+                        Discard
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+
+        {collapsed ? null : (
+          <>
+            <Collapsible
+              title="Decisions"
+              count={decisions.length}
+              defaultOpen={decisions.length > 0}
+            >
+              {decisions.length === 0 ? (
+                <p className="px-2.5 text-muted-foreground">
+                  The lead logs each decision and its reason here as its replies finish.
+                </p>
+              ) : (
+                <DecisionList decisions={decisions} />
+              )}
+            </Collapsible>
+
+            <Collapsible title="Activity" count={run.events.length}>
+              <ActivityList events={run.events} />
+            </Collapsible>
+
+            <Collapsible
+              title="Usage"
+              defaultOpen
+              summary={
+                leadReading.unknown ? null : (
+                  <span
+                    className={cn(
+                      "font-normal tabular-nums",
+                      belowReserve(leadReading, reserves) !== null && "text-warning-foreground",
+                    )}
+                  >
+                    {leadReading.session ?? "–"}% / {leadReading.weekly ?? "–"}%
+                  </span>
+                )
+              }
+            >
+              {usage.map(({ entry, account }) => (
+                <section key={entry.instanceId} className="grid grid-cols-1 gap-1.5 px-2.5 py-1">
+                  <span className="flex items-center gap-1.5">
+                    <ProviderInstanceIcon
+                      driverKind={entry.driverKind}
+                      displayName={entry.displayName}
+                      accentColor={entry.accentColor}
+                      size="compact"
+                    />
+                    <span className="font-medium">{entry.displayName}</span>
+                    {entry.instanceId === run.lead.instanceId ? (
+                      <span className="rounded-sm bg-muted px-1 text-2xs text-muted-foreground">
+                        Lead
+                      </span>
+                    ) : null}
+                    {run.subagentTarget && entry.instanceId === run.subagentTarget.instanceId ? (
+                      <span className="rounded-sm bg-primary/10 px-1 text-2xs text-primary">
+                        Subagents
+                      </span>
+                    ) : null}
+                  </span>
+                  {account ? (
+                    <UsageBars
+                      color={
+                        normalizeProviderAccentColor(account.accentColor) ??
+                        barColor(account.driver)
+                      }
+                      windows={account.limits.windows}
+                      reserves={reserves}
+                      now={now}
+                    />
+                  ) : (
+                    <span className="text-muted-foreground">No usage reported.</span>
+                  )}
+                </section>
+              ))}
+            </Collapsible>
+          </>
+        )}
       </div>
     </ThreadDetailsSection>
   );

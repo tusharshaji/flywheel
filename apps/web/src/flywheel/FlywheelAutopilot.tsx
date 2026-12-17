@@ -21,6 +21,7 @@ import { DEFAULT_INTERACTION_MODE } from "../types";
 import {
   buildContinuationPrompt,
   buildTeamBrief,
+  modeChangeNote,
   decideReserveRoute,
   LEAD_BALANCE_GAIN,
   LEAD_SWITCH_COOLDOWN,
@@ -263,8 +264,12 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         );
         return;
       }
-      if (status?.status === "exhausted") return end("The lead found no further meaningful work.");
-      if (status?.status === "complete" && live.deadlineAt === null)
+      // Resume or Continue in Build asked for more work, so a reply that said it was done
+      // (sent before the user asked) does not end the session again.
+      const finished = !live.resumeRequested;
+      if (finished && status?.status === "exhausted")
+        return end("The lead found no further meaningful work.");
+      if (finished && status?.status === "complete" && live.deadlineAt === null)
         return end("Objective complete and verified.");
       if (timeUp) return end("Time limit reached.");
       if (capped) return end(`Reached ${pluralize(live.maxIterations, "iteration")}.`);
@@ -405,18 +410,26 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       if (subagents.reason !== null)
         next = withEvent(next, `Subagents moved to ${label(subagents.target)}`, subagents.reason);
       const describe = (selection: ModelSelection) => describeSelection(entries, selection);
-      // The run keeps the autonomy it started with, even if the next session's setting changed.
-      const runConfig = { ...config, autonomy: live.autonomy ?? "build" };
-      const briefFor = (follow: ModelSelection) =>
-        buildTeamBrief({
+      // The run keeps its own mode (switched from the bar), not the next session's setting.
+      const mode = live.autonomy ?? "build";
+      const sentMode = live.sentAutonomy ?? mode;
+      if (mode !== sentMode) {
+        next = { ...next, sentAutonomy: mode };
+        notes.push(modeChangeNote(mode));
+      }
+      const briefFor = (follow: ModelSelection, autonomy = mode) => {
+        const runConfig = { ...config, autonomy };
+        return buildTeamBrief({
           config: runConfig,
           roles: resolveRoleTargets({ config: runConfig, lead: follow, describe }),
         });
+      };
       // Runs from before briefs were stored resend theirs once, so later edits are compared.
       const baseline = live.teamBrief ?? "";
       const brief = briefFor(subagentTarget ?? next.lead);
       if (brief !== baseline) {
-        if (live.teamBrief != null && briefFor(followed) !== baseline)
+        // A mode switch alone also rewrites the brief; only the user's other edits log an event.
+        if (live.teamBrief != null && briefFor(followed, sentMode) !== baseline)
           next = withEvent(
             next,
             "Settings changed",
@@ -481,32 +494,32 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       }).then((result) => {
         if (result._tag !== "Failure") return;
         // Nothing was sent, so the iteration does not count toward the cap.
-        store.updateRun(threadKey, (current) =>
-          current.status !== "running"
-            ? current
-            : withEvent(
-                withStatus(
-                  {
-                    ...current,
-                    iteration: current.iteration === iteration ? iteration - 1 : current.iteration,
-                    // Nothing reached the lead, so the next attempt decides model moves and
-                    // resends team changes afresh.
-                    lead: live.lead,
-                    handoffTo: live.handoffTo ?? null,
-                    leadSwitchIteration: live.leadSwitchIteration ?? 0,
-                    subagentTarget: live.subagentTarget ?? null,
-                    teamBrief: live.teamBrief ?? null,
-                    // The user's update was never sent; keep it for the retry.
-                    pendingNote:
-                      [live.pendingNote, current.pendingNote].filter(Boolean).join("\n") || null,
-                    statusDetail: "Could not start the next iteration.",
-                  },
-                  "paused",
-                ),
-                "Paused: send failed",
-                "Resume from the Flywheel panel to retry.",
-              ),
-        );
+        store.updateRun(threadKey, (current) => {
+          if (current.startedAt !== live.startedAt) return current;
+          // Nothing reached the lead, so the next attempt decides model moves and resends team
+          // and mode changes afresh, even if the user paused while the send was pending.
+          const unsent: FlywheelRun = {
+            ...current,
+            iteration: current.iteration === iteration ? iteration - 1 : current.iteration,
+            lead: live.lead,
+            handoffTo: live.handoffTo ?? null,
+            leadSwitchIteration: live.leadSwitchIteration ?? 0,
+            subagentTarget: live.subagentTarget ?? null,
+            teamBrief: live.teamBrief ?? null,
+            sentAutonomy: sentMode,
+            // The user's update was never sent; keep it for the retry.
+            pendingNote: [live.pendingNote, current.pendingNote].filter(Boolean).join("\n") || null,
+          };
+          if (current.status !== "running") return unsent;
+          return withEvent(
+            withStatus(
+              { ...unsent, statusDetail: "Could not start the next iteration." },
+              "paused",
+            ),
+            "Paused: send failed",
+            "Resume from the Flywheel panel to retry.",
+          );
+        });
       });
     };
     void withRunLock(threadKey, act);

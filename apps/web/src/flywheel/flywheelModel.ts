@@ -622,6 +622,13 @@ const BUILD_MODE_LINE =
 const CONSULT_MODE_LINE =
   "Mode: Consult (READ-ONLY). Do NOT create, edit, move or delete any file, and do not run commands that change the project, its git state or the machine (no installs, writes, formatters, migrations or commits). Reading files and running read-only commands is fine. Propose every change as a diff or exact steps the user can apply. This overrides any request in the objective to make the change yourself.";
 
+/** Tells the lead the user switched the session between Build and Consult mid-run. */
+export function modeChangeNote(autonomy: FlywheelAutonomy) {
+  return autonomy === "consult"
+    ? `The user switched this session to Consult mode. This replaces the Mode line from the start of the session: ${CONSULT_MODE_LINE} Stop editing now and tell any running subagents to stop editing.`
+    : `The user switched this session to Build mode. This replaces the Mode line from the start of the session: ${BUILD_MODE_LINE} Carry out the changes you proposed, then test and verify them; subagents may now edit files.`;
+}
+
 /**
  * The subagent policy and team roster. Sent with the contract, and again in full whenever it
  * changes mid-run (settings edits, or subagents moving to another provider).

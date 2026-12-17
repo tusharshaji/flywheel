@@ -1,5 +1,4 @@
 import { minuteTick } from "@t3tools/client-runtime/clock";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentId,
   ModelSelection,
@@ -17,6 +16,8 @@ import {
   ClockIcon,
   NetworkIcon,
   GaugeIcon,
+  HammerIcon,
+  MessageSquareIcon,
   LayersIcon,
   PlusIcon,
   WandIcon,
@@ -40,7 +41,6 @@ import { Textarea } from "../components/ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { LimitWindows } from "../components/usage/UsageLimits";
 import type { ProviderInstanceEntry } from "../providerInstances";
-import { useRightPanelStore } from "../rightPanelStore";
 import { useServerConfigs } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
@@ -64,6 +64,7 @@ import {
   toggleTask,
   type BriefSectionId,
   type BriefSections,
+  type FlywheelAutonomy,
   type FlywheelConfig,
   type FlywheelReserveAction,
 } from "./flywheelModel";
@@ -74,6 +75,7 @@ import {
   flywheelThreadKey,
   useFlywheelRun,
   useFlywheelStore,
+  withAutonomy,
   type FlywheelRun,
 } from "./flywheelStore";
 
@@ -104,7 +106,7 @@ function useUsageInputs(environmentId: EnvironmentId) {
   return { providers, sources };
 }
 
-// Composer button: arms Flywheel, or shows and hides a live session's panel.
+// Composer button: arms Flywheel, or shows and hides a live session's bar above the composer.
 
 export function FlywheelComposerButton(props: {
   readonly environmentId: EnvironmentId;
@@ -113,7 +115,6 @@ export function FlywheelComposerButton(props: {
   const armed = useFlywheelStore((state) => state.armed);
   const setArmed = useFlywheelStore((state) => state.setArmed);
   const updateRun = useFlywheelStore((state) => state.updateRun);
-  const setThreadPanelOpen = useRightPanelStore((state) => state.setThreadPanelOpen);
   const threadKey = props.threadId ? flywheelThreadKey(props.environmentId, props.threadId) : null;
   const run = useFlywheelRun(threadKey);
   const live = run !== null && run.status !== "ended";
@@ -138,13 +139,8 @@ export function FlywheelComposerButton(props: {
             data-pressed={(live ? run.panelOpen : armed) ? "" : undefined}
             className="relative"
             onClick={() => {
-              if (live && threadKey && props.threadId) {
-                const open = !run.panelOpen;
-                updateRun(threadKey, (current) => ({ ...current, panelOpen: open }));
-                if (open) {
-                  const ref = scopeThreadRef(props.environmentId, props.threadId);
-                  setThreadPanelOpen(ref, "inline", true);
-                }
+              if (live && threadKey) {
+                updateRun(threadKey, (current) => ({ ...current, panelOpen: !current.panelOpen }));
                 return;
               }
               setArmed(!armed);
@@ -508,8 +504,10 @@ function DurationMenu() {
   );
 }
 
-function SubagentsMenu() {
+/** `autonomy` is the live session's mode, which can differ from the next session's setting. */
+function SubagentsMenu(props: { readonly autonomy: FlywheelAutonomy }) {
   const [config, setConfig] = useConfig();
+  const consult = props.autonomy === "consult";
   const { subagents } = config;
   return (
     <div className="grid gap-2">
@@ -586,14 +584,14 @@ function SubagentsMenu() {
             {/* Consult makes no edits, so there is nothing to branch. */}
             <Switch
               size="sm"
-              disabled={config.autonomy === "consult"}
-              checked={config.branchPerSubagent && config.autonomy !== "consult"}
+              disabled={consult}
+              checked={config.branchPerSubagent && !consult}
               onCheckedChange={(branchPerSubagent) =>
                 setConfig((current) => ({ ...current, branchPerSubagent }))
               }
             />
           </label>
-          {config.branchPerSubagent && config.autonomy !== "consult" ? (
+          {config.branchPerSubagent && !consult ? (
             <span className="flex items-center gap-1.5 rounded-md bg-warning/16 px-2 py-1 text-warning-foreground">
               <TriangleAlertIcon className="size-3.5 shrink-0" />
               Uses about 25% more usage
@@ -1090,18 +1088,41 @@ export function FlywheelTray(props: {
               </TrayChip>
             )}
             {run ? <AgentsChip run={run} /> : null}
+            {run ? (
+              <TrayChip
+                icon={run.autonomy === "consult" ? <MessageSquareIcon /> : <HammerIcon />}
+                label="Mode"
+                value={run.autonomy === "consult" ? "Consult" : "Build"}
+                width="sm"
+              >
+                <div className="grid gap-1.5 px-1">
+                  <SectionLabel>Mode</SectionLabel>
+                  <Segmented
+                    label="Mode"
+                    value={run.autonomy ?? "build"}
+                    options={[
+                      { value: "build", label: "Build" },
+                      { value: "consult", label: "Consult" },
+                    ]}
+                    onChange={(autonomy) =>
+                      updateRun(run.threadKey, (current) => withAutonomy(current, autonomy))
+                    }
+                  />
+                </div>
+              </TrayChip>
+            ) : null}
             <TrayChip
               icon={<BotIcon />}
               label="Subagents"
               value={`${formatSubagents(config.subagents)}${
                 config.branchPerSubagent &&
                 config.subagents.mode !== "none" &&
-                config.autonomy !== "consult"
+                (run?.autonomy ?? config.autonomy) !== "consult"
                   ? " · PRs"
                   : ""
               }`}
             >
-              <SubagentsMenu />
+              <SubagentsMenu autonomy={run?.autonomy ?? config.autonomy} />
             </TrayChip>
             <TrayChip
               icon={<GaugeIcon />}

@@ -26,7 +26,13 @@ import {
   type FlywheelConfig,
   type QuotaReading,
 } from "./flywheelModel";
-import { activeRunMs, withPromptUpdate, withStatus, type FlywheelRun } from "./flywheelStore";
+import {
+  activeRunMs,
+  withAutonomy,
+  withPromptUpdate,
+  withStatus,
+  type FlywheelRun,
+} from "./flywheelStore";
 
 const selection = (instanceId: string, model: string) =>
   ({ instanceId: instanceId as ProviderInstanceId, model }) as ModelSelection;
@@ -338,6 +344,40 @@ describe("run clock", () => {
     const resumed = withStatus(paused, "running", 8 * minute);
     const ended = withStatus(resumed, "ended", 10 * minute);
     expect(activeRunMs(ended, 60 * minute)).toBe(3 * minute);
+  });
+});
+
+describe("switching mode mid-session", () => {
+  const minute = 60_000;
+  const consultRun: FlywheelRun = { ...baseRun, autonomy: "consult", sentAutonomy: "consult" };
+
+  it("keeps a live session going and remembers what the lead was last told", () => {
+    const switched = withAutonomy(consultRun, "build");
+    expect(switched).toMatchObject({
+      status: "running",
+      autonomy: "build",
+      sentAutonomy: "consult",
+    });
+    expect(withAutonomy(switched, "consult")).toMatchObject({ sentAutonomy: "consult" });
+  });
+
+  it("reopens a finished Consult session in Build without its spent limits", () => {
+    const ended = withStatus(
+      { ...consultRun, deadlineAt: 5 * minute, iteration: 3, panelOpen: false },
+      "ended",
+      5 * minute,
+    );
+    const reopened = withAutonomy(ended, "build", 20 * minute);
+    expect(reopened).toMatchObject({
+      status: "running",
+      autonomy: "build",
+      resumeRequested: true,
+      panelOpen: true,
+      deadlineAt: null,
+      maxIterations: 0,
+      endedAt: null,
+    });
+    expect(activeRunMs(reopened, 21 * minute)).toBe(6 * minute);
   });
 });
 
