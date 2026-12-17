@@ -594,7 +594,7 @@ function SubagentsMenu(props: { readonly autonomy: FlywheelAutonomy }) {
           {config.branchPerSubagent && !consult ? (
             <span className="flex items-center gap-1.5 rounded-md bg-warning/16 px-2 py-1 text-warning-foreground">
               <TriangleAlertIcon className="size-3.5 shrink-0" />
-              Uses about 25% more usage
+              Increases usage by about 25%
             </span>
           ) : null}
         </div>
