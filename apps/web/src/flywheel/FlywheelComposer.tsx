@@ -1049,7 +1049,7 @@ export function FlywheelTray(props: {
   const setArmed = useFlywheelStore((state) => state.setArmed);
   const updateRun = useFlywheelStore((state) => state.updateRun);
   const run = props.run !== null && props.run.status !== "ended" ? props.run : null;
-  const context = run ? { ...props.context, lead: run.lead } : props.context;
+  const { context } = props;
   const { providers, sources } = useUsageInputs(context.environmentId);
   const profile = resolveProfile(config, props.idea);
   const enabledRoleCount = config.roles.filter((role) => role.enabled).length;
