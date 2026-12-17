@@ -56,6 +56,7 @@ import {
   belowReserve,
   collectRunDecisions,
   profileLabel,
+  STRENGTHS,
   type FlywheelReserves,
 } from "./flywheelModel";
 import { readQuota } from "./flywheelQuota";
@@ -541,7 +542,8 @@ function eventStyle(title: string): { readonly icon: LucideIcon; readonly tone: 
   if (title.startsWith("Approve"))
     return { icon: CircleAlertIcon, tone: "text-warning-foreground" };
   if (title.startsWith("Switched")) return { icon: ArrowLeftRightIcon, tone: "text-foreground/80" };
-  if (title.startsWith("Subagents moved")) return { icon: ScaleIcon, tone: "text-primary" };
+  if (title.startsWith("Subagents moved") || title.startsWith("Subagent models"))
+    return { icon: ScaleIcon, tone: "text-primary" };
   if (title.startsWith("Settings changed"))
     return { icon: SlidersHorizontalIcon, tone: "text-foreground/80" };
   if (title.startsWith("Conserving")) return { icon: GaugeIcon, tone: "text-warning-foreground" };
@@ -793,10 +795,18 @@ export function FlywheelRunPanel(props: {
       withStatus({ ...current, pendingSwitch: null, statusDetail: "Paused at reserve." }, "paused"),
     );
   const leadReading = readQuota(run.lead, providers, sources, now);
+  // Which strengths' first pick runs on a provider, shown as a pill on its usage row.
+  const strengthsOn = (instanceId: string) =>
+    STRENGTHS.filter(
+      (strength) => run.subagentModels?.[strength][0]?.selection.instanceId === instanceId,
+    );
   const usage = [
     ...new Set([
       run.lead.instanceId,
-      ...(run.subagentTarget ? [run.subagentTarget.instanceId] : []),
+      ...STRENGTHS.flatMap((strength) => {
+        const pick = run.subagentModels?.[strength][0];
+        return pick ? [pick.selection.instanceId] : [];
+      }),
       ...children.map((child) => child.modelSelection.instanceId),
     ]),
   ].flatMap((instanceId) => {
@@ -1068,9 +1078,9 @@ export function FlywheelRunPanel(props: {
                         Lead
                       </span>
                     ) : null}
-                    {run.subagentTarget && entry.instanceId === run.subagentTarget.instanceId ? (
-                      <span className="rounded-sm bg-primary/10 px-1 text-2xs text-primary">
-                        Subagents
+                    {strengthsOn(entry.instanceId).length > 0 ? (
+                      <span className="rounded-sm bg-primary/10 px-1 text-2xs text-primary capitalize">
+                        {strengthsOn(entry.instanceId).join(" · ")}
                       </span>
                     ) : null}
                   </span>

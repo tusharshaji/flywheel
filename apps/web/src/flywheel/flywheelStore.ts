@@ -10,6 +10,7 @@ import {
   type FlywheelConfig,
   type FlywheelDecision,
   type FlywheelProfileId,
+  type TeamModels,
 } from "./flywheelModel";
 
 export type FlywheelRunStatus = "running" | "paused" | "awaitingApproval" | "ended";
@@ -57,8 +58,8 @@ export interface FlywheelRun {
   readonly handoffTo?: ModelSelection | null;
   /** The iteration the lead last changed model; balancing waits a few iterations after it. */
   readonly leadSwitchIteration?: number;
-  /** Where roles without their own model run when balancing moved them off the lead. */
-  readonly subagentTarget?: ModelSelection | null;
+  /** The models the lead was last given per strength, best first. */
+  readonly subagentModels?: TeamModels | null;
   /** The team section the lead last received, to resend it when it changes. */
   readonly teamBrief?: string | null;
   readonly lowEffort: boolean;

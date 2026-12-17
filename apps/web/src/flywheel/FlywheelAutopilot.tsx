@@ -35,7 +35,8 @@ import {
 } from "./flywheelModel";
 import { collectChecks, continuationReason, failureStreaks } from "./flywheelChecks";
 import { isRunnable, readQuota, selectionTier, similarTierCandidates } from "./flywheelQuota";
-import { balanceSubagents, describeSelection } from "./flywheelSend";
+import { routingHeads, teamModels } from "./flywheelRouting";
+import { describeSelection, routeSubagents } from "./flywheelSend";
 import {
   requestAcceptance,
   BLOCKED_EVENT_TITLE,
@@ -455,21 +456,40 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         }
       }
 
-      // Roles without their own model follow the lead, or the provider balancing moved them to.
-      const followed = live.subagentTarget ?? live.lead;
-      const subagents = balanceSubagents({
+      // Subagent models per strength, from every provider's usage left, refreshed each iteration.
+      const routing = routeSubagents({
         config,
         lead: next.lead,
-        current: live.subagentTarget ?? next.lead,
         entries,
         providers: (providers ?? []) as ServerProvider[],
         sources,
         now,
       });
-      const subagentTarget = sameSelection(subagents.target, next.lead) ? null : subagents.target;
-      next = { ...next, subagentTarget };
-      if (subagents.reason !== null)
-        next = withEvent(next, `Subagents moved to ${label(subagents.target)}`, subagents.reason);
+      const models = routing === null ? null : teamModels(routing, label);
+      const previous = live.subagentModels ?? null;
+      const changed =
+        routing === null || previous === null
+          ? []
+          : routingHeads(routing).filter(({ strength, pick }) => {
+              const before = previous[strength][0];
+              return before === undefined || !sameSelection(before.selection, pick.selection);
+            });
+      if (changed.length > 0)
+        next = withEvent(
+          next,
+          "Subagent models updated",
+          changed
+            .map(
+              ({ strength, pick }) =>
+                `${strength}: ${label(pick.selection)}, ${
+                  pick.room === null
+                    ? "no usage reported"
+                    : `${Math.round(pick.room.points)} points above reserve`
+                }${pick.effort ? `, ${pick.effort} reasoning` : ""}`,
+            )
+            .join("\n"),
+        );
+      next = { ...next, subagentModels: models };
       const describe = (selection: ModelSelection) => describeSelection(entries, selection);
       // The run keeps its own mode (switched from the bar), not the next session's setting.
       const mode = live.autonomy ?? "build";
@@ -478,19 +498,20 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
         next = { ...next, sentAutonomy: mode };
         notes.push(modeChangeNote(mode));
       }
-      const briefFor = (follow: ModelSelection, autonomy = mode) => {
+      const briefFor = (autonomy: typeof mode, picked: typeof models) => {
         const runConfig = { ...config, autonomy };
         return buildTeamBrief({
           config: runConfig,
-          roles: resolveRoleTargets({ config: runConfig, lead: follow, describe }),
+          roles: resolveRoleTargets({ config: runConfig, lead: next.lead, describe }),
+          models: picked,
         });
       };
       // Runs from before briefs were stored resend theirs once, so later edits are compared.
       const baseline = live.teamBrief ?? "";
-      const brief = briefFor(subagentTarget ?? next.lead);
+      const brief = briefFor(mode, models);
       if (brief !== baseline) {
-        // A mode switch alone also rewrites the brief; only the user's other edits log an event.
-        if (live.teamBrief != null && briefFor(followed, sentMode) !== baseline)
+        // Mode switches and model refreshes also rewrite the brief; only the user's edits log this.
+        if (live.teamBrief != null && briefFor(sentMode, previous) !== baseline)
           next = withEvent(
             next,
             "Settings changed",
@@ -498,12 +519,8 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
           );
         next = { ...next, teamBrief: brief };
         notes.push(
-          `The team settings changed. This replaces the Subagents and Team sections from the start of the session:\n${brief}`,
+          `The team settings or subagent models changed. This replaces the Subagents and Team sections from the start of the session:\n${brief}`,
         );
-        if (subagentTarget !== null && !sameSelection(subagentTarget, followed))
-          notes.push(
-            "Subagents moved to the provider with more usage left. Keep reasoning effort at the target's default; do not raise it.",
-          );
       }
 
       if (route.kind === "keep" && route.lowEffort && !live.lowEffort) {
@@ -585,7 +602,7 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
             lead: live.lead,
             handoffTo: live.handoffTo ?? null,
             leadSwitchIteration: live.leadSwitchIteration ?? 0,
-            subagentTarget: live.subagentTarget ?? null,
+            subagentModels: live.subagentModels ?? null,
             teamBrief: live.teamBrief ?? null,
             sentAutonomy: sentMode,
             // The user's update was never sent; keep it for the retry.

@@ -13,17 +13,26 @@ import { environmentPresentations } from "../state/presentation";
 import {
   buildFlywheelContract,
   buildTeamBrief,
-  pickBalanced,
+  STRENGTHS,
+  type TeamModels,
   profileLabel,
   resolveProfile,
   resolveRoleTargets,
   selectedTasks,
   stripFlywheelMarkup,
-  SUBAGENT_BALANCE_GAIN,
   type FlywheelConfig,
 } from "./flywheelModel";
-import { isRunnable, readQuota, similarTierCandidates } from "./flywheelQuota";
+import { readQuota } from "./flywheelQuota";
+import { routeByStrength, teamModels, type StrengthRouting } from "./flywheelRouting";
 import { flywheelThreadKey, useFlywheelStore, withEvent, type FlywheelRun } from "./flywheelStore";
+
+/** "Light: X · Standard: Y · Strong: Z", for the Activity list. */
+export function describeModels(models: TeamModels) {
+  return STRENGTHS.flatMap((strength) => {
+    const best = models[strength][0];
+    return best ? [`${strength[0]?.toUpperCase()}${strength.slice(1)}: ${best.label}`] : [];
+  }).join("\n");
+}
 
 export function describeSelection(
   entries: ReadonlyArray<ProviderInstanceEntry>,
@@ -37,48 +46,33 @@ export function describeSelection(
   };
 }
 
-function formatHeadroom(points: number) {
-  return `${Math.round(points)} points above reserve`;
-}
-
 /**
- * Where roles without their own model should run: the lead, or another provider with clearly
- * more usage left when balancing is on. `current` is where they run now.
+ * Subagent models by strength, from every ready provider, or only the lead's provider when
+ * balancing is off. Null when the session uses no subagents.
  */
-export function balanceSubagents(input: {
+export function routeSubagents(input: {
   readonly config: FlywheelConfig;
   readonly lead: ModelSelection;
-  readonly current: ModelSelection;
   readonly entries: ReadonlyArray<ProviderInstanceEntry>;
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
   readonly now: number;
-}): { readonly target: ModelSelection; readonly reason: string | null } {
-  if (!input.config.balanceUsage || input.config.subagents.mode === "none")
-    return { target: input.lead, reason: null };
-  const read = (selection: ModelSelection) =>
-    readQuota(selection, input.providers, input.sources, input.now);
-  // A target that disconnected or stopped reporting usage falls back to the lead.
-  const current =
-    input.current.instanceId === input.lead.instanceId ||
-    (isRunnable(input.entries, input.current) && !read(input.current).unknown)
-      ? input.current
-      : input.lead;
-  const pick = pickBalanced({
-    current,
-    candidates: similarTierCandidates(input.entries, input.lead, true),
+}): StrengthRouting | null {
+  if (input.config.subagents.mode === "none") return null;
+  return routeByStrength({
+    entries: input.entries,
     reserves: input.config.reserves,
-    read,
-    minGain: SUBAGENT_BALANCE_GAIN,
-    now: input.now,
+    read: (selection) => readQuota(selection, input.providers, input.sources, input.now),
+    ...(input.config.balanceUsage ? {} : { onlyInstance: input.lead.instanceId }),
   });
-  if (pick === null) return { target: current, reason: null };
-  const from = describeSelection(input.entries, current).providerLabel;
-  const to = describeSelection(input.entries, pick.selection).providerLabel;
-  return {
-    target: pick.selection,
-    reason: `${to} is ${formatHeadroom(pick.to.points)}; ${from} is ${formatHeadroom(pick.from.points)}.`,
-  };
+}
+
+export function selectionLabel(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  selection: ModelSelection,
+) {
+  const described = describeSelection(entries, selection);
+  return `${described.providerLabel} · ${described.modelLabel}`;
 }
 
 /**
@@ -108,10 +102,9 @@ export function prepareFlywheelSend(input: {
     describeSelection(input.providerInstanceEntries, selection);
   const lead = describe(input.lead);
   const now = Date.now();
-  const balance = balanceSubagents({
+  const routing = routeSubagents({
     config,
     lead: input.lead,
-    current: input.lead,
     entries: input.providerInstanceEntries,
     providers: (readEnvironmentProviders(input.environmentId) ?? []) as ServerProvider[],
     sources:
@@ -119,15 +112,21 @@ export function prepareFlywheelSend(input: {
         ?.usageLimitSources ?? [],
     now,
   });
-  const roles = resolveRoleTargets({ config, lead: balance.target, describe });
+  const models =
+    routing === null
+      ? null
+      : teamModels(routing, (selection) =>
+          selectionLabel(input.providerInstanceEntries, selection),
+        );
+  const roles = resolveRoleTargets({ config, lead: input.lead, describe });
   const contract = buildFlywheelContract({
     config,
     profile,
     tasks,
     roles,
+    models,
     leadLabel: `${lead.providerLabel} · ${lead.modelLabel}`,
   });
-  const balanced = balance.reason === null ? null : describe(balance.target);
   const commit = () => {
     const now = Date.now();
     const run: FlywheelRun = {
@@ -149,8 +148,8 @@ export function prepareFlywheelSend(input: {
       lead: input.lead,
       originalLead: input.lead,
       pendingSwitch: null,
-      subagentTarget: balance.reason === null ? null : balance.target,
-      teamBrief: buildTeamBrief({ config, roles }),
+      subagentModels: models,
+      teamBrief: buildTeamBrief({ config, roles, models }),
       lowEffort: false,
       handledMessageIds: [],
       events: [],
@@ -166,7 +165,7 @@ export function prepareFlywheelSend(input: {
         `Started ${config.profile === "auto" && profile !== "auto" ? `Auto → ${profileLabel(profile)}` : profileLabel(profile)} session`,
         [
           `Lead: ${lead.providerLabel} · ${lead.modelLabel}`,
-          balanced ? `Subagents: ${balanced.providerLabel} · ${balanced.modelLabel}` : "",
+          models ? describeModels(models) : "",
           tasks.length ? `Focus: ${tasks.join(", ")}` : "",
         ]
           .filter(Boolean)

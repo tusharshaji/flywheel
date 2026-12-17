@@ -587,6 +587,40 @@ export interface FlywheelRoleTarget {
   readonly followsLead: boolean;
 }
 
+export type FlywheelStrength = "light" | "standard" | "strong";
+export const STRENGTHS: readonly FlywheelStrength[] = ["light", "standard", "strong"];
+
+/** The models Flywheel picked for each strength, best first, labelled for the lead. */
+export type TeamModels = Readonly<
+  Record<
+    FlywheelStrength,
+    readonly {
+      readonly selection: ModelSelection;
+      readonly label: string;
+      readonly effort: string | null;
+    }[]
+  >
+>;
+
+const STRENGTH_USE: Record<FlywheelStrength, string> = {
+  light: "search, reading, small edits and routine checks",
+  standard: "ordinary implementation and tests",
+  strong: "design, hard bugs, risky changes and reviews",
+};
+
+/** The strength a role usually needs; the lead can pick another per task. */
+export function roleStrength(role: FlywheelRole): FlywheelStrength {
+  return role.id === "reviewer" ? "strong" : "standard";
+}
+
+function targetText(selection: ModelSelection) {
+  // delegate_task takes options as an object keyed by option id.
+  const options = selection.options?.length
+    ? `, options: ${JSON.stringify(Object.fromEntries(selection.options.map((option) => [option.id, option.value])))}`
+    : "";
+  return `{providerInstanceId: "${selection.instanceId}", model: "${selection.model}"${options}}`;
+}
+
 export function resolveRoleTargets(input: {
   readonly config: FlywheelConfig;
   readonly lead: ModelSelection;
@@ -636,19 +670,59 @@ export function modeChangeNote(autonomy: FlywheelAutonomy) {
 export function buildTeamBrief(input: {
   readonly config: FlywheelConfig;
   readonly roles: readonly FlywheelRoleTarget[];
+  /** When present, roles without their own model take a strength's target instead of the lead. */
+  readonly models?: TeamModels | null;
 }) {
   const { config } = input;
   const consult = config.autonomy === "consult";
+  const models = input.models ?? null;
+  const strengths = STRENGTHS.filter((strength) => (models?.[strength].length ?? 0) > 0);
+  if (models !== null && strengths.length > 0 && config.subagents.mode !== "none") {
+    const modelLines = strengths.map((strength) => {
+      const [best, next] = models[strength];
+      const describe = (pick: NonNullable<typeof best>) =>
+        `target: ${targetText(pick.selection)} (${pick.label}${pick.effort ? `, ${pick.effort} reasoning` : ""})`;
+      const alternative =
+        next && next.selection.instanceId !== best?.selection.instanceId
+          ? `; on another provider: ${describe(next)}`
+          : "";
+      return `- ${strength} (${STRENGTH_USE[strength]}): ${best ? describe(best) : ""}${alternative}`;
+    });
+    const roleLines = input.roles.length
+      ? input.roles.map((target) =>
+          target.followsLead
+            ? `- ${target.role.name} (${target.role.mission || "custom role"}): usually ${roleStrength(target.role)}`
+            : `- ${target.role.name} (${target.role.mission || "custom role"}): always target: ${targetText(target.selection)} (${target.providerLabel} · ${target.modelLabel}, chosen by the user)`,
+        )
+      : ["- No specialist roles are enabled; pick a strength per task yourself."];
+    const team = [
+      "Models: for every delegate_task, decide how strong a model the task needs, then pass that strength's exact `target` object as the `target` parameter, for example",
+      '  delegate_task({ title: "<role name>: <task>", task: "...", target: {providerInstanceId: "...", model: "..."} })',
+      "Flywheel picks these from every provider's usage left and refreshes them between iterations, so use the latest list. Always pass `target`: without it the child runs on your model. A review should run on a different provider than the one that made the changes, so use the alternative when the first strong target's provider wrote them.",
+      ...modelLines,
+      'Roles: start each delegate_task title with the role name and a colon, such as "<role name>: <task>".',
+      ...roleLines,
+      consult
+        ? "This session is read-only: tell every subagent not to create, edit or delete files and to return proposals instead."
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return [
+      `Subagents: ${describeSubagentPolicy(config.subagents)}`,
+      team,
+      config.branchPerSubagent && !consult ? BRANCH_PER_SUBAGENT_LINE : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
   const roleLines = input.roles.length
     ? input.roles
         .map((target) => {
-          const options = target.selection.options?.length
-            ? `, options: ${JSON.stringify(target.selection.options)}`
-            : "";
           const gloss = target.followsLead
             ? ""
             : ` (${target.providerLabel} · ${target.modelLabel})`;
-          return `- ${target.role.name} (${target.role.mission || "custom role"}): target: {providerInstanceId: "${target.selection.instanceId}", model: "${target.selection.model}"${options}}${gloss}`;
+          return `- ${target.role.name} (${target.role.mission || "custom role"}): target: ${targetText(target.selection)}${gloss}`;
         })
         .join("\n")
     : "- No specialist roles are enabled; do the work yourself.";
@@ -679,6 +753,7 @@ export function buildFlywheelContract(input: {
   readonly profile: FlywheelProfileId;
   readonly tasks: readonly string[];
   readonly roles: readonly FlywheelRoleTarget[];
+  readonly models?: TeamModels | null;
   readonly leadLabel: string;
 }) {
   const { config } = input;
@@ -704,7 +779,7 @@ export function buildFlywheelContract(input: {
     consult ? CONSULT_MODE_LINE : BUILD_MODE_LINE,
     `Time: ${duration}${iterations}`,
     input.tasks.length && !defaultFocus ? `Focus areas: ${input.tasks.join(", ")}.` : "",
-    buildTeamBrief({ config, roles: input.roles }),
+    buildTeamBrief({ config, roles: input.roles, models: input.models ?? null }),
     consult
       ? `Work in iterations: investigate, then propose changes as diffs or exact steps for the user to apply, ${reviews ? "get an independent review of the proposal, then refine it" : "then check and refine the proposal"}. Each iteration must have a purpose you can state.`
       : `Work in iterations: plan, implement, test, ${reviews ? "get an independent review, then fix what it found" : "then fix what you find"}. Each iteration must have a purpose you can state.`,
@@ -938,27 +1013,24 @@ export function decideReserveRoute(input: {
     : { kind: "switch", to: next, reason };
 }
 
-// Usage balancing: move work toward the provider with the most room above its reserves. Subagents
-// start fresh, so they move freely; the lead moves rarely, because the next model re-reads a
-// summary of the run instead of its own context.
+// Usage balancing for the lead: it moves rarely, because the next model re-reads a summary of the
+// run instead of its own context. Subagents are routed per strength in flywheelRouting.
 
-/** Points a subagent target must gain before subagents move. */
-export const SUBAGENT_BALANCE_GAIN = 10;
 /** Points the lead must gain before it hands off; high because a switch costs context. */
 export const LEAD_BALANCE_GAIN = 25;
 /** Iterations between lead switches. */
 export const LEAD_SWITCH_COOLDOWN = 3;
 const RESETS_SOON_MS = 30 * 60_000;
 /** Within this many points, the window that resets sooner is used first. */
-const RESET_TIE_POINTS = 5;
+export const RESET_TIE_POINTS = 5;
 
-interface Headroom {
+export interface Headroom {
   /** Remaining percent above the reserve in the tighter window; negative when below it. */
   readonly points: number;
   readonly resetsAt: number | null;
 }
 
-function headroom(reading: QuotaReading, reserves: FlywheelReserves): Headroom | null {
+export function headroom(reading: QuotaReading, reserves: FlywheelReserves): Headroom | null {
   const windows: Headroom[] = [];
   if (reading.session !== null)
     windows.push({
@@ -997,8 +1069,9 @@ export function pickBalanced(input: {
 }): { readonly selection: ModelSelection; readonly from: Headroom; readonly to: Headroom } | null {
   const from = headroom(input.read(input.current), input.reserves);
   if (from === null) return null;
-  // A window about to reset refills on its own.
-  if (from.resetsAt !== null && from.resetsAt - input.now <= RESETS_SOON_MS) return null;
+  // A window about to reset refills on its own, unless it is already below its reserve.
+  if (from.points > 0 && from.resetsAt !== null && from.resetsAt - input.now <= RESETS_SOON_MS)
+    return null;
   const needed = from.points <= 0 ? 1 : input.minGain;
   const best = input.candidates
     .filter((candidate) => candidate.instanceId !== input.current.instanceId)
