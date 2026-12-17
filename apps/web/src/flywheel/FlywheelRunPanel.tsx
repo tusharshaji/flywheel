@@ -10,7 +10,20 @@ import type {
 } from "@t3tools/contracts";
 import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
-import { ChevronDownIcon, PauseIcon, PencilIcon, PlayIcon, SquareIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  CircleDotIcon,
+  FlagIcon,
+  GaugeIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  RefreshCwIcon,
+  SquareIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -20,10 +33,14 @@ import { Button } from "../components/ui/button";
 import { Textarea } from "../components/ui/textarea";
 import { LimitWindows } from "../components/usage/UsageLimits";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
-import { useServerConfigs, useThreadRelationshipShells } from "../state/entities";
+import {
+  useServerConfigs,
+  useThreadProjection,
+  useThreadRelationshipShells,
+} from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
-import { belowReserve, profileLabel } from "./flywheelModel";
+import { belowReserve, collectRunDecisions, profileLabel } from "./flywheelModel";
 import { readQuota } from "./flywheelQuota";
 import { describeSelection } from "./flywheelSend";
 import {
@@ -36,6 +53,7 @@ import {
   withPromptUpdate,
   withStatus,
   type FlywheelRun,
+  type FlywheelRunEvent,
 } from "./flywheelStore";
 
 const subscribeNever = () => () => {};
@@ -191,6 +209,112 @@ function PromptEditor(props: {
   );
 }
 
+function formatClock(at: number) {
+  return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** Consecutive items of the same iteration, in the order given. */
+function groupByIteration<T extends { readonly iteration: number }>(items: readonly T[]) {
+  const groups: { iteration: number; items: T[] }[] = [];
+  for (const item of items) {
+    const last = groups.at(-1);
+    if (last && last.iteration === item.iteration) last.items.push(item);
+    else groups.push({ iteration: item.iteration, items: [item] });
+  }
+  return groups;
+}
+
+function IterationHeading(props: { readonly iteration: number; readonly detail?: string }) {
+  return (
+    <div className="flex items-center gap-2 px-2.5 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">
+      <span>Iteration {props.iteration}</span>
+      <span className="h-px flex-1 bg-border" />
+      {props.detail ? <span className="font-normal tabular-nums">{props.detail}</span> : null}
+    </div>
+  );
+}
+
+function DecisionList(props: {
+  readonly decisions: ReadonlyArray<{
+    readonly what: string;
+    readonly why: string | null;
+    readonly iteration: number;
+    readonly messageId?: string;
+    readonly at?: number;
+  }>;
+}) {
+  const keyOf = (decision: (typeof props.decisions)[number]) =>
+    `${decision.messageId ?? decision.at ?? ""}:${decision.what}`;
+  return groupByIteration(props.decisions).map((group) => (
+    <div
+      key={`${group.iteration}:${keyOf(group.items[0]!)}`}
+      className="grid grid-cols-1 gap-1 pb-1"
+    >
+      <IterationHeading
+        iteration={group.iteration}
+        detail={`${group.items.length} decision${group.items.length === 1 ? "" : "s"}`}
+      />
+      {group.items.map((decision) => (
+        <div
+          key={keyOf(decision)}
+          className="mx-2.5 grid grid-cols-1 gap-0.5 border-s-2 border-primary/40 ps-2"
+        >
+          <span className="text-foreground">{decision.what}</span>
+          {decision.why ? (
+            <span className="text-muted-foreground">
+              <span className="font-medium text-foreground/70">Why </span>
+              {decision.why}
+            </span>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  ));
+}
+
+function eventStyle(title: string): { readonly icon: LucideIcon; readonly tone: string } {
+  if (title.startsWith("Started")) return { icon: PlayIcon, tone: "text-primary" };
+  if (title.startsWith("Iteration")) return { icon: RefreshCwIcon, tone: "text-primary" };
+  if (title.startsWith("Resumed")) return { icon: PlayIcon, tone: "text-success-foreground" };
+  if (title.startsWith("Paused")) return { icon: PauseIcon, tone: "text-warning-foreground" };
+  if (title.startsWith("Approve"))
+    return { icon: CircleAlertIcon, tone: "text-warning-foreground" };
+  if (title.startsWith("Switched")) return { icon: ArrowLeftRightIcon, tone: "text-foreground/80" };
+  if (title.startsWith("Conserving")) return { icon: GaugeIcon, tone: "text-warning-foreground" };
+  if (title.startsWith("Session ended")) return { icon: FlagIcon, tone: "text-muted-foreground" };
+  if (title.includes("prompt")) return { icon: PencilIcon, tone: "text-foreground/80" };
+  return { icon: CircleDotIcon, tone: "text-muted-foreground" };
+}
+
+function ActivityList(props: { readonly events: readonly FlywheelRunEvent[] }) {
+  return groupByIteration(props.events.slice(0, 40)).map((group) => (
+    <div key={`${group.iteration}:${group.items[0]!.at}`} className="grid grid-cols-1 pb-1">
+      <IterationHeading iteration={group.iteration} />
+      {group.items.map((event) => {
+        const { icon: Icon, tone } = eventStyle(event.title);
+        return (
+          <div key={`${event.at}:${event.title}`} className="flex gap-2 px-2.5 py-1">
+            <Icon className={cn("mt-0.5 size-3 shrink-0", tone)} aria-hidden />
+            <div className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+              <span className="flex min-w-0 gap-2">
+                <span className="min-w-0 flex-1 truncate text-foreground">{event.title}</span>
+                <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+                  {formatClock(event.at)}
+                </span>
+              </span>
+              {event.detail ? (
+                <span className="whitespace-pre-line break-words text-muted-foreground">
+                  {event.detail}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  ));
+}
+
 /** The Flywheel block in the thread details card: who is doing what, why, and what is left. */
 export function FlywheelRunPanel(props: {
   readonly environmentId: EnvironmentId;
@@ -200,6 +324,7 @@ export function FlywheelRunPanel(props: {
   const run = useFlywheelRun(threadKey);
   const ref = scopeThreadRef(props.environmentId, props.threadId);
   const related = useThreadRelationshipShells(ref);
+  const projection = useThreadProjection(ref)?.projection ?? null;
   const providers = (useEnvironmentProviders().get(props.environmentId) ?? []) as ServerProvider[];
   const updateRun = useFlywheelStore((state) => state.updateRun);
   const removeRun = useFlywheelStore((state) => state.removeRun);
@@ -222,6 +347,12 @@ export function FlywheelRunPanel(props: {
     return `${described.providerLabel} · ${described.modelLabel}`;
   };
   const time = formatRunTime(run, now);
+  const collected =
+    projection === null ? [] : collectRunDecisions(projection.messages, run.startMessageId);
+  // Newest iteration first like Activity, in logged order within one. Runs from before decisions
+  // were read live fall back to the stored list.
+  const decisions =
+    collected.length > 0 ? collected.toSorted((a, b) => b.iteration - a.iteration) : run.decisions;
   const live = run.status !== "ended";
   const leadReading = readQuota(run.lead, providers, sources, now);
   const usage = [
@@ -450,53 +581,18 @@ export function FlywheelRunPanel(props: {
           })}
         </Collapsible>
 
-        <Collapsible
-          title="Decisions"
-          count={run.decisions.length}
-          defaultOpen={run.decisions.length > 0}
-        >
-          {run.decisions.length === 0 ? (
+        <Collapsible title="Decisions" count={decisions.length} defaultOpen={decisions.length > 0}>
+          {decisions.length === 0 ? (
             <p className="px-2.5 text-muted-foreground">
-              The lead logs each decision and its reason here.
+              The lead logs each decision and its reason here as its replies finish.
             </p>
           ) : (
-            run.decisions.slice(0, 30).map((decision) => (
-              <div
-                key={`${decision.at}:${decision.what}`}
-                className="grid grid-cols-1 gap-0.5 px-2.5 py-1"
-              >
-                <span className="text-foreground/90">
-                  <span className="me-1 text-muted-foreground tabular-nums">
-                    #{decision.iteration}
-                  </span>
-                  {decision.what}
-                </span>
-                {decision.why ? (
-                  <span className="text-muted-foreground">Why: {decision.why}</span>
-                ) : null}
-              </div>
-            ))
+            <DecisionList decisions={decisions} />
           )}
         </Collapsible>
 
         <Collapsible title="Activity" count={run.events.length}>
-          {run.events.slice(0, 40).map((event) => (
-            <div
-              key={`${event.at}:${event.title}`}
-              className="grid grid-cols-1 gap-0.5 px-2.5 py-1"
-            >
-              <span className="flex gap-1">
-                <span className="text-foreground/90">{event.title}</span>
-                <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">
-                  {new Date(event.at).toLocaleTimeString([], {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </span>
-              {event.detail ? <span className="text-muted-foreground">{event.detail}</span> : null}
-            </div>
-          ))}
+          <ActivityList events={run.events} />
         </Collapsible>
 
         <Collapsible

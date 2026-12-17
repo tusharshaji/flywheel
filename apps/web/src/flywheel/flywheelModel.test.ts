@@ -10,6 +10,7 @@ import {
   buildBriefSections,
   buildContinuationPrompt,
   buildFlywheelContract,
+  collectRunDecisions,
   decideReserveRoute,
   decodeFlywheelConfig,
   DEFAULT_FLYWHEEL_CONFIG,
@@ -336,6 +337,30 @@ describe("run clock", () => {
     const resumed = withStatus(paused, "running", 8 * minute);
     const ended = withStatus(resumed, "ended", 10 * minute);
     expect(activeRunMs(ended, 60 * minute)).toBe(3 * minute);
+  });
+});
+
+describe("decisions logged during a run", () => {
+  it("reads finished replies after the start message and numbers them by iteration", () => {
+    const message = (id: string, role: string, text: string, streaming = false) => ({
+      id,
+      role,
+      text,
+      streaming,
+    });
+    const messages = [
+      message("old", "assistant", "Decision: ignored. Why: before the run"),
+      message("start", "user", "Build it\n<flywheel-session>...</flywheel-session>"),
+      message("a1", "assistant", "Decision: use Vite. Why: it is already set up"),
+      message("i2", "user", '<flywheel-iteration n="2">...</flywheel-iteration>'),
+      message("a2", "assistant", "Decision: add tests"),
+      message("a3", "assistant", "Decision: still streaming", true),
+    ];
+    expect(collectRunDecisions(messages, "start")).toEqual([
+      { what: "use Vite", why: "it is already set up", iteration: 1, messageId: "a1" },
+      { what: "add tests", why: null, iteration: 2, messageId: "a2" },
+    ]);
+    expect(collectRunDecisions(messages, undefined)).toEqual([]);
   });
 });
 

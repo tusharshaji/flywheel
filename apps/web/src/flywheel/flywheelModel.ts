@@ -758,6 +758,48 @@ export function parseDecisions(text: string): FlywheelDecision[] {
   return decisions;
 }
 
+export interface FlywheelRunMessage {
+  readonly id: string;
+  readonly role: string;
+  readonly text: string;
+  readonly streaming: boolean;
+}
+
+export interface FlywheelLoggedDecision extends FlywheelDecision {
+  readonly iteration: number;
+  readonly messageId: string;
+}
+
+const decisionsByMessage = new WeakMap<FlywheelRunMessage, FlywheelDecision[]>();
+
+/**
+ * Every decision the lead logged in this run, oldest first, read from its finished replies so the
+ * panel shows them as soon as a reply lands rather than when the autopilot next acts. The
+ * iteration is 1 plus the Flywheel iteration prompts sent before the reply.
+ */
+export function collectRunDecisions(
+  messages: readonly FlywheelRunMessage[],
+  startMessageId: string | undefined,
+): FlywheelLoggedDecision[] {
+  const start =
+    startMessageId === undefined ? -1 : messages.findIndex((m) => m.id === startMessageId);
+  if (start < 0) return [];
+  const decisions: FlywheelLoggedDecision[] = [];
+  let iteration = 1;
+  for (const message of messages.slice(start + 1)) {
+    if (message.role === "user" && message.text.includes("<flywheel-iteration")) iteration += 1;
+    if (message.role !== "assistant" || message.streaming) continue;
+    let parsed = decisionsByMessage.get(message);
+    if (parsed === undefined) {
+      parsed = parseDecisions(message.text);
+      decisionsByMessage.set(message, parsed);
+    }
+    for (const decision of parsed)
+      decisions.push({ ...decision, iteration, messageId: message.id });
+  }
+  return decisions;
+}
+
 /** The user's text without the contract, for showing a run's objective. */
 export function stripFlywheelMarkup(text: string) {
   return text

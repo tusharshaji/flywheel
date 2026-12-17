@@ -89,7 +89,12 @@ export function prepareFlywheelSend(input: {
       withEvent(
         run,
         `Started ${config.profile === "auto" && profile !== "auto" ? `Auto → ${profileLabel(profile)}` : profileLabel(profile)} session`,
-        `${lead.providerLabel} · ${lead.modelLabel} leads. ${tasks.length ? `Focus: ${tasks.join(", ")}.` : ""}`,
+        [
+          `Lead: ${lead.providerLabel} · ${lead.modelLabel}`,
+          tasks.length ? `Focus: ${tasks.join(", ")}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
       ),
     );
   };
