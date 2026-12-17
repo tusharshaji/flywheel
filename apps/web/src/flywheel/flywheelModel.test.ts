@@ -24,7 +24,7 @@ import {
   type FlywheelConfig,
   type QuotaReading,
 } from "./flywheelModel";
-import { activeRunMs, withStatus, type FlywheelRun } from "./flywheelStore";
+import { activeRunMs, withPromptUpdate, withStatus, type FlywheelRun } from "./flywheelStore";
 
 const selection = (instanceId: string, model: string) =>
   ({ instanceId: instanceId as ProviderInstanceId, model }) as ModelSelection;
@@ -305,34 +305,55 @@ describe("stored config", () => {
   });
 });
 
+const baseRun: FlywheelRun = {
+  threadKey: "env:thread",
+  environmentId: EnvironmentId.make("env"),
+  threadId: ThreadId.make("thread"),
+  objective: "Add a test",
+  profile: "auto",
+  startedAt: 0,
+  deadlineAt: null,
+  maxIterations: 3,
+  iteration: 1,
+  status: "running",
+  statusDetail: null,
+  lead: codex,
+  originalLead: codex,
+  pendingSwitch: null,
+  lowEffort: false,
+  handledMessageIds: [],
+  events: [],
+  decisions: [],
+  panelOpen: true,
+};
+
 describe("run clock", () => {
   it("leaves paused time out of the time a run worked", () => {
     const minute = 60_000;
-    const started: FlywheelRun = {
-      threadKey: "env:thread",
-      environmentId: EnvironmentId.make("env"),
-      threadId: ThreadId.make("thread"),
-      objective: "Add a test",
-      profile: "auto",
-      startedAt: 0,
-      deadlineAt: null,
-      maxIterations: 3,
-      iteration: 1,
-      status: "running",
-      statusDetail: null,
-      lead: codex,
-      originalLead: codex,
-      pendingSwitch: null,
-      lowEffort: false,
-      handledMessageIds: [],
-      events: [],
-      decisions: [],
-      panelOpen: true,
-    };
+    const started = baseRun;
     const paused = withStatus(started, "paused", 1 * minute);
     expect(activeRunMs(paused, 9 * minute)).toBe(1 * minute);
     const resumed = withStatus(paused, "running", 8 * minute);
     const ended = withStatus(resumed, "ended", 10 * minute);
     expect(activeRunMs(ended, 60 * minute)).toBe(3 * minute);
+  });
+});
+
+describe("editing the prompt mid-run", () => {
+  it("queues objective changes and new instructions for the next iteration", () => {
+    expect(withPromptUpdate(baseRun, { objective: " Add a test ", instructions: " " })).toBe(
+      baseRun,
+    );
+    const edited = withPromptUpdate(baseRun, { objective: "Add two tests", instructions: "" });
+    expect(edited.objective).toBe("Add two tests");
+    expect(edited.pendingNote).toBe("The user changed the objective to: Add two tests");
+    const added = withPromptUpdate(edited, {
+      objective: "Add two tests",
+      instructions: "Skip docs",
+    });
+    expect(added.pendingNote).toBe(
+      "The user changed the objective to: Add two tests\nNew instructions from the user: Skip docs",
+    );
+    expect(added.events[0]?.title).toBe("You updated the prompt");
   });
 });

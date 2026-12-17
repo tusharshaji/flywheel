@@ -6,20 +6,25 @@ import type {
   OrchestrationV2ThreadShell,
   ServerProvider,
   ThreadId,
+  UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
+import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
-import { ChevronDownIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
+import { ChevronDownIcon, PauseIcon, PencilIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { Button } from "../components/ui/button";
+import { Textarea } from "../components/ui/textarea";
+import { LimitWindows } from "../components/usage/UsageLimits";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
-import { useThreadRelationshipShells } from "../state/entities";
+import { useServerConfigs, useThreadRelationshipShells } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
-import { profileLabel } from "./flywheelModel";
+import { belowReserve, profileLabel } from "./flywheelModel";
+import { readQuota } from "./flywheelQuota";
 import { describeSelection } from "./flywheelSend";
 import {
   activeRunMs,
@@ -28,11 +33,13 @@ import {
   useFlywheelRun,
   useFlywheelStore,
   withEvent,
+  withPromptUpdate,
   withStatus,
   type FlywheelRun,
 } from "./flywheelStore";
 
 const subscribeNever = () => () => {};
+const EMPTY_SOURCES: UsageLimitSourceSnapshots = [];
 
 /** Coarse clock for remaining time; a minute is the finest step the panel shows. Idle when `active` is false. */
 function useMinuteClock(active: boolean) {
@@ -100,7 +107,8 @@ function ModelBadge(props: {
 
 function Collapsible(props: {
   readonly title: string;
-  readonly count: number;
+  readonly count?: number;
+  readonly summary?: ReactNode;
   readonly defaultOpen?: boolean;
   readonly children: ReactNode;
 }) {
@@ -114,8 +122,10 @@ function Collapsible(props: {
         onClick={() => setUserOpen(!open)}
         className="flex h-7 items-center justify-between rounded-md px-2.5 text-2xs font-medium text-muted-foreground hover:bg-accent/60"
       >
-        <span>
-          {props.title} <span className="tabular-nums">{props.count}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          {props.title}
+          {props.count === undefined ? null : <span className="tabular-nums">{props.count}</span>}
+          {props.summary}
         </span>
         <ChevronDownIcon className={cn("size-3 transition-transform", !open && "-rotate-90")} />
       </button>
@@ -132,6 +142,55 @@ function childStatus(shell: OrchestrationV2ThreadShell) {
   return { label: "Done", tone: "text-success-foreground" };
 }
 
+function PromptEditor(props: {
+  readonly objective: string;
+  readonly onSave: (update: { readonly objective: string; readonly instructions: string }) => void;
+  readonly onCancel: () => void;
+}) {
+  const [objective, setObjective] = useState(props.objective);
+  const [instructions, setInstructions] = useState("");
+  const changed =
+    (objective.trim() !== "" && objective.trim() !== props.objective) || instructions.trim() !== "";
+  return (
+    <form
+      className="grid grid-cols-1 gap-1.5 rounded-md bg-accent/40 p-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (changed) props.onSave({ objective, instructions });
+      }}
+    >
+      <label className="grid gap-0.5">
+        <span className="text-2xs text-muted-foreground">Objective</span>
+        <Textarea
+          size="sm"
+          value={objective}
+          onChange={(event) => setObjective(event.currentTarget.value)}
+        />
+      </label>
+      <label className="grid gap-0.5">
+        <span className="text-2xs text-muted-foreground">Add instructions</span>
+        <Textarea
+          size="sm"
+          value={instructions}
+          placeholder="Also handle…, skip…, focus on…"
+          onChange={(event) => setInstructions(event.currentTarget.value)}
+        />
+      </label>
+      <div className="flex items-center justify-end gap-1">
+        <span className="me-auto text-2xs text-muted-foreground">
+          Sent with the next iteration.
+        </span>
+        <Button type="button" size="micro" variant="ghost" onClick={props.onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" size="micro" disabled={!changed}>
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /** The Flywheel block in the thread details card: who is doing what, why, and what is left. */
 export function FlywheelRunPanel(props: {
   readonly environmentId: EnvironmentId;
@@ -144,7 +203,10 @@ export function FlywheelRunPanel(props: {
   const providers = (useEnvironmentProviders().get(props.environmentId) ?? []) as ServerProvider[];
   const updateRun = useFlywheelStore((state) => state.updateRun);
   const removeRun = useFlywheelStore((state) => state.removeRun);
+  const sources = useServerConfigs().get(props.environmentId)?.usageLimitSources ?? EMPTY_SOURCES;
+  const reserves = useFlywheelStore((state) => state.config.reserves);
   const now = useMinuteClock(run !== null && run.status === "running");
+  const [editing, setEditing] = useState(false);
   if (run === null || !run.panelOpen) return null;
 
   const entries = deriveProviderInstanceEntries(providers);
@@ -161,6 +223,17 @@ export function FlywheelRunPanel(props: {
   };
   const time = formatRunTime(run, now);
   const live = run.status !== "ended";
+  const leadReading = readQuota(run.lead, providers, sources, now);
+  const usage = [
+    ...new Set([run.lead.instanceId, ...children.map((child) => child.modelSelection.instanceId)]),
+  ].flatMap((instanceId) => {
+    const entry = entries.find((candidate) => candidate.instanceId === instanceId);
+    if (!entry) return [];
+    const account = collectProviderUsageLimits(instanceId, providers, sources, now)?.accounts.find(
+      (candidate) => !candidate.limits.unavailable && candidate.limits.windows.length > 0,
+    );
+    return [{ entry, account }];
+  });
 
   return (
     <ThreadDetailsSection
@@ -251,7 +324,49 @@ export function FlywheelRunPanel(props: {
               {time}
             </span>
           </div>
-          <p className="line-clamp-2 text-muted-foreground">{run.objective}</p>
+          {editing && live ? (
+            <PromptEditor
+              objective={run.objective}
+              onCancel={() => setEditing(false)}
+              onSave={(update) => {
+                updateRun(threadKey, (current) => withPromptUpdate(current, update));
+                setEditing(false);
+              }}
+            />
+          ) : (
+            <div className="flex min-w-0 items-start gap-1">
+              <p className="line-clamp-2 min-w-0 flex-1 text-muted-foreground">{run.objective}</p>
+              {live ? (
+                <Button
+                  size="icon-micro"
+                  variant="ghost-muted"
+                  aria-label="Edit the prompt"
+                  title="Edit or add to the prompt"
+                  onClick={() => setEditing(true)}
+                >
+                  <PencilIcon />
+                </Button>
+              ) : null}
+            </div>
+          )}
+          {live && run.pendingNote ? (
+            <div className="flex items-start gap-1 rounded-md bg-accent/40 p-1.5">
+              <span className="min-w-0 flex-1 text-foreground/80">
+                Your update goes to the lead with the next iteration.
+              </span>
+              <Button
+                size="micro"
+                variant="ghost-muted"
+                onClick={() =>
+                  updateRun(threadKey, (current) =>
+                    withEvent({ ...current, pendingNote: null }, "Discarded your prompt update"),
+                  )
+                }
+              >
+                Discard
+              </Button>
+            </div>
+          ) : null}
           {run.statusDetail ? <p className="text-foreground/80">{run.statusDetail}</p> : null}
           {run.status === "paused" && run.events[0]?.title === BLOCKED_EVENT_TITLE ? (
             <p className="text-muted-foreground">
@@ -382,6 +497,54 @@ export function FlywheelRunPanel(props: {
               {event.detail ? <span className="text-muted-foreground">{event.detail}</span> : null}
             </div>
           ))}
+        </Collapsible>
+
+        <Collapsible
+          title="Usage"
+          defaultOpen
+          summary={
+            leadReading.unknown ? null : (
+              <span
+                className={cn(
+                  "font-normal tabular-nums",
+                  belowReserve(leadReading, reserves) !== null && "text-warning-foreground",
+                )}
+              >
+                {leadReading.session ?? "–"}% / {leadReading.weekly ?? "–"}%
+              </span>
+            )
+          }
+        >
+          {usage.map(({ entry, account }) => (
+            <section key={entry.instanceId} className="grid gap-1 px-2.5 py-1">
+              <span className="flex items-center gap-1.5">
+                <ProviderInstanceIcon
+                  driverKind={entry.driverKind}
+                  displayName={entry.displayName}
+                  accentColor={entry.accentColor}
+                  size="compact"
+                />
+                <span className="font-medium">{entry.displayName}</span>
+                {entry.instanceId === run.lead.instanceId ? (
+                  <span className="text-muted-foreground">· lead</span>
+                ) : null}
+              </span>
+              {account ? (
+                <LimitWindows
+                  compact
+                  driver={account.driver}
+                  accentColor={account.accentColor}
+                  windows={account.limits.windows}
+                  now={now}
+                />
+              ) : (
+                <span className="text-muted-foreground">No usage reported.</span>
+              )}
+            </section>
+          ))}
+          <p className="px-2.5 text-muted-foreground">
+            Reserves {reserves.sessionPercent}% (5-hour) · {reserves.weeklyPercent}% (weekly)
+          </p>
         </Collapsible>
       </div>
     </ThreadDetailsSection>

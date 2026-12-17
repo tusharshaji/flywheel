@@ -313,6 +313,11 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
       if (next.lowEffort)
         note = `${note ? `${note} ` : ""}Quota is close to its reserve: prefer lighter steps and delegate routine work to cheaper models.`;
 
+      if (live.pendingNote) {
+        note = `The user updated this session; it takes precedence over earlier instructions.\n${live.pendingNote}${note ? `\n${note}` : ""}`;
+        next = { ...next, pendingNote: null };
+      }
+
       // The iteration is recorded before it is sent, and its command id is fixed per run and
       // iteration, so a second tab or a repeated effect resolves to the same server command.
       const iteration = live.iteration + 1;
@@ -351,6 +356,9 @@ function FlywheelRunWatcher({ threadKey }: { readonly threadKey: string }) {
                   {
                     ...current,
                     iteration: current.iteration === iteration ? iteration - 1 : current.iteration,
+                    // The user's update was never sent; keep it for the retry.
+                    pendingNote:
+                      [live.pendingNote, current.pendingNote].filter(Boolean).join("\n") || null,
                     statusDetail: "Could not start the next iteration.",
                   },
                   "paused",

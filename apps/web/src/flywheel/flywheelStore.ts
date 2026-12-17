@@ -51,6 +51,8 @@ export interface FlywheelRun {
   readonly originalLead: ModelSelection;
   readonly pendingSwitch: ModelSelection | null;
   readonly lowEffort: boolean;
+  /** The user's mid-run changes to the prompt, sent with the next iteration and then cleared. */
+  readonly pendingNote?: string | null;
   /** Set by Resume or an approved switch: send the next iteration without a new reply. */
   readonly resumeRequested?: boolean;
   /** Assistant messages already acted on, so a re-render never sends twice. */
@@ -165,6 +167,33 @@ export function withStatus(
 export function activeRunMs(run: FlywheelRun, now: number) {
   const until = run.endedAt ?? run.pausedAt ?? now;
   return Math.max(0, until - run.startedAt - (run.pausedMs ?? 0));
+}
+
+/**
+ * Applies a mid-run prompt edit: a changed objective replaces the shown one, and both changes
+ * queue as a note for the lead's next iteration. Returns the run unchanged when nothing changed.
+ */
+export function withPromptUpdate(
+  run: FlywheelRun,
+  update: { readonly objective: string; readonly instructions: string },
+): FlywheelRun {
+  const objective = update.objective.trim();
+  const instructions = update.instructions.trim();
+  const objectiveChanged = objective !== "" && objective !== run.objective;
+  const parts = [
+    objectiveChanged ? `The user changed the objective to: ${objective}` : "",
+    instructions ? `New instructions from the user: ${instructions}` : "",
+  ].filter(Boolean);
+  if (parts.length === 0) return run;
+  return withEvent(
+    {
+      ...run,
+      objective: objectiveChanged ? objective : run.objective,
+      pendingNote: [run.pendingNote, ...parts].filter(Boolean).join("\n"),
+    },
+    "You updated the prompt",
+    parts.join(" "),
+  );
 }
 
 export function withHandled(run: FlywheelRun, messageId: string): FlywheelRun {
