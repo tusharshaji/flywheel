@@ -10,7 +10,9 @@ Last synced: 64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff
 
 Flywheel began from a source snapshot of T3 Code `v0.1.15` rather than a shared git history. Upstream updates are applied by diffing the last synced upstream commit against the target upstream commit and applying that patch with a 3-way merge (`git apply -3`).
 
-Do not edit the format of the `Last synced: <sha>` line above; `scripts/sync-upstream.sh` and `scripts/sync-upstream.ps1` read and update that line directly.
+Do not edit the format of the `Last synced: <sha>` line above; `scripts/sync-upstream.sh` and `scripts/sync-upstream.ps1` read and update that line directly, and so does the weekly workflow below.
+
+Every Monday, the **Flywheel upstream sync** workflow ([`flywheel-upstream-sync.yml`](./.github/workflows/flywheel-upstream-sync.yml)) checks for a newer T3 Code release, applies it this way on an `upstream-sync/<tag>` branch, commits any conflicts with their markers, and opens a pull request listing them. Resolve the conflicts, merge, then publish a Flywheel version. You can also run it by hand from the Actions tab with a specific tag. Opening the pull request needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**; without it, the workflow opens an issue that links the branch.
 
 ## Helper scripts
 

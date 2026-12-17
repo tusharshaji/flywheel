@@ -1,0 +1,107 @@
+name: Flywheel upstream sync
+
+# Checks T3 Code for a stable release newer than UPSTREAM.md's "Last synced" commit, applies
+# the upstream diff the same way scripts/sync-upstream.sh does (git apply -3), and opens a PR
+# from upstream-sync/<tag>. Conflicts are committed with their markers and listed in the PR.
+# Opening PRs needs Settings > Actions > General > "Allow GitHub Actions to create and approve
+# pull requests"; without it the run opens an issue linking the branch instead.
+
+on:
+  schedule:
+    # Mondays, avoiding minute zero when scheduled jobs are busiest.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Upstream tag, branch or commit (empty = latest stable release)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: flywheel-upstream-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          upstream=https://github.com/pingdotgg/t3code.git
+          last="$(sed -nE 's/^Last synced: *([0-9a-fA-F]{7,40}) *$/\1/p' UPSTREAM.md)"
+          [[ -n "$last" ]] || { echo "::error::No 'Last synced: <sha>' line in UPSTREAM.md."; exit 1; }
+
+          ref="${REF:-}"
+          if [[ -z "$ref" ]]; then
+            ref="$(git ls-remote --tags --refs "$upstream" 'v*' | awk -F/ '{print $3}' |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          fi
+          [[ -n "$ref" ]] || { echo "::error::No upstream release tag found."; exit 1; }
+
+          git remote add upstream "$upstream"
+          git fetch --no-tags --depth=1 upstream "$last"
+          git fetch --no-tags --depth=1 upstream "$ref"
+          target="$(git rev-parse FETCH_HEAD)"
+          if [[ "$(git rev-parse "$last")" == "$target" ]]; then
+            echo "Already synced to $ref ($target)."
+            exit 0
+          fi
+
+          branch="upstream-sync/${ref//[^A-Za-z0-9._-]/-}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch already exists; finish or delete it to sync again."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          status=0
+          git diff --binary "$last" "$target" -- . ':!.repos' | git apply -3 --allow-empty || status=$?
+          conflicts="$(git diff --name-only --diff-filter=U)"
+          sed -i -E "s/^Last synced:.*/Last synced: $target/" UPSTREAM.md
+          git add -A
+          git commit -q -m "chore: sync upstream T3 Code $ref" -m "Applied the upstream diff ${last:0:12}..${target:0:12} with git apply -3."
+          git push origin "$branch"
+
+          {
+            echo "Applies T3 Code \`$ref\` (\`${target:0:12}\`) on top of Flywheel, from \`${last:0:12}\`."
+            echo
+            if [[ -n "$conflicts" ]]; then
+              echo "**These files have conflict markers to resolve before merging:**"
+              echo
+              printf -- '- `%s`\n' $conflicts
+            elif [[ $status -ne 0 ]]; then
+              echo "**\`git apply -3\` reported errors (exit $status). Check the run log for rejected hunks.**"
+            else
+              echo "The diff applied without conflicts."
+            fi
+            echo
+            echo "Before merging: run \`pnpm install\`, resolve conflicts, regenerate translation catalogs if needed (keep upstream's key order), and run \`vp check\`. Then publish a Flywheel version."
+          } > body.md
+
+          title="Sync upstream T3 Code $ref"
+          if ! gh pr create --base main --head "$branch" --title "$title" --body-file body.md; then
+            echo "::warning::Could not open a PR (allow Actions to create PRs in the repository settings); opening an issue instead."
+            echo -e "\nBranch: https://github.com/$GH_REPO/compare/main...$branch" >> body.md
+            gh issue create --title "$title" --body-file body.md
+          fi

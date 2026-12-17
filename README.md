@@ -4,7 +4,7 @@ An unofficial personal fork of [T3 Code](https://github.com/pingdotgg/t3code) th
 
 > **Unofficial fork:** Flywheel is an independent personal fork published at [github.com/tusharshaji/flywheel](https://github.com/tusharshaji/flywheel) under the MIT License. It is not affiliated with, endorsed by, or supported by T3 Tools Inc. (Ping Labs). "T3 Code", "T3 Connect", "T3 Tools", and the T3 logos and wordmarks are trademarks of T3 Tools Inc.; Flywheel replaces upstream branding with its own name, application identifiers, and icon assets per [TRADEMARK.md](./TRADEMARK.md) and [NOTICE](./NOTICE).
 
-Upstream base: [T3 Code](https://github.com/pingdotgg/t3code) `v0.1.15` (`4a68c84103da3859d8b363a009216590b1b795ed`).
+Upstream base: [T3 Code](https://github.com/pingdotgg/t3code) `v0.1.15`, synced to `v0.1.16` (see [`UPSTREAM.md`](./UPSTREAM.md)).
 
 ## Install
 
@@ -126,6 +126,8 @@ Upstream ([`pingdotgg/t3code`](https://github.com/pingdotgg/t3code)) is tracked 
 ```
 
 Neither script commits or pushes automatically. Resolve any conflicts, verify `Last synced` in [`UPSTREAM.md`](./UPSTREAM.md), and commit manually.
+
+Every Monday, the **Flywheel upstream sync** workflow ([`flywheel-upstream-sync.yml`](./.github/workflows/flywheel-upstream-sync.yml)) checks for a newer T3 Code release, applies it the same way on an `upstream-sync/<tag>` branch, commits any conflicts with their markers, and opens a pull request listing them. Resolve the conflicts, merge, then publish a Flywheel version. You can also run it by hand from the Actions tab with a specific tag. Opening the pull request needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**; without it, the workflow opens an issue that links the branch.
 
 ## Known limitations
 
