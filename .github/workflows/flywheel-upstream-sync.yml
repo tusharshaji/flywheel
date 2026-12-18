@@ -78,6 +78,7 @@ jobs:
           status=0
           git diff --binary "$last" "$target" -- . ':!.repos' | git apply -3 --allow-empty || status=$?
           conflicts="$(git diff --name-only --diff-filter=U)"
+          node scripts/rebrand-flywheel.mjs
           sed -i -E "s/^Last synced:.*/Last synced: $target/" UPSTREAM.md
           git add -A
           git commit -q -m "chore: sync upstream T3 Code $ref" -m "Applied the upstream diff ${last:0:12}..${target:0:12} with git apply -3."
@@ -96,7 +97,7 @@ jobs:
               echo "The diff applied without conflicts."
             fi
             echo
-            echo "Before merging: run \`pnpm install\`, resolve conflicts, regenerate translation catalogs if needed (keep upstream's key order), and run \`vp check\`. Then publish a Flywheel version."
+            echo "Before merging: run \`pnpm install\`, resolve conflicts, rerun \`node scripts/rebrand-flywheel.mjs\`, regenerate translation catalogs if needed (keep upstream's key order), and run \`vp check\`. Then publish a Flywheel version."
           } > body.md
 
           title="Sync upstream T3 Code $ref"

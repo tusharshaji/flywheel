@@ -33,7 +33,7 @@ Clicking **Flywheel** beside the composer's model picker arms a one-shot session
 - **Profile:** Choose `Auto` (matches a profile to your prompt with local keyword heuristics), `Frontend`, `Backend`, `Full stack`, `Debugging`, `Review`, `Writing`, or `Research`. Each profile includes toggleable focus tasks; you can also add custom tasks or clear all tasks so the lead plans freely.
 - **Duration:** Pick a time preset (`5 min`, `15 min`, `30 min`, `45 min`, `1h`, `2h`, `4h`, `8h`), set a custom length (`1` to `1440` minutes), or select `Until the task is finished`. Includes an optional **Iteration cap** (`0` for none, up to `500`) and **Autonomy** mode: `Build` (autonomous edits, commands, and tests) or `Consult` (investigate and advise without editing files).
 - **Subagents:** Choose `Use subagents as needed`, `Limit subagents` (cap total subagents from `1` to `12` and concurrent subagents), or `Lead only` (no delegation).
-- **Usage:** Displays per-provider 5-hour (session) and weekly quota bars. Configure untouched **Reserves** (defaults: `20%` in the 5-hour window, `15%` in the weekly window), pick the action **At a reserve** (`Switch model`, `Ask first`, or `Pause`), toggle `Conserve within 5 points of a reserve`, and define an ordered fallback model list across configured providers.
+- **Usage:** Displays per-provider 5-hour (session) and weekly quota bars. Configure untouched **Reserves** (defaults: `10%` in the 5-hour window, `15%` in the weekly window), pick the action **At a reserve** (`Switch model`, `Ask first`, or `Pause`), toggle `Conserve within 5 points of a reserve`, and define an ordered fallback model list across configured providers.
 - **Team:** The chat's selected model is the **Lead** (coordinates and verifies). Built-in specialist roles (`UI specialist`, `Backend specialist`, `Quality engineer`, and `Reviewer`) can be toggled on or off, custom roles (name and mission) can be added or deleted, and each role can target a specific model on any available provider or use `Auto` for strength-based routing.
 
 ### How a session runs
@@ -42,15 +42,29 @@ Clicking **Flywheel** beside the composer's model picker arms a one-shot session
 2. Once the lead and any delegated subagents or background tasks become idle, Flywheel's autopilot parses logged decisions and the status line, checks remaining time, the iteration cap, and live quota reserves, and automatically queues the next `<flywheel-iteration>` continuation turn (or pauses/ends the session).
 3. With a timed budget, the lead finishes the objective first and uses remaining time for meaningful improvements and verification; with `Until the task is finished`, the lead can finish after the checks and any requested sign-off below. Time spent paused or awaiting approval extends the deadline when resumed.
 
+The environment server owns the session. You can close the browser or disconnect from a remote or Tailscale host while it works. Reconnecting clients receive the same session state. The host must stay powered on. After a server restart, Flywheel reconciles pending sends against saved thread messages. A stopped or interrupted provider turn may require **Resume**. The first connection imports older browser-local sessions once. Defaults and one-shot arming stay local.
+
+**Consult** uses T3’s plan interaction mode and approval-required runtime on the first turn and every continuation. Delegated tasks inherit these limits and cannot request broader permissions. Provider support for read-only inspection varies. This is an approval boundary, not an OS sandbox. Switching back to **Build** restores the original runtime on the next turn.
+
 ### Routing and verification
 
 Each run starts with a copy of your settings. Changes in a live run's tray apply to that run. To change the lead, pause and pick a model or reasoning level in the composer. Pausing alone preserves a lead chosen by quota balancing. If you send an ordinary chat message during a run, Flywheel waits for your turn to finish and pauses until you resume.
 
-The lead chooses **light**, **standard**, or **strong** for each delegated task. Flywheel finds each ready provider's nearest model for that strength, preferring the cheaper tier on a tie. It ranks candidates by quota above your reserves, then considers providers with unknown usage ahead of those already at a reserve. Turning off balancing keeps automatic delegation on the lead's provider. Pinned roles keep their assigned model.
+The lead chooses **light**, **standard**, or **strong** for each delegated task. Flywheel finds each ready provider's nearest model for that strength, preferring the cheaper tier on a tie. It ranks candidates by quota above your reserves, then considers providers with unknown usage ahead of those already at a reserve. Turning off balancing keeps automatic delegation on the lead's provider. A provider at its five-hour reserve is excluded even for pinned roles.
 
-With **Conserve within 5 points of a reserve** enabled, Flywheel lowers reasoning by one supported level on follow-up turns and delegated tasks when possible. It restores the lead's original setting when usage recovers.
+With **Conserve within 5 points of a reserve** enabled, Flywheel lowers reasoning by one supported level on follow-up turns and delegated tasks when possible. It restores the lead's original setting when usage recovers and records the change in Activity.
 
-**Verification** lists checks observed in the lead's commands. A successful `&&` chain counts as one result. A pipeline ending in `tail` can hide a failure, so rerun the check directly for a reliable result. Edits invalidate earlier passes. A completion report pauses for review if any tracked check failed or is outdated. Rerun the same command with the same arguments to clear it.
+With **Switch model**, reaching the five-hour reserve interrupts the current Flywheel turn and hands the work to an eligible lead of the same tier. The server transfers the objective, recent progress, changed paths, decisions and checks alongside the thread history. An explicit fallback list takes priority. Otherwise a strong Codex Astra lead prefers Claude Opus when available, with Gemini Neon another strong option. If no same-tier target qualifies, Flywheel pauses. The server checks reported usage periodically, so a fast turn can cross the reserve before the next reading.
+
+The depleted provider stays out of this run’s lead and subagent choices until its five-hour meter reports 100% remaining. A missing reading or partial refill keeps the hold in place across restarts. Flywheel checks new local and linked `delegate_task` requests. Existing children can finish. Provider-native children that bypass the Flywheel server are outside this check.
+
+A hard usage-limit error triggers routing even if the provider returned no reply or its meter still shows room. **Switch model** uses approved fallbacks in order, or a ready alternative such as Gemini Neon or Claude Opus when no list is set. Providers that just failed are excluded until their reset or a manual retry when the reset is unknown. **Ask first** and **Pause** still apply.
+
+In **Usage**, edit reserves to set **Max quota spend**. Zero disables the cap. Flywheel compares observed five-hour quota consumption with this per-provider limit between turns. A single turn can cross it. Account usage by other sessions can count, and providers without usable readings cannot be measured.
+
+**Verification** lists checks observed in the lead's commands. A successful `&&` chain counts as one result. A pipeline ending in `tail` can hide a failure, so rerun the check directly for a reliable result. Edits invalidate earlier passes. A completion report pauses for review if any tracked check failed or is outdated. A passing base command such as `pnpm test` clears narrower failures for that script in the same directory. Dismiss an irrelevant result with **×** to record the exception in Activity.
+
+In **Duration**, enter a **Verification command** or choose a suggested project check. The field starts empty and clears after sending so a command cannot carry over to another run. When Build reports completion, the server runs the command in the thread’s workspace or worktree before sign-off. Only use trusted commands and repositories. A nonzero exit or five-minute timeout rejects completion and sends a short output excerpt to the lead. Four failed attempts or a spent budget pause the session. Consult skips this command.
 
 Flywheel also pauses after two consecutive replies without a status or four consecutive iterations failing the same check. For manual sign-off in Build mode, start each requirement in your objective with `- [ ]`. Review each item, then choose **Accept and finish** or resume for more work.
 
@@ -62,9 +76,11 @@ While a session is active, a **Flywheel** section in the right-hand thread detai
 - **Pause** (after the current turn), **Resume**, **Stop** (lets any active turn finish), and **Clear** controls, plus inline **Switch** / **Pause** approval prompts when `Ask first` triggers a reserve-driven lead model switch.
 - Collapsible **Agents** (the Lead plus delegated subagent threads with role, task, live status, and model badge), **Decisions** (per-iteration choices and `Why` reasons), and **Activity** logs.
 
+After a run ends, expand **Run summary** for completed iterations, active time, models, subagent count, observed checks, provider quota changes and linked pull requests when available.
+
 ### Promptmaxxing
 
-Clicking the wand button next to the composer's attach button expands a rough prompt into a structured, role-framed expert brief (`You are a senior ...`) matched to the active or auto-detected profile and autonomy mode. The popover lets you toggle and edit individual sections (`Role`, `Objective`, `Focus`, `Approach`, `Constraints`, `Verify`, and `Deliverable`) before applying. Promptmaxxing uses deterministic local templates and makes no model call.
+Clicking the wand button next to the composer's attach button expands a rough prompt into a structured, role-framed expert brief (`You are a senior ...`) matched to the active or auto-detected profile and autonomy mode. The popover lets you toggle and edit individual sections (`Role`, `Objective`, `Focus`, `Approach`, `Constraints`, `Verify`, and `Deliverable`) before applying. Promptmaxxing uses deterministic templates and makes no model call. When available, it includes the workspace package manager, check scripts, project instruction filenames and thread branch. You can edit these details before applying the brief.
 
 ## Everything else from T3 Code
 
@@ -137,7 +153,7 @@ Upstream ([`pingdotgg/t3code`](https://github.com/pingdotgg/t3code)) is tracked 
 ./scripts/sync-upstream.sh v0.1.16
 ```
 
-Neither script commits or pushes automatically. Resolve any conflicts, verify `Last synced` in [`UPSTREAM.md`](./UPSTREAM.md), and commit manually.
+The scripts and weekly workflow run `node scripts/rebrand-flywheel.mjs` automatically. Rerun it after resolving conflicts, then check with `node scripts/rebrand-flywheel.mjs --check`. Neither local script commits or pushes automatically. Resolve any conflicts, verify `Last synced` in [`UPSTREAM.md`](./UPSTREAM.md), and commit manually.
 
 Every Monday, the **Flywheel upstream sync** workflow ([`flywheel-upstream-sync.yml`](./.github/workflows/flywheel-upstream-sync.yml)) checks for a newer T3 Code release, applies it the same way on an `upstream-sync/<tag>` branch, commits any conflicts with their markers, and opens a pull request listing them. Resolve the conflicts, merge, then publish a Flywheel version. You can also run it by hand from the Actions tab with a specific tag. Opening the pull request needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**; without it, the workflow opens an issue that links the branch.
 
@@ -145,8 +161,7 @@ Every Monday, the **Flywheel upstream sync** workflow ([`flywheel-upstream-sync.
 
 - **Privacy and branding** — Flywheel disables server product analytics by default. Setting `T3CODE_TELEMETRY_ENABLED=true` opts in. T3 Connect, upstream links and integration identifiers retain their original names.
 - **Platform testing:** Windows is the primary tested platform; macOS and Linux builds are inherited from upstream and less tested in this fork.
-- **Mobile apps:** Mobile clients (`apps/mobile`) are not rebranded or published and do not include Flywheel controls.
-- **Session behavior** — The autopilot runs in the web or desktop client. Closing every window stops follow-up iterations. Run settings and history are local to that browser or desktop profile. Consult is an instruction to the agent and does not enforce read-only access. Verification observes commands the lead runs and cannot guarantee that every required check ran.
+- **Mobile apps:** Both mobile clients show the live session status and iteration in the thread header. Use web or desktop to change session settings. Mobile builds are not published.
 - **Project name:** Another project and existing trademarks use the name "Flywheel", so this fork's name may change.
 
 ## License and trademarks

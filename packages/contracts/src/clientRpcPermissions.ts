@@ -1,3 +1,4 @@
+import { FlywheelMutation } from "./flywheel.ts";
 import * as Schema from "effect/Schema";
 import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./git.ts";
 import {
@@ -84,6 +85,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
 
   // Starts an agent session on this environment that can read its logs and database.
   [WS_METHODS.serverPrepareTriage]: AuthOrchestrationOperateScope,
+  [WS_METHODS.flywheelMutate]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksUpsert]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksSetEnabled]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksDelete]: AuthOrchestrationOperateScope,
@@ -120,10 +122,22 @@ const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThread
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
 const decodeLinkPairing = Schema.decodeUnknownSync(PeerLinkLinkPairingInput);
 
+const decodeFlywheelMutation = Schema.decodeUnknownSync(FlywheelMutation);
 export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (method === WS_METHODS.flywheelMutate && input !== undefined) {
+    const { action } = decodeFlywheelMutation(input);
+    const config =
+      action.type === "configure"
+        ? action.config
+        : action.type === "start" || action.type === "import"
+          ? action.run.config
+          : undefined;
+    if (config?.verificationCommand?.trim())
+      return [AuthOrchestrationOperateScope, AuthTerminalOperateScope];
+  }
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

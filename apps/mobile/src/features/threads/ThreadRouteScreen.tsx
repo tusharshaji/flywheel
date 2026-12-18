@@ -53,6 +53,8 @@ import { useEnvironmentShellReadiness, useShellRemovedThread } from "../../state
 import { restoredNewTaskDraftKey } from "../../state/new-task-draft-key";
 import { clearPendingThreadCreationOutcome } from "../../state/pending-thread-creation";
 import { recoverFailedThreadDraft } from "../../state/recover-failed-thread-draft";
+import { flywheelStatusLabel } from "@t3tools/contracts";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentQuery } from "../../state/query";
 import { dismissGitActionResult, useGitActionProgress } from "../../state/use-vcs-action-state";
 import { vcsEnvironment } from "../../state/vcs";
@@ -1466,7 +1468,16 @@ function ThreadRouteContent(
     selectedThread === null ? "" : scopedThreadKey(selectedThread.environmentId, selectedThread.id);
   const delayedConnectionLabel = useDelayedStatus(statusKey, connectionStatusLabel);
   const delayedSyncLabel = useDelayedStatus(statusKey, threadSyncLabel, SYNCING_SHOW_DELAY_MS);
-  const threadStatusLabel = delayedConnectionLabel ?? delayedSyncLabel;
+  const flywheel = useEnvironmentQuery(
+    selectedThread
+      ? serverEnvironment.flywheelLive({
+          environmentId: selectedThread.environmentId,
+          input: { threadId: selectedThread.id },
+        })
+      : null,
+  );
+  const threadStatusLabel =
+    delayedConnectionLabel ?? delayedSyncLabel ?? flywheelStatusLabel(flywheel.data?.[0]);
   const syncingMessages =
     delayedConnectionLabel === null &&
     delayedSyncLabel !== null &&

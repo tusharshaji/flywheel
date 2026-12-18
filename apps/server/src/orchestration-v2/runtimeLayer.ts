@@ -1,3 +1,4 @@
+import * as Flywheel from "./FlywheelService.ts";
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
@@ -424,6 +425,16 @@ export const layer = layerCore.pipe(Layer.provideMerge(layerLeaves));
 
 export const layerScheduledTask = layerScheduledTaskProvided.pipe(Layer.provide(layerLeaves));
 
+const layerFlywheel = Flywheel.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadManagementProvided,
+      layerOrchestratorProvided,
+      ProjectStore.layer,
+      ProcessRunner.layer,
+    ),
+  ),
+);
 export const layerProduction = Layer.mergeAll(
   WorktreeBranchSync.layer.pipe(Layer.provide(layerThreadManagementProvided)),
   layerCore,
@@ -436,8 +447,11 @@ export const layerProduction = Layer.mergeAll(
   layerSecretRequestsProvided,
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),
+  layerFlywheel,
   UsageLimitRecoveryWorker.layer.pipe(
-    Layer.provide(Layer.merge(layerThreadManagementProvided, layerOrchestratorProvided)),
+    Layer.provide(
+      Layer.mergeAll(layerThreadManagementProvided, layerOrchestratorProvided, layerFlywheel),
+    ),
   ),
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,

@@ -52,7 +52,7 @@ try {
   }
 
   Write-Host "Applying upstream diff: $lastCommit -> $targetRef ($targetCommit)"
-  $pipeCmd = "git diff --binary $lastCommit $targetCommit | git apply -3 --allow-empty"
+  $pipeCmd = "git diff --binary $lastCommit $targetCommit -- . :!.repos | git apply -3 --allow-empty"
   if ($env:OS -eq "Windows_NT") { & cmd.exe /d /c $pipeCmd } else { & sh -c $pipeCmd }
   $applyStatus = $LASTEXITCODE
 
@@ -64,6 +64,9 @@ try {
     }
     Fail "sync stopped with conflicts or patch errors. Resolve them, set 'Last synced: $targetCommit' in UPSTREAM.md, and commit manually."
   }
+
+  & node scripts/rebrand-flywheel.mjs
+  if ($LASTEXITCODE -ne 0) { Fail "Flywheel rebranding failed." }
 
   $updated = [regex]::Replace($content, '(?m)^Last synced:[^\r\n]*', "Last synced: $targetCommit")
   [System.IO.File]::WriteAllText($upstreamFile, $updated, (New-Object System.Text.UTF8Encoding($false)))

@@ -49,24 +49,16 @@ const reading = (session: number | null): QuotaReading => ({
 const reserves = { ...DEFAULT_FLYWHEEL_CONFIG.reserves, sessionPercent: 20, weeklyPercent: 10 };
 
 describe("subagent routing by strength", () => {
-  it("picks each strength from the provider with the most room, below-reserve ones last", () => {
+  it("picks each strength from the provider with the most room, excluding providers at their five-hour reserve", () => {
     const usage: Record<string, number | null> = { codex: 15, claude: 76, gemini: null };
     const routing = routeByStrength({
       entries,
       reserves,
       read: (selection) => reading(usage[selection.instanceId] ?? null),
     });
-    expect(routing.strong.map((pick) => pick.selection.instanceId)).toEqual([
-      "claude",
-      "gemini",
-      "codex",
-    ]);
+    expect(routing.strong.map((pick) => pick.selection.instanceId)).toEqual(["claude", "gemini"]);
     expect(routing.strong[0]?.selection.model).toBe("Opus");
-    expect(routing.standard.map((pick) => pick.selection.instanceId)).toEqual([
-      "claude",
-      "gemini",
-      "codex",
-    ]);
+    expect(routing.standard.map((pick) => pick.selection.instanceId)).toEqual(["claude", "gemini"]);
     expect(routing.light[0]?.selection).toEqual({
       instanceId: "claude",
       model: "Haiku",

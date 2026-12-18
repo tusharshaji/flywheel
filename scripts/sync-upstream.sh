@@ -56,7 +56,7 @@ fi
 
 echo "Applying upstream diff: $last_commit -> $target_ref ($target_commit)"
 set +e
-git diff --binary "$last_commit" "$target_commit" | git apply -3 --allow-empty
+git diff --binary "$last_commit" "$target_commit" -- . ':!.repos' | git apply -3 --allow-empty
 apply_status=$?
 set -e
 
@@ -69,6 +69,8 @@ if [ "$apply_status" -ne 0 ] || [ -n "$conflicts" ]; then
   echo "Sync stopped with conflicts or patch errors. Resolve them, set 'Last synced: $target_commit' in $upstream_file, and commit manually." >&2
   exit 1
 fi
+
+node scripts/rebrand-flywheel.mjs
 
 updated=$(awk -v sha="$target_commit" '
   /^Last synced:/ { print "Last synced: " sha; next }

@@ -11,6 +11,8 @@ import {
 } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@t3tools/contracts/settings";
 import { createModelSelection } from "@t3tools/shared/model";
+import * as Effect from "effect/Effect";
+import { serverEnvironment } from "../../state/server";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -39,6 +41,7 @@ vi.mock(import("../../state/threads"), async (original) => {
 import { render } from "../../../test/render";
 import { queuedRunEditDraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
+import { FlywheelRunPanel } from "../../flywheel/FlywheelRunPanel";
 import { prepareFlywheelSend } from "../../flywheel/flywheelSend";
 import {
   flywheelThreadKey,
@@ -218,6 +221,9 @@ it("keeps a started thread's hidden model when its checked row is picked again",
 it("keeps a switched Flywheel lead until a paused user picks a model", async () => {
   const { setModelSelection } = setup();
   setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
+  const mutation = vi
+    .spyOn(serverEnvironment.mutateFlywheel, "run")
+    .mockReturnValue(Effect.succeed(null));
   const thread = cursorThread("flywheel-lead");
   appAtomRegistry.set(shellAtom(thread.id), thread);
   const key = flywheelThreadKey(environmentId, thread.id);
@@ -226,7 +232,8 @@ it("keeps a switched Flywheel lead until a paused user picks a model", async () 
   const switched = createModelSelection(ProviderInstanceId.make("codex"), "gpt-6.2-sol");
   try {
     store.setArmed(true);
-    prepareFlywheelSend({
+    await prepareFlywheelSend({
+      runtimeMode: "full-access",
       text: "Fix it",
       messageId: "start",
       environmentId,
@@ -253,8 +260,69 @@ it("keeps a switched Flywheel lead until a paused user picks a model", async () 
       handoffTo: null,
     });
   } finally {
+    mutation.mockRestore();
     store.removeRun(key);
     store.setArmed(store.armed);
     store.setConfig(() => store.config);
+  }
+});
+
+it("dismisses an outdated check, records activity and collapses the finished summary", async () => {
+  const mutation = vi
+    .spyOn(serverEnvironment.mutateFlywheel, "run")
+    .mockReturnValue(Effect.succeed(null));
+  const thread = cursorThread("flywheel-review");
+  const key = flywheelThreadKey(environmentId, thread.id);
+  const store = useFlywheelStore.getState();
+  try {
+    store.setArmed(true);
+    await prepareFlywheelSend({
+      runtimeMode: "full-access",
+      text: "Review",
+      messageId: "start",
+      environmentId,
+      threadId: thread.id,
+      lead: stored,
+      providerInstanceEntries: [],
+    })!.commit();
+    store.updateRun(key, (run) =>
+      withStatus(
+        { ...run, checks: [{ id: "test", name: "pnpm test", result: "stale" }] },
+        "paused",
+      ),
+    );
+    await using _screen = await render(
+      <AppAtomRegistryProvider>
+        <FlywheelRunPanel environmentId={environmentId} threadId={thread.id} />
+      </AppAtomRegistryProvider>,
+    );
+    await page.getByRole("button", { name: /Verification/ }).click();
+    await page.getByRole("button", { name: "Dismiss pnpm test" }).click();
+    await page.getByRole("button", { name: /Activity/ }).click();
+    await expect.element(page.getByText("Check dismissed")).toBeVisible();
+    store.updateRun(key, (run) =>
+      withStatus(
+        {
+          ...run,
+          summary: {
+            completed: 1,
+            subagents: 2,
+            models: ["codex · gpt-6"],
+            checksPassed: 1,
+            checksFailed: 0,
+            pullRequests: [],
+            quota: {},
+          },
+        },
+        "ended",
+      ),
+    );
+    await expect.element(page.getByText("codex · gpt-6")).toBeVisible();
+    await page.getByRole("button", { name: /Run summary/ }).click();
+    await expect.element(page.getByText("codex · gpt-6")).not.toBeInTheDocument();
+  } finally {
+    mutation.mockRestore();
+    store.removeRun(key);
+    store.setArmed(store.armed);
   }
 });

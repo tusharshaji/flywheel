@@ -55,6 +55,7 @@ import {
 import { formatModelSlugName } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import { flywheelStatusLabel } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { msg, part, plural } from "gt-i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -407,6 +408,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const thread = useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef));
   const syncingMessages = useSyncingMessages(threadRef, thread !== null);
   const shell = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
+  const flywheel = useAtomValue(
+    serverEnvironment.flywheelLive({ environmentId, input: { threadId } }),
+    (result) => flywheelStatusLabel(AsyncResult.getOrElse(result, () => [])[0]),
+  );
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
   const windowsHost =
     useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment.platform.os ===
@@ -1515,9 +1520,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
                 gitMenu.busy ??
                 (syncingMessages
                   ? m(msg("Syncing messages…"))
-                  : environmentLabel !== undefined
-                    ? `${projectTitle} · ${environmentLabel}`
-                    : projectTitle),
+                  : (flywheel ??
+                    (environmentLabel !== undefined
+                      ? `${projectTitle} · ${environmentLabel}`
+                      : projectTitle))),
             }}
             {...(inspectorPreview !== undefined
               ? {}

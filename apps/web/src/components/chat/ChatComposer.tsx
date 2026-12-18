@@ -4930,6 +4930,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {composerAttachButton ? <div className="me-1">{composerAttachButton}</div> : null}
                 <div className="me-2">
                   <PromptmaxxingButton
+                    environmentId={environmentId}
+                    cwd={gitCwd}
+                    branch={activeThread?.branch ?? null}
                     prompt={prompt}
                     disabled={projectSelectionRequired}
                     onApply={(brief) => editPromptFromTraitsStable(() => brief)}

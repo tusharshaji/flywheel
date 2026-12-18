@@ -2213,6 +2213,16 @@ export function createServerEnvironmentAtoms<R, E>(
         return Atom.make((get) => snapshot(get)?.definition?.revision);
       },
     }),
+    flywheelLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:flywheel:live",
+      tag: WS_METHODS.flywheelSubscribe,
+    }),
+    mutateFlywheel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:flywheel:mutate",
+      tag: WS_METHODS.flywheelMutate,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,

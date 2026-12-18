@@ -136,6 +136,7 @@ import * as ProviderSessionManager from "../src/orchestration-v2/ProviderSession
 import * as PullRequestSyncReactor from "../src/orchestration-v2/PullRequestSyncReactor.ts";
 import * as ThreadIssueService from "../src/orchestration-v2/ThreadIssueService.ts";
 import * as ThreadLaunchService from "../src/orchestration-v2/ThreadLaunchService.ts";
+import { FlywheelService } from "../src/orchestration-v2/FlywheelService.ts";
 import * as ThreadManagementService from "../src/orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../src/orchestration-v2/ThreadSearch.ts";
 import * as ThreadViewers from "../src/orchestration-v2/ThreadViewers.ts";
@@ -1308,6 +1309,12 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
 
       const layerUnusedServices = Layer.mergeAll(
         Layer.mock(BuiltInDrivers.SourceControlDrivers)({ kinds: [], loaded: () => [] }),
+        Layer.mock(FlywheelService)({
+          handlers: {
+            [WS_METHODS.flywheelSubscribe]: () => Stream.empty,
+            [WS_METHODS.flywheelMutate]: () => Effect.succeed(null),
+          },
+        }),
         Layer.mock(DocumentText.DocumentText)({}),
         Layer.mock(ServerSecretStore.ServerSecretStore)({}),
         Layer.mock(SecretCheck.SecretCheck)({}),

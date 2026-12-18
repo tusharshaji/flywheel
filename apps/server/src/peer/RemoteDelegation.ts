@@ -1,3 +1,4 @@
+import { makeFlywheelDelegationGuard } from "../mcp/FlywheelDelegation.ts";
 import {
   CommandId,
   type EnvironmentId,
@@ -162,6 +163,7 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  const checkDelegation = yield* makeFlywheelDelegationGuard;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
@@ -322,6 +324,7 @@ const make = Effect.gen(function* () {
           message: "Pass target.model from orchestrator_capabilities with this environmentId.",
         });
       }
+      yield* checkDelegation(parent.thread.id, { instanceId, model });
       const inheritedOptions =
         instanceId === inherited.instanceId && model === inherited.model
           ? inherited.options

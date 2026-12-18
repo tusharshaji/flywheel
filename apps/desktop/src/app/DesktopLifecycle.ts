@@ -1,3 +1,4 @@
+import * as FileSystem from "effect/FileSystem";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -254,6 +255,7 @@ export const make = DesktopLifecycle.of({
     const electronApp = yield* ElectronApp.ElectronApp;
     const electronTheme = yield* ElectronTheme.ElectronTheme;
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    const fs = yield* Effect.serviceOption(FileSystem.FileSystem);
     const context = yield* Effect.context<DesktopLifecycleRegistrationServices>();
     const runEffect = Effect.runPromiseWith(context);
     const quit: QuitState = { phase: "running", waitingSinceNanos: 0n };
@@ -299,6 +301,19 @@ export const make = DesktopLifecycle.of({
           const app = yield* ElectronApp.ElectronApp;
           const state = yield* DesktopState.DesktopState;
           if (environment.platform !== "darwin" && !(yield* Ref.get(state.quitting))) {
+            if (Option.isSome(fs)) {
+              const running = fs.value
+                .exists(environment.stateDir + "/flywheel.active")
+                .pipe(Effect.orElseSucceed(() => false));
+              while (yield* running) {
+                yield* Effect.sleep("5 seconds");
+                if (
+                  (yield* Ref.get(state.quitting)) ||
+                  Option.isSome(yield* electronWindow.currentMainOrFirst)
+                )
+                  return;
+              }
+            }
             yield* app.quit;
           }
         }).pipe(Effect.withSpan("desktop.lifecycle.windowAllClosed")),

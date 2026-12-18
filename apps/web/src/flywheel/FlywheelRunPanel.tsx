@@ -62,18 +62,13 @@ import {
 import { readQuota } from "./flywheelQuota";
 import { describeSelection } from "./flywheelSend";
 import {
-  acceptRun,
-  resumeRunForWork,
+  sendAction,
   acceptanceCriteria,
   activeRunMs,
   BLOCKED_EVENT_TITLE,
   flywheelThreadKey,
   useFlywheelRun,
   useFlywheelStore,
-  withAutonomy,
-  withEvent,
-  withPromptUpdate,
-  withStatus,
   type FlywheelRun,
   type FlywheelRunEvent,
 } from "./flywheelStore";
@@ -440,7 +435,7 @@ function PromptEditor(props: {
 
 function AcceptanceReview({ run }: { run: FlywheelRun }) {
   const gt = useGT();
-  const updateRun = useFlywheelStore((state) => state.updateRun);
+
   const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
   const criteria = acceptanceCriteria(run.objective);
   return (
@@ -465,7 +460,14 @@ function AcceptanceReview({ run }: { run: FlywheelRun }) {
       <Button
         size="sm"
         disabled={!criteria.length || !criteria.every((item) => approved.has(item.id))}
-        onClick={() => updateRun(run.threadKey, (current) => acceptRun(current, run, approved))}
+        onClick={() =>
+          void sendAction(run, {
+            type: "accept",
+            approved: [...approved],
+            iteration: run.iteration,
+            objective: run.objective,
+          })
+        }
       >{gt`Accept and finish`}</Button>
     </fieldset>
   );
@@ -741,7 +743,7 @@ export function FlywheelRunPanel(props: {
   const projection = useThreadProjection(ref)?.projection ?? null;
   const providers = (useEnvironmentProviders().get(props.environmentId) ?? []) as ServerProvider[];
   const updateRun = useFlywheelStore((state) => state.updateRun);
-  const removeRun = useFlywheelStore((state) => state.removeRun);
+
   const sources = useServerConfigs().get(props.environmentId)?.usageLimitSources ?? EMPTY_SOURCES;
   const reserves = useFlywheelStore((state) => run?.config?.reserves ?? state.config.reserves);
   const now = useMinuteClock(run !== null && run.status === "running");
@@ -765,35 +767,11 @@ export function FlywheelRunPanel(props: {
   const category = runStatusCategory(run);
   const statusMeta = STATUS_META[category];
   const StatusIcon = statusMeta.icon;
-  const resumeRun = () => updateRun(threadKey, resumeRunForWork);
-  const approveSwitch = () =>
-    updateRun(threadKey, (current) =>
-      current.pendingSwitch
-        ? withEvent(
-            withStatus(
-              {
-                ...current,
-                lead: current.pendingSwitch,
-                pendingSwitch: null,
-                handoffTo: null,
-                leadSwitchIteration: current.iteration + 1,
-                lowEffort: false,
-                statusDetail: null,
-                resumeRequested: true,
-              },
-              "running",
-            ),
-            `Switched lead to ${label(current.pendingSwitch)}`,
-            "Approved by you.",
-          )
-        : current,
-    );
-  const continueInBuild = () => updateRun(threadKey, (current) => withAutonomy(current, "build"));
+  const resumeRun = () => void sendAction(run, { type: "resume" });
+  const approveSwitch = () => void sendAction(run, { type: "approve" });
+  const continueInBuild = () => void sendAction(run, { type: "mode", mode: "build" });
   const collapsed = run.detailsCollapsed === true;
-  const pauseSwitch = () =>
-    updateRun(threadKey, (current) =>
-      withStatus({ ...current, pendingSwitch: null, statusDetail: "Paused at reserve." }, "paused"),
-    );
+  const pauseSwitch = () => void sendAction(run, { type: "decline" });
   const leadReading = readQuota(run.lead, providers, sources, now);
   // Which strengths' first pick runs on a provider, shown as a pill on its usage row.
   const strengthsOn = (instanceId: string) =>
@@ -803,6 +781,7 @@ export function FlywheelRunPanel(props: {
   const usage = [
     ...new Set([
       run.lead.instanceId,
+      ...(run.reserveHolds ?? []).map((held) => held.instanceId),
       ...STRENGTHS.flatMap((strength) => {
         const pick = run.subagentModels?.[strength][0];
         return pick ? [pick.selection.instanceId] : [];
@@ -843,14 +822,7 @@ export function FlywheelRunPanel(props: {
               size="icon-micro"
               variant="ghost-muted"
               aria-label="Pause after this turn"
-              onClick={() =>
-                updateRun(threadKey, (current) =>
-                  withEvent(
-                    withStatus({ ...current, statusDetail: "Paused by you." }, "paused"),
-                    "Paused by you",
-                  ),
-                )
-              }
+              onClick={() => void sendAction(run, { type: "pause" })}
             >
               <PauseIcon />
             </Button>
@@ -865,20 +837,16 @@ export function FlywheelRunPanel(props: {
               size="icon-micro"
               variant="ghost-destructive"
               aria-label="Stop the session"
-              onClick={() =>
-                updateRun(threadKey, (current) =>
-                  withEvent(
-                    withStatus({ ...current, statusDetail: "Stopped by you." }, "ended"),
-                    "Session ended",
-                    "Stopped by you. The current turn, if any, finishes on its own.",
-                  ),
-                )
-              }
+              onClick={() => void sendAction(run, { type: "stop" })}
             >
               <SquareIcon />
             </Button>
           ) : (
-            <Button size="micro" variant="ghost-muted" onClick={() => removeRun(threadKey)}>
+            <Button
+              size="micro"
+              variant="ghost-muted"
+              onClick={() => void sendAction(run, { type: "clear" })}
+            >
               Clear
             </Button>
           )}
@@ -932,7 +900,7 @@ export function FlywheelRunPanel(props: {
                   objective={run.objective}
                   onCancel={() => setEditing(false)}
                   onSave={(update) => {
-                    updateRun(threadKey, (current) => withPromptUpdate(current, update));
+                    void sendAction(run, { type: "edit", ...update });
                     setEditing(false);
                   }}
                 />
@@ -987,14 +955,7 @@ export function FlywheelRunPanel(props: {
                       <Button
                         size="micro"
                         variant="outline"
-                        onClick={() =>
-                          updateRun(threadKey, (current) =>
-                            withEvent(
-                              { ...current, pendingNote: null },
-                              "Discarded your prompt update",
-                            ),
-                          )
-                        }
+                        onClick={() => void sendAction(run, { type: "discard" })}
                       >
                         Discard
                       </Button>
@@ -1008,6 +969,58 @@ export function FlywheelRunPanel(props: {
 
         {collapsed ? null : (
           <>
+            {run.status === "ended" && run.summary ? (
+              <Collapsible
+                title={gt`Run summary`}
+                defaultOpen
+                summary={
+                  <span className="tabular-nums">{formatMinutes(activeRunMs(run, now))}</span>
+                }
+              >
+                <div className="mx-2 grid gap-2 rounded-lg border bg-muted/30 p-2.5">
+                  <dl className="grid grid-cols-2 gap-2 tabular-nums">
+                    {[
+                      [gt`Iterations`, run.summary.completed],
+                      [gt`Subagents`, run.summary.subagents],
+                      [outcomes.passed, run.summary.checksPassed],
+                      [outcomes.failed, run.summary.checksFailed],
+                    ].map(([name, value]) => (
+                      <div key={name} className="flex justify-between gap-1">
+                        <dt className="text-muted-foreground">{name}</dt>
+                        <dd className="font-medium">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="grid gap-1 border-t pt-2">
+                    {run.summary.models.map((model) => (
+                      <p key={model} className="break-words">
+                        {model}
+                      </p>
+                    ))}
+                  </div>
+                  {Object.entries(run.summary.quota).map(([provider, windows]) => (
+                    <div key={provider} className="grid gap-0.5">
+                      {(["session", "weekly"] as const).map((key) => {
+                        const reading = windows[key];
+                        if (reading.start === null || reading.end === null) return null;
+                        return (
+                          <p key={key} className="text-muted-foreground tabular-nums">
+                            {provider} · {key === "session" ? gt`5 hours` : gt`Weekly`} ·{" "}
+                            {Math.round(reading.start)}% → {Math.round(reading.end)}% (−
+                            {Math.round(reading.spent)}%)
+                          </p>
+                        );
+                      })}
+                    </div>
+                  ))}
+                  {run.summary.pullRequests.map((url) => (
+                    <code className="break-all" key={url}>
+                      {url}
+                    </code>
+                  ))}
+                </div>
+              </Collapsible>
+            ) : null}
             <Collapsible
               title="Decisions"
               count={decisions.length}
@@ -1031,7 +1044,7 @@ export function FlywheelRunPanel(props: {
                 </p>
                 {run.checks?.map((check) => (
                   <div key={check.id} className="flex justify-between gap-2 px-2.5 py-1">
-                    <code className="truncate">{check.name}</code>
+                    <code className="min-w-0 flex-1 truncate">{check.name}</code>
                     <span
                       className={
                         check.result === "failed" ? "text-destructive" : "text-muted-foreground"
@@ -1039,6 +1052,14 @@ export function FlywheelRunPanel(props: {
                     >
                       {outcomes[check.result]}
                     </span>
+                    <button
+                      type="button"
+                      aria-label={gt`Dismiss` + " " + check.name}
+                      className="size-5 shrink-0 rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                      onClick={() => void sendAction(run, { type: "dismiss", id: check.id })}
+                    >
+                      &times;
+                    </button>
                   </div>
                 ))}
               </Collapsible>
@@ -1078,7 +1099,11 @@ export function FlywheelRunPanel(props: {
                         Lead
                       </span>
                     ) : null}
-                    {strengthsOn(entry.instanceId).length > 0 ? (
+                    {run.reserveHolds?.some((held) => held.instanceId === entry.instanceId) ? (
+                      <span className="rounded-sm bg-muted px-1 text-2xs text-muted-foreground">
+                        {gt`Paused`} → 100%
+                      </span>
+                    ) : strengthsOn(entry.instanceId).length > 0 ? (
                       <span className="rounded-sm bg-primary/10 px-1 text-2xs text-primary capitalize">
                         {strengthsOn(entry.instanceId).join(" · ")}
                       </span>

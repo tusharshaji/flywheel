@@ -1,9 +1,9 @@
 import type {
+  RuntimeMode,
   EnvironmentId,
   ModelSelection,
   ServerProvider,
   ThreadId,
-  UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 
 import type { ProviderInstanceEntry } from "../providerInstances";
@@ -11,6 +11,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readEnvironmentProviders } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
 import {
+  flywheelTurnModes,
   buildFlywheelContract,
   buildTeamBrief,
   STRENGTHS,
@@ -20,11 +21,18 @@ import {
   resolveRoleTargets,
   selectedTasks,
   stripFlywheelMarkup,
-  type FlywheelConfig,
 } from "./flywheelModel";
-import { readQuota } from "./flywheelQuota";
-import { routeByStrength, teamModels, type StrengthRouting } from "./flywheelRouting";
-import { flywheelThreadKey, useFlywheelStore, withEvent, type FlywheelRun } from "./flywheelStore";
+import { providerHeld, readQuota, reserveHolds } from "./flywheelQuota";
+import { describeSelection, routeSubagents } from "./flywheelRouting";
+export { describeSelection } from "./flywheelRouting";
+import { teamModels } from "./flywheelRouting";
+import {
+  sendAction,
+  flywheelThreadKey,
+  useFlywheelStore,
+  withEvent,
+  type FlywheelRun,
+} from "./flywheelStore";
 
 /** "Light: X · Standard: Y · Strong: Z", for the Activity list. */
 function describeModels(models: TeamModels) {
@@ -32,39 +40,6 @@ function describeModels(models: TeamModels) {
     const best = models[strength][0];
     return best ? [`${strength[0]?.toUpperCase()}${strength.slice(1)}: ${best.label}`] : [];
   }).join("\n");
-}
-
-export function describeSelection(
-  entries: ReadonlyArray<ProviderInstanceEntry>,
-  selection: ModelSelection,
-) {
-  const entry = entries.find((candidate) => candidate.instanceId === selection.instanceId);
-  const model = entry?.models.find((candidate) => candidate.slug === selection.model);
-  return {
-    modelLabel: model?.name ?? selection.model,
-    providerLabel: entry?.displayName ?? String(selection.instanceId),
-  };
-}
-
-/**
- * Subagent models by strength, from every ready provider, or only the lead's provider when
- * balancing is off. Null when the session uses no subagents.
- */
-export function routeSubagents(input: {
-  readonly config: FlywheelConfig;
-  readonly lead: ModelSelection;
-  readonly entries: ReadonlyArray<ProviderInstanceEntry>;
-  readonly providers: readonly ServerProvider[];
-  readonly sources: UsageLimitSourceSnapshots;
-  readonly now: number;
-}): StrengthRouting | null {
-  if (input.config.subagents.mode === "none") return null;
-  return routeByStrength({
-    entries: input.entries,
-    reserves: input.config.reserves,
-    read: (selection) => readQuota(selection, input.providers, input.sources, input.now),
-    ...(input.config.balanceUsage ? {} : { onlyInstance: input.lead.instanceId }),
-  });
 }
 
 function selectionLabel(entries: ReadonlyArray<ProviderInstanceEntry>, selection: ModelSelection) {
@@ -78,13 +53,14 @@ function selectionLabel(entries: ReadonlyArray<ProviderInstanceEntry>, selection
  * started, so a rejected or failed send leaves no run behind.
  */
 export function prepareFlywheelSend(input: {
+  readonly runtimeMode: RuntimeMode;
   readonly text: string;
   readonly messageId: string;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly lead: ModelSelection;
   readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
-}): { readonly text: string; readonly commit: () => void } | null {
+}) {
   const store = useFlywheelStore.getState();
   if (!store.armed) return null;
   const threadKey = flywheelThreadKey(input.environmentId, input.threadId);
@@ -99,14 +75,27 @@ export function prepareFlywheelSend(input: {
     describeSelection(input.providerInstanceEntries, selection);
   const lead = describe(input.lead);
   const now = Date.now();
+  const providers = (readEnvironmentProviders(input.environmentId) ?? []) as ServerProvider[];
+  const sources =
+    appAtomRegistry.get(environmentPresentations.serverConfigsAtom).get(input.environmentId)
+      ?.usageLimitSources ?? [];
+  const holds = reserveHolds(
+    [],
+    [
+      input.lead,
+      ...config.roles.flatMap((role) => (role.enabled && role.model ? [role.model] : [])),
+    ],
+    config.reserves.sessionPercent,
+    (selection) => readQuota(selection, providers, sources, now),
+  );
   const routing = routeSubagents({
     config,
     lead: input.lead,
-    entries: input.providerInstanceEntries,
-    providers: (readEnvironmentProviders(input.environmentId) ?? []) as ServerProvider[],
-    sources:
-      appAtomRegistry.get(environmentPresentations.serverConfigsAtom).get(input.environmentId)
-        ?.usageLimitSources ?? [],
+    entries: input.providerInstanceEntries.filter(
+      (entry) => !providerHeld(holds, entry.instanceId, providers),
+    ),
+    providers,
+    sources,
     now,
   });
   const models =
@@ -115,7 +104,9 @@ export function prepareFlywheelSend(input: {
       : teamModels(routing, (selection) =>
           selectionLabel(input.providerInstanceEntries, selection),
         );
-  const roles = resolveRoleTargets({ config, lead: input.lead, describe });
+  const roles = resolveRoleTargets({ config, lead: input.lead, describe }).filter(
+    (role) => !providerHeld(holds, role.selection.instanceId, providers),
+  );
   const contract = buildFlywheelContract({
     config,
     profile,
@@ -128,6 +119,8 @@ export function prepareFlywheelSend(input: {
     const now = Date.now();
     const run: FlywheelRun = {
       threadKey,
+      reserveHolds: holds,
+      buildRuntimeMode: input.runtimeMode,
       config,
       environmentId: input.environmentId,
       threadId: input.threadId,
@@ -157,19 +150,24 @@ export function prepareFlywheelSend(input: {
     const current = useFlywheelStore.getState();
     // Arming is one-shot: once a session starts, the next message is ordinary again.
     current.setArmed(false);
-    current.putRun(
-      withEvent(
-        run,
-        `Started ${config.profile === "auto" && profile !== "auto" ? `Auto → ${profileLabel(profile)}` : profileLabel(profile)} session`,
-        [
-          `Lead: ${lead.providerLabel} · ${lead.modelLabel}`,
-          models ? describeModels(models) : "",
-          tasks.length ? `Focus: ${tasks.join(", ")}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      ),
+    if (config.verificationCommand)
+      current.setConfig((defaults) => ({ ...defaults, verificationCommand: "" }));
+    const started = withEvent(
+      run,
+      `Started ${config.profile === "auto" && profile !== "auto" ? `Auto → ${profileLabel(profile)}` : profileLabel(profile)} session`,
+      [
+        `Lead: ${lead.providerLabel} · ${lead.modelLabel}`,
+        models ? describeModels(models) : "",
+        tasks.length ? `Focus: ${tasks.join(", ")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
     );
+    return sendAction(started, { type: "start", run: started });
   };
-  return { text: `${input.text.trimEnd()}\n\n${contract}`, commit };
+  return {
+    modes: flywheelTurnModes(config.autonomy, input.runtimeMode),
+    text: `${input.text.trimEnd()}\n\n${contract}`,
+    commit,
+  };
 }

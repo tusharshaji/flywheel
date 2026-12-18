@@ -62,6 +62,7 @@ import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolExposure from "./McpToolExposure.ts";
 import * as ToolFailures from "./ToolFailures.ts";
 import * as McpWebhookTransport from "./McpWebhookTransport.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
 import {
   compactT3McpToolOutput,
@@ -320,6 +321,20 @@ const withLinkLabel = (
 const FORGE_LOOKUP_WAIT = Duration.seconds(1);
 
 const makeMcpAuthMiddleware = Effect.gen(function* () {
+  const platform = yield* HostProcess.Platform;
+  // Some Windows HTTP intermediaries relabel /mcp replies as chunked without framing
+  // the bytes. Let the HTTP server frame nonempty replies itself.
+  const frameMcpResponse = (response: HttpServerResponse.HttpServerResponse) => {
+    const { body } = response;
+    if (platform !== "win32" || body._tag !== "Uint8Array" || body.body.length === 0) {
+      return response;
+    }
+    return HttpServerResponse.setBody(
+      response,
+      HttpBody.stream(Stream.make(body.body), body.contentType),
+    );
+  };
+
   const registry = yield* McpSessionRegistry.McpSessionRegistry;
   const clients = yield* Effect.serviceOption(McpClientAuthenticator);
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -452,13 +467,14 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     // The transport allows no browser Origin; refuse it before credentials, as the MCP spec requires.
     if (request.headers.origin !== undefined) return HttpServerResponse.empty({ status: 403 });
     const admitted = yield* authenticateRequest(request);
-    if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
+    if (HttpServerResponse.isHttpServerResponse(admitted)) return frameMcpResponse(admitted);
     if (yield* isUndefinedNotification(request)) return HttpServerResponse.empty({ status: 202 });
     const linkExpiresAt = admitted.client?.linkExpiresAt;
     return yield* httpEffect.pipe(
       Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),
       Effect.map(normalizeMcpHttpResponse),
       Effect.map((response) => endWithSession(response, request, admitted.client)),
+      Effect.map(frameMcpResponse),
       Effect.map((response) =>
         linkExpiresAt === undefined
           ? response

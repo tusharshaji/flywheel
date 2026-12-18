@@ -1170,6 +1170,7 @@ export function useComposerSend(input: ComposerSendInput) {
     const flywheelSend =
       multipleModelSelections === null && messageTextForSend
         ? prepareFlywheelSend({
+            runtimeMode,
             text: messageTextForSend,
             messageId: messageIdForSend,
             environmentId,
@@ -1567,8 +1568,7 @@ export function useComposerSend(input: ComposerSendInput) {
         ...(localCheckoutBranchMismatch
           ? { branch: localCheckoutBranchMismatch.currentBranch }
           : {}),
-        runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
+        ...(flywheelSend?.modes ?? { runtimeMode, interactionMode: DEFAULT_INTERACTION_MODE }),
       });
       if (settingsResult._tag === "Failure") {
         failure = settingsResult;
@@ -1606,8 +1606,7 @@ export function useComposerSend(input: ComposerSendInput) {
             idleCompaction: "onReturn",
           },
           modelSelection: ctxSelectedModelSelection,
-          runtimeMode,
-          interactionMode: DEFAULT_INTERACTION_MODE,
+          ...(flywheelSend?.modes ?? { runtimeMode, interactionMode: DEFAULT_INTERACTION_MODE }),
         },
       });
       if (compactResult._tag === "Failure") {
@@ -1628,8 +1627,10 @@ export function useComposerSend(input: ComposerSendInput) {
                       projectId: activeProject.id,
                       title,
                       modelSelection: threadCreateModelSelection,
-                      runtimeMode,
-                      interactionMode: DEFAULT_INTERACTION_MODE,
+                      ...(flywheelSend?.modes ?? {
+                        runtimeMode,
+                        interactionMode: DEFAULT_INTERACTION_MODE,
+                      }),
                       branch: activeThreadBranch,
                       worktreePath: activeThread.worktreePath,
                       createdAt: activeThread.createdAt,
@@ -1684,8 +1685,7 @@ export function useComposerSend(input: ComposerSendInput) {
           },
           modelSelection: ctxSelectedModelSelection,
           titleSeed: title,
-          runtimeMode,
-          interactionMode: DEFAULT_INTERACTION_MODE,
+          ...(flywheelSend?.modes ?? { runtimeMode, interactionMode: DEFAULT_INTERACTION_MODE }),
           dispatchMode: turnDispatchMode,
           ...(freshArm === undefined ? {} : { freshContext: true }),
           ...(bootstrap ? { bootstrap } : {}),
@@ -1720,7 +1720,7 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
-        flywheelSend?.commit();
+        await flywheelSend?.commit();
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,

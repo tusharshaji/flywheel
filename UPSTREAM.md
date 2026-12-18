@@ -54,13 +54,21 @@ On Windows PowerShell:
 6. Update `Last synced: <sha>` at the top of `UPSTREAM.md` to the full 40-character commit SHA of `<new-upstream-commit>` (`git rev-parse <new-upstream-ref>^{commit}`).
 7. Review `git status` and `git diff`, run project checks, and commit the result manually.
 
+## Branding and durable sessions
+
+Both sync scripts and the weekly workflow run `node scripts/rebrand-flywheel.mjs`. After manual conflict resolution, rerun it and then run `node scripts/rebrand-flywheel.mjs --check`. The pass skips unmerged files, upstream attribution, mobile app promotion, T3 services and compatibility identifiers. Review new product names and service exceptions. When translated source text changes, regenerate the affected GT catalogs, keep the previous key order, transfer translations to the new message hashes and run `vp run i18n:check`.
+
+Decision: Initialize `flywheel_runs` idempotently in the environment’s existing SQLite database. Why: Flywheel can use T3’s database lifecycle and command receipts without reserving a number in upstream’s migration sequence.
+
+Keep the server service registered in the production orchestration layer and the guarded session RPCs in sync with the client runtime. The shared controller owns continuation decisions. The web store caches server snapshots and keeps local defaults.
+
 ## Files where conflicts are likely
 
 - `apps/web/src/components/chat/ChatComposer.tsx`: Flywheel session button beside the model picker, session configuration tray above the composer, and Promptmaxxing wand button.
 - `apps/web/src/components/chat/useComposerSend.ts`: Attaching the Flywheel session contract on initial message send.
 - `apps/web/src/components/chat/ThreadDetailsPanel.tsx`: Rendering the Flywheel live run card in the thread details side panel.
 - `apps/web/src/components/chat/threadDetailsItems.ts`: Registering the Flywheel section item in thread details.
-- `apps/web/src/routes/_chat.tsx`: Mounting the app-wide Flywheel autopilot controller.
+- `apps/web/src/routes/_chat.tsx`: Mounting the Flywheel environment subscriptions.
 - `vite.config.ts`: Lint configuration excluding `apps/web/src/flywheel` from translation lint rules.
 - `apps/desktop/` identity files: Application ID (`com.tusharshaji.flywheel`), `flywheel://` URL scheme, `~/.flywheel` (`FLYWHEEL_HOME`) data path, separate Electron profile folder, and the `flywheel` CLI launcher name.
 - `scripts/build-desktop-artifact.ts`: Desktop installer packaging, app identity metadata and Flywheel branding.

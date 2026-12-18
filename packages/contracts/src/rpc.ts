@@ -49,6 +49,7 @@ import {
   ChatGptHandoffState,
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
+import { FlywheelMutation, FlywheelSession, FlywheelError } from "./flywheel.ts";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
@@ -692,6 +693,8 @@ export const WS_METHODS = {
   workflowsSaveDefinition: "workflows.saveDefinition",
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
+  flywheelSubscribe: "flywheel.subscribe",
+  flywheelMutate: "flywheel.mutate",
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
@@ -2602,6 +2605,18 @@ const WsWorkflowsDeleteDefinitionRpc = Rpc.make(WS_METHODS.workflowsDeleteDefini
   error: EnvironmentAuthorizationError,
 });
 
+const WsFlywheelSubscribeRpc = Rpc.make(WS_METHODS.flywheelSubscribe, {
+  payload: Schema.Struct({ threadId: Schema.optionalKey(ThreadId) }),
+  success: Schema.Array(FlywheelSession),
+  error: Schema.Union([FlywheelError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+const WsFlywheelMutateRpc = Rpc.make(WS_METHODS.flywheelMutate, {
+  payload: FlywheelMutation,
+  success: Schema.NullOr(FlywheelSession),
+  error: Schema.Union([FlywheelError, EnvironmentAuthorizationError]),
+});
+export const FlywheelRpcGroup = RpcGroup.make(WsFlywheelSubscribeRpc, WsFlywheelMutateRpc);
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2794,6 +2809,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsGetDefinitionRpc,
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
+  WsFlywheelSubscribeRpc,
+  WsFlywheelMutateRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as FileSystem from "effect/FileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -68,11 +69,16 @@ const layerElectronTheme = Layer.succeed(ElectronTheme.ElectronTheme, {
   onUpdated: () => Effect.void,
 });
 
-function layerElectronWindow(destroyAll: Effect.Effect<void> = Effect.void) {
+function layerElectronWindow(
+  destroyAll: Effect.Effect<void> = Effect.void,
+  currentMainOrFirst: ElectronWindow.ElectronWindow["Service"]["currentMainOrFirst"] = Effect.die(
+    "unexpected current window read",
+  ),
+) {
   return Layer.succeed(ElectronWindow.ElectronWindow, {
     create: () => Effect.die("unexpected window creation"),
     main: Effect.die("unexpected main window read"),
-    currentMainOrFirst: Effect.die("unexpected current window read"),
+    currentMainOrFirst,
     focusedMainOrFirst: Effect.die("unexpected focused window read"),
     setMain: () => Effect.void,
     clearMain: () => Effect.void,
@@ -113,6 +119,48 @@ function layerDesktopWindow(
 }
 
 describe("DesktopLifecycle", () => {
+  it.effect("keeps the server alive after the last window closes until Flywheel stops", () =>
+    Effect.gen(function* () {
+      const appListeners = new Map<string, (...args: readonly unknown[]) => void>();
+      const checked = yield* Deferred.make<void>();
+      const quit = yield* Deferred.make<void>();
+      let active = true;
+      const services = Layer.mergeAll(
+        layerElectronApp(appListeners, Deferred.succeed(quit, undefined).pipe(Effect.asVoid)),
+        layerElectronTheme,
+        layerElectronWindow(Effect.void, Effect.succeedNone),
+        layerDesktopWindow(),
+        Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+          platform: "win32",
+          isDevelopment: false,
+          appImagePath: Option.none(),
+          stateDir: "test",
+        } as DesktopEnvironment.DesktopEnvironment["Service"]),
+        FileSystem.layerNoop({
+          exists: (file) =>
+            Effect.gen(function* () {
+              assert.equal(file, "test/flywheel.active");
+              const running = active;
+              yield* Deferred.succeed(checked, undefined);
+              return running;
+            }),
+        }),
+        DesktopShutdown.layer,
+        DesktopState.layer,
+      );
+      yield* Effect.gen(function* () {
+        const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+        yield* lifecycle.register;
+        appListeners.get("window-all-closed")?.();
+        yield* Deferred.await(checked);
+        assert.isFalse(yield* Deferred.isDone(quit));
+        active = false;
+        yield* TestClock.adjust("5 seconds");
+        yield* Deferred.await(quit);
+      }).pipe(Effect.provide(DesktopLifecycle.layer.pipe(Layer.provideMerge(services))));
+    }),
+  );
+
   it.effect.each(["darwin"] satisfies ReadonlyArray<NodeJS.Platform>)(
     "lets the updater's quit event proceed on %s",
     (platform) => {

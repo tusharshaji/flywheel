@@ -1,3 +1,7 @@
+import { detectWorkspace } from "./detectWorkspace";
+import { applyAction } from "@t3tools/shared/flywheel/actions";
+import { sampleBalance, sampleUsage } from "@t3tools/shared/flywheel/summary";
+import { advanceFlywheel, rollbackIteration } from "./flywheelEngine";
 import {
   blocksCompletion,
   collectChecks,
@@ -13,6 +17,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  flywheelTurnModes,
   buildBriefSections,
   buildContinuationPrompt,
   buildFlywheelContract,
@@ -43,12 +48,28 @@ import {
   withPromptUpdate,
   withStatus,
   type FlywheelRun,
-} from "./flywheelStore";
+} from "@t3tools/shared/flywheel/run";
 
 const selection = (instanceId: string, model: string) =>
   ({ instanceId: instanceId as ProviderInstanceId, model }) as ModelSelection;
 const codex = selection("codex", "gpt-6.3-astra");
 const claude = selection("claudeAgent", "claude-opus-5-5");
+
+it.each([
+  ["claude-haiku-4-5", 0],
+  ["claude_sonnet_5_5", 1],
+  ["Claude Opus 5.5", 2],
+  ["gpt-5-codex-mini", 0],
+  ["gpt_6_luna", 0],
+  ["gpt-5.3-codex-spark", 0],
+  ["gpt-6.2-sol", 1],
+  ["GPT_6_3_ASTRA", 2],
+  ["gemini-4-carbon", 0],
+  ["antigravity:gemini_4_hydrogen", 0],
+  ["Gemini 4 Neon", 2],
+  ["gemini_3_flash_lite", 0],
+  ["gemini-3-pro", 2],
+] as const)("classifies %s", (name, tier) => expect(modelTier(name)).toBe(tier));
 
 describe("flywheel profiles and briefs", () => {
   it.each([
@@ -257,12 +278,12 @@ describe("reserve routing", () => {
   it("keeps the lead above its reserves and conserves near them", () => {
     readings.set("codex", { session: 60, weekly: 80, unknown: false });
     expect(decideReserveRoute(base)).toEqual({ kind: "keep", lowEffort: false });
-    readings.set("codex", { session: 24, weekly: 80, unknown: false });
+    readings.set("codex", { session: 14, weekly: 80, unknown: false });
     expect(decideReserveRoute(base)).toEqual({ kind: "keep", lowEffort: true });
   });
 
   it("switches to a model with separate room when the five-hour window hits its reserve", () => {
-    readings.set("codex", { session: 13, weekly: 82, unknown: false });
+    readings.set("codex", { session: 10, weekly: 82, unknown: false });
     readings.set("claudeAgent", { session: 100, weekly: 89, unknown: false });
     const decision = decideReserveRoute(base);
     expect(decision.kind).toBe("switch");
@@ -457,7 +478,7 @@ describe("editing the prompt mid-run", () => {
 describe("usage balancing", () => {
   const antigravity = selection("antigravity", "gemini-4-neon");
   const now = Date.parse("2026-12-17T00:00:00Z");
-  const reserves = DEFAULT_FLYWHEEL_CONFIG.reserves;
+  const reserves = { ...DEFAULT_FLYWHEEL_CONFIG.reserves, sessionPercent: 20 };
   const readings = (map: Record<string, QuotaReading>) => (s: ModelSelection) =>
     map[s.instanceId] ?? { session: null, weekly: null, unknown: true };
   const left = (session: number, weekly: number, sessionResetsAt: number | null = null) => ({
@@ -555,6 +576,23 @@ describe("iteration evidence", () => {
       input,
       exitCode,
     });
+    const scoped = collectChecks(
+      [],
+      [
+        command("a", "pnpm test foo.test.ts", 1),
+        command("b", "pnpm test bar.test.ts"),
+        { type: "file_change" },
+        command("c", "pnpm typecheck", 1),
+        command("d", "cd other; pnpm test foo", 1),
+        command("e", "pnpm test:unit foo", 1),
+      ],
+    );
+    expect(collectChecks(scoped, [command("f", "pnpm test")]).map((c) => c.id)).toEqual([
+      "f",
+      "e",
+      "d",
+      "c",
+    ]);
     const failed = collectChecks([], [command("1", "cd apps/web; pnpm test private.ts", 1)]);
     const unrelated = collectChecks(failed, [
       { type: "file_change" },
@@ -609,5 +647,292 @@ describe("iteration evidence", () => {
     expect(
       continuationReason({ resume: true, updated: false, status: "complete", detail: null }),
     ).toBe("Session resumed.");
+  });
+});
+
+it("suggests checks only from recognized repo facts", () => {
+  expect(
+    detectWorkspace(
+      '{"packageManager":"pnpm@10","scripts":{"test":"vitest","typecheck":"tsc","unsafe":"unsafe"}}',
+    ),
+  ).toEqual({ manager: "pnpm", scripts: ["test", "typecheck"], suggestion: "pnpm run test" });
+  expect(detectWorkspace("{broken", "test: deps")).toMatchObject({ suggestion: "make test" });
+  expect(detectWorkspace(undefined, undefined, "")).toMatchObject({
+    suggestion: "python -m pytest",
+  });
+  expect(detectWorkspace()).toMatchObject({ suggestion: null });
+});
+
+describe("headless autopilot", () => {
+  const initial = {
+    ...baseRun,
+    startMessageId: "first",
+    maxIterations: 0,
+    config: DEFAULT_FLYWHEEL_CONFIG,
+  };
+  function step(
+    run: FlywheelRun,
+    text = "FLYWHEEL: continue",
+    options: {
+      gate?: { passed: boolean; tail: string };
+      limit?: boolean;
+      codexLeft?: number | null;
+      interrupted?: boolean;
+      human?: boolean;
+      fail?: boolean;
+      remaining?: number;
+      anchor?: string;
+    } = {},
+  ) {
+    const n = run.iteration;
+    const anchor =
+      options.anchor ?? (n === 1 ? "first" : `flywheel:${run.threadId}:${run.startedAt}:${n}`);
+    const projection = {
+      messages: [
+        { id: anchor, role: "user", createdBy: "user", text: "", streaming: false },
+        {
+          id: "reply" + n,
+          role: options.human ? "user" : "assistant",
+          createdBy: "user",
+          text,
+          streaming: false,
+          runId: "run" + n,
+        },
+      ],
+      runs:
+        options.limit || options.interrupted
+          ? [
+              {
+                id: "run" + n,
+                userMessageId: anchor,
+                status: options.limit ? "failed" : "interrupted",
+              },
+            ]
+          : [],
+      turnItems: options.fail
+        ? Array.from({ length: n }, (_, i) => ({
+            id: "c" + (i + 1),
+            runId: "run" + (i + 1),
+            type: "command_execution",
+            input: "pnpm test",
+            exitCode: 1,
+          }))
+        : [],
+    };
+    if (options.limit) projection.messages.pop();
+    const available = [
+      ["codex", "gpt-6.3-astra"],
+      ["antigravity", "gemini-4-carbon", "gemini-4-neon"],
+      ["claudeAgent", "claude-sonnet-5-5", "claude-opus-5-5"],
+    ].map(([instanceId, ...models]) => ({
+      instanceId,
+      displayName: instanceId,
+      isAvailable: true,
+      enabled: true,
+      models: models.map((slug) => ({ slug, name: slug })),
+    })) as unknown as Parameters<typeof advanceFlywheel>[3];
+    return advanceFlywheel(
+      run,
+      projection as unknown as Parameters<typeof advanceFlywheel>[1],
+      "full-access",
+      options.limit || options.codexLeft !== undefined ? available : [],
+      [],
+      [],
+      (s) => ({
+        session:
+          s.instanceId === "codex" && options.codexLeft !== undefined
+            ? options.codexLeft
+            : (options.remaining ?? (s.instanceId === "claudeAgent" ? 70 : 90)),
+        weekly: null,
+        unknown: false,
+      }),
+      options.gate,
+      options.limit ? { resetAt: null } : undefined,
+    );
+  }
+  it("hands off Astra to Opus at 10%, excluding even pinned Codex roles until a full refill", () => {
+    const pinned = {
+      ...initial,
+      config: {
+        ...initial.config,
+        roles: initial.config.roles.map((role) => ({ ...role, model: codex })),
+      },
+    };
+    const first = step(
+      { ...pinned, reserveRunId: "run1" },
+      "Verified the migration. Next, run the tests.",
+      { codexLeft: 10, interrupted: true },
+    );
+    expect(first.turn?.modelSelection).toEqual(claude);
+    expect(first.turn?.message.text).toContain("Verified the migration");
+    expect(first.run.reserveHolds).toEqual([codex]);
+    expect(first.run.teamBrief).not.toContain('"providerInstanceId":"codex"');
+    expect(first.run.teamBrief).toContain("claudeAgent");
+    expect(first.run.teamBrief).toContain("antigravity");
+    const partial = step(first.run, undefined, { codexLeft: 99 });
+    expect(partial.run.reserveHolds).toEqual([codex]);
+    expect(JSON.stringify(partial.run.subagentModels)).not.toContain("codex");
+    const missing = step(partial.run, undefined, { codexLeft: null });
+    expect(missing.run.reserveHolds).toEqual([codex]);
+    const full = step(missing.run, undefined, { codexLeft: 100 });
+    expect(full.run.reserveHolds).toEqual([]);
+    expect(full.run.teamBrief).toContain("codex");
+    expect(full.run.events.some((event) => event.title === "Five-hour quota refilled")).toBe(true);
+    expect(step(initial, undefined, { codexLeft: 11 }).run.lead).toEqual(codex);
+    expect(step(initial, undefined, { codexLeft: 10, interrupted: true }).run.status).toBe(
+      "paused",
+    );
+    const downgraded = {
+      ...initial,
+      config: { ...initial.config, fallbacks: [selection("claudeAgent", "claude-sonnet-5-5")] },
+    };
+    expect(step(downgraded, undefined, { codexLeft: 10 }).run.status).toBe("paused");
+  });
+  it("fails over without a reply despite stale quota, then avoids bouncing back to exhausted providers", () => {
+    const limited = { limit: true };
+    const first = step(initial, "", limited);
+    expect(first.turn?.modelSelection.model).toBe("gemini-4-neon");
+    expect(first.turn?.message.text).toContain("usage limit");
+    const second = step(first.run, "", limited);
+    expect(second.turn?.modelSelection.model).toBe("claude-opus-5-5");
+    expect(step(second.run, "", limited).run.status).toBe("paused");
+    expect(
+      step({ ...initial, config: { ...initial.config, fallbacks: [claude] } }, "", limited).turn
+        ?.modelSelection,
+    ).toEqual(claude);
+    expect(
+      step(
+        {
+          ...initial,
+          config: { ...initial.config, reserves: { ...initial.config.reserves, onReserve: "ask" } },
+        },
+        "",
+        limited,
+      ).run.status,
+    ).toBe("awaitingApproval");
+  });
+  it("honors approval without forgetting the exhausted provider or losing the objective", () => {
+    const ask = {
+      ...initial,
+      config: {
+        ...initial.config,
+        reserves: { ...initial.config.reserves, onReserve: "ask" as const },
+      },
+    };
+    const pending = step(ask, "", { limit: true }).run;
+    const approved = step(applyAction(pending, { type: "approve" }));
+    expect(approved.turn?.modelSelection.model).toBe("gemini-4-neon");
+    expect(approved.turn?.message.text).toContain(JSON.stringify(ask.objective));
+    expect(step(approved.run, "", { limit: true }).run.pendingSwitch?.model).toBe(
+      "claude-opus-5-5",
+    );
+    expect(step(initial, "", { limit: true, remaining: 1 }).run.status).toBe("paused");
+  });
+  it("enforces Consult on first send and every switch and restores Build", () => {
+    const modes = { runtimeMode: "approval-required", interactionMode: "plan" };
+    expect(flywheelTurnModes("consult", "full-access")).toEqual(modes);
+    const consult = step(withAutonomy({ ...initial, buildRuntimeMode: "auto" }, "consult"));
+    expect(consult.turn).toMatchObject(modes);
+    expect(consult.turn?.message.text).toContain('interactionMode: "plan"');
+    expect(step(consult.run).turn).toMatchObject(modes);
+    expect(step(withAutonomy(consult.run, "build")).turn).toMatchObject({
+      interactionMode: "default",
+      runtimeMode: "auto",
+    });
+  });
+  it("gates Build completion, retries failures with evidence, and pauses at four", () => {
+    const run = { ...initial, config: { ...initial.config, verificationCommand: "pnpm test" } };
+    const complete = "FLYWHEEL: complete";
+    expect(step(run, complete)).toMatchObject({ verify: "pnpm test", turn: undefined });
+    expect(step({ ...run, autonomy: "consult" }, complete).run.status).toBe("ended");
+    const gate = { passed: false, tail: "assertion failed" };
+    const failed = step(run, complete, { gate });
+    expect(failed.turn?.message.text).toContain(gate.tail);
+    expect(failed.run.checks?.[0]?.result).toBe("failed");
+    expect(step({ ...run, gateFailures: 3 }, complete, { gate }).run.status).toBe("paused");
+    const passed = step(failed.run, complete, { gate: { passed: true, tail: "" } });
+    expect(passed.run.status).toBe("ended");
+    expect(passed.run.checks?.[0]?.result).toBe("passed");
+  });
+  it("dispatches once per prompt and rolls back unsent changes", () => {
+    const before = { ...initial, pendingNote: "keep this", teamBrief: "old", lowEffort: true };
+    const next = step(before);
+    expect(next.turn?.message.text).toContain("keep this");
+    expect(step(next.run, "FLYWHEEL: continue", { anchor: "first" }).turn).toBeUndefined();
+    expect(step(before).turn?.commandId).toBe(next.turn?.commandId);
+    const changed = { ...next.run, lead: claude };
+    expect(rollbackIteration(changed, before, changed)).toMatchObject({
+      status: "paused",
+      iteration: 1,
+      pendingNote: "keep this",
+      teamBrief: "old",
+      lowEffort: true,
+      lead: codex,
+    });
+  });
+  it("pauses at two missing statuses or four consecutive failures", () => {
+    const once = step(initial, "no marker");
+    expect(once.turn).toBeDefined();
+    expect(step(once.run, "no marker").run.status).toBe("paused");
+    let run: FlywheelRun = initial;
+    for (let i = 1; i <= 4; i++) {
+      run = step(run, undefined, { fail: true }).run;
+      expect(run.status).toBe(i === 4 ? "paused" : "running");
+    }
+  });
+  it.each(["stale", "failed"] as const)("blocks completion with %s evidence", (result) => {
+    const next = step(
+      { ...initial, checks: [{ id: "c", name: "test", result }] },
+      "FLYWHEEL: complete",
+    );
+    expect(next.run.status).toBe("paused");
+    expect(next.run.statusDetail).toContain(result === "failed" ? "Review failed" : "outdated");
+  });
+  it("requires sign-off and lets a human resume either pause", () => {
+    const review = step({ ...initial, objective: "- [ ] Done" }, "FLYWHEEL: complete").run;
+    expect(review.awaitingAcceptance).toBe(true);
+    expect(acceptRun(review, review, new Set(["0"])).status).toBe("ended");
+    expect(step(resumeRunForWork(review)).turn).toBeDefined();
+    const human = step(initial, "stop", { human: true }).run;
+    expect(human.status).toBe("paused");
+    expect(step(resumeRunForWork(human), "stop", { human: true }).turn).toBeDefined();
+  });
+  it("pauses at per-provider spend independent of reserves and preserves spend across resets", () => {
+    const before = sampleBalance(undefined, 90, 100);
+    const session = sampleBalance(before, 83, 100);
+    expect(sampleBalance(session, null)).toEqual(session);
+    expect(sampleBalance(session, 97, 200).spent).toBe(10);
+    const run = {
+      ...initial,
+      summary: { ...sampleUsage(initial, [], []), quota: { codex: { session, weekly: before } } },
+      config: { ...initial.config, maxQuotaSpend: 7 },
+    };
+    const paused = step(run);
+    expect(paused.run.statusDetail).toContain("7%");
+    expect(paused.run.status).toBe("paused");
+    expect(paused.turn).toBeUndefined();
+    expect(step({ ...run, config: initial.config }).turn).toBeDefined();
+  });
+  it("isolates concurrent threads and logs recovery", () => {
+    const a = step(initial, undefined, { remaining: 13 }).run;
+    const b = step(
+      {
+        ...initial,
+        threadId: ThreadId.make("b"),
+        config: {
+          ...initial.config,
+          reserves: { ...initial.config.reserves, reduceEffort: false },
+        },
+      },
+      undefined,
+      { remaining: 13 },
+    ).run;
+    expect(a.lowEffort).toBe(true);
+    expect(b.lowEffort).toBe(false);
+    const recovered = step(a).run;
+    expect(recovered.lowEffort).toBe(false);
+    expect(
+      recovered.events.some((event) => event.title === "Restored normal reasoning effort"),
+    ).toBe(true);
   });
 });

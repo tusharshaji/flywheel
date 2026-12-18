@@ -1,0 +1,518 @@
+import {
+  CommandId,
+  WS_METHODS,
+  FlywheelError,
+  FlywheelSession,
+  type FlywheelMutation,
+  type ModelSelection,
+  type ThreadId,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts";
+import * as FileSystem from "effect/FileSystem";
+import * as Semaphore from "effect/Semaphore";
+import { ServerConfig } from "../config.ts";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { advanceFlywheel, rollbackIteration } from "@t3tools/shared/flywheel/flywheelEngine";
+import { applyAction } from "@t3tools/shared/flywheel/actions";
+import { sampleUsage } from "@t3tools/shared/flywheel/summary";
+import { routingEntries } from "@t3tools/shared/flywheel/providers";
+import { readQuota, reserveHolds, providerHeld } from "@t3tools/shared/flywheel/flywheelQuota";
+import { decodeFlywheelConfig } from "@t3tools/shared/flywheel/flywheelModel";
+import { withEvent, withStatus, type FlywheelRun } from "@t3tools/shared/flywheel/run";
+import { DispatchModeLimit } from "./DispatchModeLimit.ts";
+import { ThreadManagementService } from "./ThreadManagementService.ts";
+import { OrchestratorV2 } from "./Orchestrator.ts";
+import { ProjectStoreV2 } from "./ProjectStore.ts";
+import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
+import { UsageLimitSources } from "../usage/UsageLimitSources.ts";
+import { Scheduler } from "../scheduling/Scheduler.ts";
+import { forkParked } from "../serverActivation.ts";
+import { verifyWorkspace } from "./FlywheelVerification.ts";
+
+const decode = Schema.decodeUnknownSync(Schema.fromJsonString(FlywheelSession));
+const encode = Schema.encodeSync(Schema.fromJsonString(FlywheelSession));
+const failure = (message: string) => new FlywheelError({ message });
+const busy = (shell: OrchestrationV2ThreadShell) =>
+  shell.activeRunId != null ||
+  shell.activityRunStatus != null ||
+  ["preparing", "queued", "starting", "running", "waiting"].includes(shell.status) ||
+  shell.pendingRuntimeRequest != null ||
+  (shell.runningSubagentCount ?? 0) > 0 ||
+  backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? []);
+
+export const make = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const threads = yield* ThreadManagementService;
+  const projects = yield* ProjectStoreV2;
+  const providers = yield* ProviderRegistry;
+  const limits = yield* UsageLimitSources;
+  const events = yield* OrchestratorV2;
+  // Background usage polling normally needs a connected client lease. Share a bounded
+  // refresh between autonomous sessions, outside the per-thread command lock.
+  const refreshUsage = yield* Effect.cachedWithTTL(
+    Effect.all([limits.refresh, providers.refreshUsageLimits()], {
+      concurrency: "unbounded",
+      discard: true,
+    }).pipe(Effect.timeout("5 seconds"), Effect.ignore),
+    "30 seconds",
+  );
+  const locks = yield* KeyedLock.make<ThreadId>();
+  const changes = yield* PubSub.sliding<void>(1);
+  const dirty = new Set<ThreadId>();
+  const active = new Set<ThreadId>();
+  const inFlight = new Set<ThreadId>();
+  yield* sql`CREATE TABLE IF NOT EXISTS flywheel_runs (
+ thread_id TEXT PRIMARY KEY, state TEXT NOT NULL, status TEXT NOT NULL, started_at INTEGER NOT NULL, staged TEXT
+ )`;
+  const initial = yield* sql<{
+    thread_id: ThreadId;
+  }>`SELECT thread_id FROM flywheel_runs WHERE status='running'`;
+  for (const row of initial) {
+    active.add(row.thread_id);
+    dirty.add(row.thread_id);
+  }
+  const config = yield* Effect.serviceOption(ServerConfig);
+  const fs = yield* Effect.serviceOption(FileSystem.FileSystem);
+  const markerLock = yield* Semaphore.make(1);
+  // Electron can check this hint on last-window close without opening the server database.
+  const syncDesktop = markerLock.withPermit(
+    Effect.gen(function* () {
+      if (Option.isNone(config) || config.value.mode !== "desktop" || Option.isNone(fs)) return;
+      const file = config.value.stateDir + "/flywheel.active";
+      if (active.size) yield* fs.value.writeFileString(file, "running");
+      else yield* fs.value.remove(file, { force: true });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("Could not update Flywheel desktop activity", { error }),
+      ),
+    ),
+  );
+  yield* syncDesktop;
+  const list = Effect.fn("Flywheel.list")(
+    function* (threadId: ThreadId | undefined) {
+      if (threadId) {
+        const rows = yield* sql<{
+          state: string;
+        }>`SELECT state FROM flywheel_runs WHERE thread_id=${threadId}`;
+        return rows.map((row) => decode(row.state));
+      }
+      const rows = yield* sql<{
+        state: string;
+      }>`SELECT state FROM flywheel_runs WHERE status!='ended' OR thread_id IN
+ (SELECT thread_id FROM flywheel_runs WHERE status='ended' ORDER BY started_at DESC LIMIT 20) ORDER BY started_at DESC`;
+      return rows.map((row) => decode(row.state));
+    },
+    Effect.mapError(() => failure("Could not load Flywheel sessions.")),
+  );
+  const read = Effect.fn("Flywheel.read")(function* (id: ThreadId) {
+    const [row] = yield* sql<{
+      state: string;
+      staged: string | null;
+    }>`SELECT state,staged FROM flywheel_runs WHERE thread_id=${id}`;
+    if (!row) return null;
+    const current = decode(row.state);
+    if (!row.staged) return current;
+    // The command receipt and message commit together. Reconcile a crash between dispatch and saving the next iteration.
+    const staged = decode(row.staged);
+    const records = yield* threads.getThreadRecords(id, ["messages"]);
+    const key = `flywheel:${id}:${staged.startedAt}:${staged.iteration}`;
+    const recovered = records.messages.some((m) => m.id === key) ? staged : current;
+    yield* save(recovered);
+    return recovered;
+  });
+  const save = Effect.fn("Flywheel.save")(function* (run: FlywheelRun) {
+    yield* sql`INSERT INTO flywheel_runs(thread_id,state,status,started_at,staged) VALUES (${run.threadId},${encode(run)},${run.status},${run.startedAt},NULL)
+ ON CONFLICT(thread_id) DO UPDATE SET state=excluded.state,status=excluded.status,started_at=excluded.started_at,staged=NULL`;
+    const wasActive = active.size > 0;
+    if (run.status === "running") active.add(run.threadId);
+    else active.delete(run.threadId);
+    if (wasActive !== active.size > 0) yield* syncDesktop;
+    yield* PubSub.publish(changes, undefined);
+  });
+  const mutate = Effect.fn("Flywheel.mutate")(
+    function* (input: FlywheelMutation) {
+      const { threadId: id, action } = input;
+      const current = yield* read(id);
+      if (action.type === "start" || action.type === "import") {
+        if (current && (action.type === "import" || current.startedAt === input.startedAt))
+          return current;
+        if (current && current.status !== "ended")
+          return yield* failure("This thread already has a session.");
+        const run = action.run;
+        if (run.threadId !== id || run.startedAt !== input.startedAt)
+          return yield* failure("Invalid session identity.");
+        const shell = yield* threads.getThreadShell(id);
+        if (!shell) return yield* failure("Thread unavailable.");
+        const decoded = decodeFlywheelConfig(run.config);
+        const config = action.type === "import" ? { ...decoded, verificationCommand: "" } : decoded;
+        const next = {
+          ...run,
+          summary: sampleUsage(run, yield* providers.getProviders, yield* limits.current),
+          config,
+          autonomy: run.autonomy ?? config.autonomy,
+          buildRuntimeMode: run.buildRuntimeMode ?? shell.runtimeMode,
+        };
+        yield* save(next);
+        dirty.add(id);
+        return next;
+      }
+      if (!current || current.startedAt !== input.startedAt)
+        return yield* failure("Session changed. Refresh and try again.");
+      if (action.type === "clear") {
+        if (current.status !== "ended")
+          return yield* failure("Stop the session before clearing it.");
+        yield* sql`DELETE FROM flywheel_runs WHERE thread_id=${id}`;
+        yield* PubSub.publish(changes, undefined);
+        return null;
+      }
+      let next = applyAction(current, action);
+      if (
+        next !== current &&
+        (next.lead.instanceId !== current.lead.instanceId || action.type === "stop")
+      ) {
+        const records =
+          action.type === "stop"
+            ? yield* threads.getThreadRecords(id, ["messages", "runs", "subagents"])
+            : undefined;
+        next = {
+          ...next,
+          summary: sampleUsage(next, yield* providers.getProviders, yield* limits.current, records),
+        };
+      }
+      if (next !== current) {
+        yield* save(next);
+        dirty.add(id);
+      }
+      return next;
+    },
+    (effect, input) => locks.withLock(input.threadId, effect),
+    Effect.mapError((error) =>
+      error._tag === "FlywheelError" ? error : failure("Could not update Flywheel."),
+    ),
+  );
+
+  const blockedForDelegation = Effect.fn("Flywheel.blockedForDelegation")(function* (
+    parent: ThreadId,
+    target: ModelSelection,
+  ) {
+    let id: ThreadId | null = parent;
+    const visited = new Set<ThreadId>();
+    while (id && !visited.has(id)) {
+      const threadId: ThreadId = id;
+      visited.add(threadId);
+      const blocked = yield* locks.withLock(
+        threadId,
+        Effect.gen(function* () {
+          const run = yield* read(threadId);
+          if (!run || run.status === "ended") return false;
+          const snapshots = yield* providers.getProviders;
+          const sources = yield* limits.current;
+          const floor = decodeFlywheelConfig(run.config).reserves.sessionPercent;
+          const holds = reserveHolds(
+            run.reserveHolds ?? [],
+            [run.lead, target],
+            floor,
+            (selection) => readQuota(selection, snapshots, sources),
+          );
+          if (
+            holds.length !== (run.reserveHolds?.length ?? 0) ||
+            holds.some((entry, index) => entry.instanceId !== run.reserveHolds?.[index]?.instanceId)
+          ) {
+            yield* save({ ...run, reserveHolds: holds });
+            dirty.add(threadId);
+          }
+          const hardLimit = run.limitedProviders?.[target.instanceId];
+          return (
+            hardLimit === null ||
+            (hardLimit !== undefined && hardLimit > (yield* Clock.currentTimeMillis)) ||
+            providerHeld(holds, target.instanceId, snapshots)
+          );
+        }),
+      );
+      if (blocked) return true;
+      const shell = yield* threads.getThreadShell(threadId);
+      id = shell?.lineage.relationshipToParent === "subagent" ? shell.lineage.parentThreadId : null;
+    }
+    return false;
+  });
+
+  // Interrupt only the exact Flywheel turn. Another user turn may have started
+  // between the meter update and this check. Never stop it or replay its work.
+  const pauseAtReserve = Effect.fn("Flywheel.pauseAtReserve")(function* (
+    live: FlywheelRun,
+    shell: OrchestrationV2ThreadShell,
+  ) {
+    const runId = shell.activeRunId;
+    if (!runId || shell.status !== "running" || shell.pendingRuntimeRequest || live.resumeRequested)
+      return;
+    const snapshots = yield* providers.getProviders;
+    const sources = yield* limits.current;
+    const config = decodeFlywheelConfig(live.config);
+    const holds = reserveHolds(
+      live.reserveHolds ?? [],
+      [live.lead],
+      config.reserves.sessionPercent,
+      (selection) => readQuota(selection, snapshots, sources),
+    );
+    if (!providerHeld(holds, live.lead.instanceId, snapshots)) return;
+    const { runs } = yield* threads.getThreadRecords(live.threadId, ["runs"], { runIds: [runId] });
+    const prompt =
+      live.iteration === 1
+        ? live.startMessageId
+        : `flywheel:${live.threadId}:${live.startedAt}:${live.iteration}`;
+    const current = runs.find((candidate) => candidate.id === runId);
+    if (
+      !current ||
+      current.userMessageId !== prompt ||
+      current.providerInstanceId !== live.lead.instanceId
+    )
+      return;
+    const commandId = CommandId.make(`flywheel:reserve:${runId}`);
+    if (live.reserveRunId === runId && (yield* threads.hasReceipt(commandId))) return;
+    if (live.reserveRunId !== runId)
+      yield* save(
+        withEvent(
+          { ...live, reserveHolds: holds, reserveRunId: runId },
+          "Preparing context handoff",
+          `${live.lead.instanceId} reached its five-hour reserve. New delegations are blocked until the window refills.`,
+        ),
+      );
+    yield* threads.dispatch({
+      type: "run.interrupt",
+      threadId: live.threadId,
+      commandId,
+      runId,
+      reason: "Flywheel five-hour reserve reached",
+    });
+  });
+  const advance = Effect.fn("Flywheel.advance")(function* (
+    id: ThreadId,
+    gate?: { passed: boolean; tail: string; state: string; cwd: string },
+  ) {
+    const live = yield* read(id);
+    if (!live || live.status !== "running") return;
+    const shell = yield* threads.getThreadShell(id);
+    if (!shell || shell.archivedAt !== null || shell.settledOverride === "settled") {
+      yield* save(
+        withStatus({ ...live, statusDetail: "Thread unavailable or settled." }, "paused"),
+      );
+      return;
+    }
+    if (busy(shell)) {
+      yield* pauseAtReserve(live, shell);
+      return;
+    }
+    const limited = shell.status === "failed" && shell.lastErrorClass === "usage_limit";
+    const resetAt = Date.parse(shell.usageLimitResetAt ?? "");
+    if (yield* threads.hasUnsettledCheckpointCapture(id)) {
+      dirty.add(id);
+      return;
+    }
+    const projection = yield* threads.getThreadRecords(id, [
+      "messages",
+      "runs",
+      "turnItems",
+      "subagents",
+    ]);
+    const snapshots = yield* Effect.filter(yield* providers.getProviders, (provider) =>
+      threads.isProviderInstanceEnabledForProject({
+        projectId: shell.projectId,
+        instanceId: provider.instanceId,
+      }),
+    );
+    const sources = yield* limits.current;
+    if (
+      gate &&
+      (gate.state !== encode(live) ||
+        gate.cwd !==
+          (shell.worktreePath ??
+            Option.getOrUndefined(yield* projects.get(shell.projectId))?.workspaceRoot))
+    ) {
+      dirty.add(id);
+      return;
+    }
+    const measured = { ...live, summary: sampleUsage(live, snapshots, sources, projection) };
+    const result = advanceFlywheel(
+      measured,
+      projection,
+      shell.runtimeMode,
+      routingEntries(snapshots),
+      snapshots,
+      sources,
+      undefined,
+      gate,
+      limited ? { resetAt: Number.isFinite(resetAt) ? resetAt : null } : undefined,
+    );
+    if (result.verify) {
+      const project = yield* projects.get(shell.projectId);
+      const cwd = shell.worktreePath ?? Option.getOrUndefined(project)?.workspaceRoot;
+      if (!cwd) {
+        yield* save(
+          withStatus({ ...live, statusDetail: "Verification workspace unavailable." }, "paused"),
+        );
+        return;
+      }
+      return { script: result.verify, cwd, state: encode(live) };
+    }
+    if (result.run === measured) return;
+    const turn = result.turn;
+    if (!turn) {
+      yield* save(result.run);
+      return;
+    }
+    // Record the new provider's baseline before its first turn spends any quota.
+    const staged =
+      result.run.lead.instanceId === live.lead.instanceId
+        ? result.run
+        : {
+            ...result.run,
+            summary: sampleUsage(result.run, snapshots, sources, projection),
+          };
+    yield* sql`UPDATE flywheel_runs SET staged=${encode(staged)} WHERE thread_id=${id}`;
+    const sent = yield* Effect.gen(function* () {
+      if (shell.runtimeMode !== turn.runtimeMode)
+        yield* threads.dispatch({
+          type: "thread.runtime-mode.set",
+          threadId: id,
+          commandId: CommandId.make(turn.commandId + ":runtime"),
+          runtimeMode: turn.runtimeMode,
+        });
+      if (shell.interactionMode !== turn.interactionMode)
+        yield* threads.dispatch({
+          type: "thread.interaction-mode.set",
+          threadId: id,
+          commandId: CommandId.make(turn.commandId + ":interaction"),
+          interactionMode: turn.interactionMode,
+        });
+      yield* threads
+        .dispatch({
+          type: "message.dispatch",
+          threadId: id,
+          commandId: turn.commandId,
+          messageId: turn.message.messageId,
+          createdBy: "agent",
+          creationSource: "server",
+          text: turn.message.text,
+          attachments: [],
+          modelSelection: turn.modelSelection,
+          dispatchMode: { type: "start_immediately" },
+        })
+        .pipe(
+          Effect.provideService(DispatchModeLimit, {
+            runtimeMode: turn.runtimeMode,
+            interactionMode: turn.interactionMode,
+          }),
+        );
+    }).pipe(Effect.result);
+    yield* save(sent._tag === "Failure" ? rollbackIteration(result.run, live, result.run) : staged);
+  });
+  const tick = Effect.fn("Flywheel.tick")(function* (id: ThreadId) {
+    if (inFlight.has(id)) return;
+    inFlight.add(id);
+    yield* Effect.gen(function* () {
+      dirty.delete(id);
+      if (!active.has(id)) return;
+      yield* refreshUsage;
+      const request = yield* locks.withLock(id, advance(id));
+      if (!request) return;
+      const result = yield* verifyWorkspace(request.cwd, request.script);
+      yield* locks.withLock(id, advance(id, { ...request, ...result }));
+    }).pipe(Effect.ensuring(Effect.sync(() => inFlight.delete(id))));
+  });
+  const sweep = Effect.fn("Flywheel.sweep")(function* () {
+    yield* Effect.forEach(
+      [...dirty],
+      (id) =>
+        tick(id).pipe(
+          Effect.catchCause((cause) => {
+            dirty.add(id);
+            return Effect.logWarning("Flywheel iteration failed", { id, cause });
+          }),
+        ),
+      { concurrency: 8, discard: true },
+    );
+  });
+  const subscribe = (threadId?: ThreadId) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const subscription = yield* PubSub.subscribe(changes);
+        return Stream.concat(
+          Stream.fromEffect(list(threadId)),
+          Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => list(threadId))),
+        );
+      }),
+    );
+  const start = Effect.gen(function* () {
+    const scheduler = yield* Scheduler;
+    let nextSample = 0;
+    yield* forkParked(
+      Stream.runForEach(events.streamDomainEvents, (event) =>
+        Effect.sync(() => {
+          if (
+            active.has(event.threadId) &&
+            !event.type.startsWith("turn-item.") &&
+            !event.type.startsWith("message.")
+          )
+            dirty.add(event.threadId);
+        }),
+      ),
+    );
+    // A long verification must not hold the scheduler permit for unrelated threads.
+    const scope = yield* Effect.scope;
+    yield* scheduler.register(
+      "flywheel",
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        if (active.size && now >= nextSample) {
+          for (const id of active) dirty.add(id);
+          nextSample = now + 30000;
+        }
+        if (dirty.size) yield* Effect.forkIn(sweep(), scope);
+      }),
+    );
+  });
+  const ownsRecovery = Effect.fn("Flywheel.ownsRecovery")(function* (id: ThreadId) {
+    const [row] = yield* sql<{
+      status: string;
+    }>`SELECT status FROM flywheel_runs WHERE thread_id=${id}`;
+    return row !== undefined && row.status !== "ended";
+  });
+  const handlers = {
+    [WS_METHODS.flywheelSubscribe]: ({ threadId }: { readonly threadId?: ThreadId }) =>
+      subscribe(threadId),
+    [WS_METHODS.flywheelMutate]: (input: FlywheelMutation) => mutate(input),
+  };
+  return {
+    list,
+    mutate,
+    subscribe,
+    sweep,
+    tick,
+    start,
+    ownsRecovery,
+    handlers,
+    blockedForDelegation,
+  };
+});
+export class FlywheelService extends Context.Service<
+  FlywheelService,
+  Effect.Success<typeof make>
+>()("t3/orchestration-v2/FlywheelService") {}
+export const layer = Layer.effect(
+  FlywheelService,
+  Effect.gen(function* () {
+    const service = yield* make;
+    yield* service.start;
+    return service;
+  }),
+);

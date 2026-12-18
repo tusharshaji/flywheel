@@ -1,4 +1,13 @@
 {
+  "60f4715699e99332": "Prüfbefehl",
+  "497ea83d2d8e11ab": "Wird im Arbeitsbereich auf dem Server ausgeführt, wenn Build den Abschluss meldet. Bei Fehlern erhält die Leitung die Ausgabe.",
+  "e1cfa5e8c90434f5": ["", ["suggestion"], " verwenden"],
+  "c878ac4daa009583": "Maximaler Kontingentverbrauch (0 = aus)",
+  "805890b6f2d6a0b7": "Pausiert zwischen Durchläufen, sobald ein Anbieter während der Sitzung diesen Anteil seines 5-Stunden-Kontingents verbraucht hat.",
+  "9a51c9ac1bb9e7b7": "Sitzungsübersicht",
+  "d8ab957381d78c2d": "Durchläufe",
+  "f9e5aaa1424ff5d6": "5 Stunden",
+  "b3f11f03195b5d6b": "Wöchentlich",
   "a10b0d93be2e7e24": "Beginne im Build-Modus jede Anforderung mit - [ ], um sie vor Abschluss zu prüfen.",
   "200832540cbf78cf": "Abnahmekriterien",
   "9c39c00f9263ba41": "Akzeptieren und beenden",
@@ -19585,7 +19594,7 @@
       "v": "v"
     }
   ],
-  "f932a5c20cca3fa7": "Melde dich unten an, um T3 Code optimal zu nutzen",
+  "f932a5c20cca3fa7": "Melde dich unten an, um Flywheel optimal zu nutzen",
   "4ce0ed431793c08c": "Mit Google anmelden",
   "ac1c9d60f51adb0b": "Mit E-Mail anmelden",
   "02b46c0369b573ca": "Mit einem Passkey anmelden",
@@ -23140,8 +23149,6 @@
   "90ccec40604a0e75": "Bestanden",
   "ab976ceff43cea22": "Veraltet",
   "4b89531d89775d1d": "Überprüfung",
-  "e9e8cad672cbde6c": "Nach deiner Nachricht pausiert. Setze die Sitzung fort, wenn der leitende Agent weiterarbeiten soll.",
-  "d8760b9a40ee1c53": "Sieh dir unter „Überprüfung“ fehlgeschlagene oder veraltete Prüfungen an. Setze die Sitzung fort, um sie zu wiederholen.",
   "370f2566e8c81682": "Prüfungen des leitenden Agenten, neueste zuerst. Änderungen machen frühere Ergebnisse ungültig.",
   "427798ecc8ffaa4c": "Keine Prüfungen für dieses Ziel erfasst.",
   "298336e47701e42a": [["organization"], " verwaltet die Updates von Flywheel."],

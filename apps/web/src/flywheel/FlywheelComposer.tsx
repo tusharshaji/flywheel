@@ -83,10 +83,13 @@ import {
   flywheelThreadKey,
   useFlywheelRun,
   useFlywheelStore,
-  withAutonomy,
+  sendAction,
   type FlywheelRun,
 } from "./flywheelStore";
 
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "../state/server";
+import { useWorkspaceFacts } from "./flywheelWorkspace";
 type PickerProps = ComponentProps<typeof ProviderModelPicker>;
 
 export interface FlywheelPickerContext {
@@ -111,7 +114,9 @@ function useConfig() {
   const setConfig = (update: (current: FlywheelConfig) => FlywheelConfig) => {
     const store = useFlywheelStore.getState();
     if (!key) return store.setConfig(update);
-    store.updateRun(key, (run) => ({ ...run, config: update(run.config ?? store.config) }));
+    const run = store.runs[key];
+    if (run)
+      void sendAction(run, { type: "configure", config: update(run.config ?? store.config) });
   };
   return [config, setConfig] as const;
 }
@@ -128,6 +133,9 @@ export function FlywheelComposerButton(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId | null;
 }) {
+  const canOperate = useAtomValue(
+    serverEnvironment.mutateFlywheel.permissionAtom(props.environmentId),
+  );
   const armed = useFlywheelStore((state) => state.armed);
   const setArmed = useFlywheelStore((state) => state.setArmed);
   const updateRun = useFlywheelStore((state) => state.updateRun);
@@ -150,6 +158,7 @@ export function FlywheelComposerButton(props: {
             type="button"
             variant={armed || live ? "ghost" : "ghost-muted"}
             size="compact"
+            disabled={!canOperate && !live}
             aria-pressed={live ? run.panelOpen : armed}
             aria-label={label}
             data-pressed={(live ? run.panelOpen : armed) ? "" : undefined}
@@ -434,7 +443,9 @@ function ProfileMenu({ idea }: { readonly idea: string }) {
   );
 }
 
-function DurationMenu() {
+function DurationMenu({ context }: { context: FlywheelPickerContext }) {
+  const gt = useGT();
+  const { suggestion } = useWorkspaceFacts(context.environmentId, context.workspaceCwd);
   const [config, setConfig] = useConfig();
   const minutes = config.duration.kind === "minutes" ? config.duration.minutes : null;
   return (
@@ -505,6 +516,33 @@ function DurationMenu() {
         </p>
       </div>
       <div className="grid gap-1.5 px-1">
+        <label className="grid gap-1 text-xs">
+          {gt`Verification command`}
+          <Input
+            value={config.verificationCommand ?? ""}
+            maxLength={4096}
+            placeholder={suggestion ?? gt`Optional`}
+            onChange={(event) => {
+              const verificationCommand = event.currentTarget.value;
+              setConfig((current) => ({ ...current, verificationCommand }));
+            }}
+          />
+        </label>
+        <p className="text-xs text-muted-foreground">
+          {gt`Runs in the workspace on the server when Build reports completion. Failure output goes to the lead.`}
+        </p>
+        {suggestion && !config.verificationCommand && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setConfig((current) => ({ ...current, verificationCommand: suggestion }))
+            }
+          >
+            {gt`Use ${{ suggestion }}`}
+          </Button>
+        )}
         <SectionLabel>Autonomy</SectionLabel>
         <Segmented
           label="Autonomy"
@@ -675,6 +713,7 @@ function SelectionLabel(props: {
 }
 
 function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
+  const gt = useGT();
   const [config, setConfig] = useConfig();
   const [editing, setEditing] = useState(false);
   const { providers, sources } = useUsageInputs(context.environmentId);
@@ -700,6 +739,15 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
       </div>
       {editing ? (
         <div className="grid gap-2 px-1">
+          <NumberInput
+            label={gt`Max quota spend (0 = off)`}
+            suffix="%"
+            min={0}
+            max={100}
+            value={config.maxQuotaSpend ?? 0}
+            onChange={(maxQuotaSpend) => setConfig((current) => ({ ...current, maxQuotaSpend }))}
+          />
+          <p className="text-xs text-muted-foreground">{gt`Pauses between turns when a provider uses this much of its 5-hour window during the run.`}</p>
           <ReserveSlider
             label="Keep in the 5-hour window"
             value={reserves.sessionPercent}
@@ -1102,7 +1150,7 @@ export function FlywheelTray(props: {
               )}
               {run ? null : (
                 <TrayChip icon={<ClockIcon />} label="Duration" value={durationLabel} width="sm">
-                  <DurationMenu />
+                  <DurationMenu context={context} />
                 </TrayChip>
               )}
               {run ? <AgentsChip run={run} /> : null}
@@ -1123,7 +1171,7 @@ export function FlywheelTray(props: {
                         { value: "consult", label: "Consult" },
                       ]}
                       onChange={(autonomy) =>
-                        updateRun(run.threadKey, (current) => withAutonomy(current, autonomy))
+                        void sendAction(run, { type: "mode", mode: autonomy })
                       }
                     />
                   </div>
@@ -1184,6 +1232,9 @@ export function FlywheelTray(props: {
 // Promptmaxxing: turn the idea in the composer into a role-framed, editable brief.
 
 export function PromptmaxxingButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly cwd: string | null;
+  readonly branch: string | null;
   readonly prompt: string;
   readonly disabled?: boolean;
   readonly onApply: (brief: string) => void;
@@ -1197,6 +1248,7 @@ export function PromptmaxxingButton(props: {
   } | null>(null);
   const gt = useGT();
   const improvePrompt = gt`Improve prompt`;
+  const facts = useWorkspaceFacts(props.environmentId, props.prompt.trim() ? props.cwd : null);
   const profile = resolveProfile(config, props.prompt);
   const start = () => {
     const sections = buildBriefSections({
@@ -1205,6 +1257,16 @@ export function PromptmaxxingButton(props: {
       tasks: selectedTasks(config, profile),
       autonomy: config.autonomy,
     });
+    const context = [
+      facts.manager ? `Package manager: ${facts.manager}.` : "",
+      facts.scripts.length ? `Available scripts: ${facts.scripts.join(", ")}.` : "",
+      facts.rules.length ? `Follow ${facts.rules.join(" and ")}.` : "",
+      props.branch ? `Current branch: ${JSON.stringify(props.branch)}.` : "",
+    ].filter(Boolean);
+    if (context.length)
+      sections.constraints = [sections.constraints, context.join(" ")].filter(Boolean).join("\n");
+    if (facts.suggestion && config.autonomy !== "consult")
+      sections.verify += " Run " + facts.suggestion + " when relevant.";
     setDraft({ sections, enabled: defaultBriefSectionsEnabled(sections) });
   };
   return (
