@@ -1,7 +1,7 @@
 import { detectWorkspace } from "./detectWorkspace";
 import { applyAction } from "@t3tools/shared/flywheel/actions";
 import { sampleBalance, sampleUsage } from "@t3tools/shared/flywheel/summary";
-import { advanceFlywheel, rollbackIteration } from "./flywheelEngine";
+import { advanceFlywheel, quotaRecovered, rollbackIteration } from "./flywheelEngine";
 import {
   blocksCompletion,
   collectChecks,
@@ -810,6 +810,44 @@ describe("headless autopilot", () => {
         limited,
       ).run.status,
     ).toBe("awaitingApproval");
+  });
+  it("resumes a quota-exhausted session only once an approved same-tier model has room", () => {
+    const limited = { limit: true };
+    const exhausted = step(step(step(initial, "", limited).run, "", limited).run, "", limited).run;
+    expect(exhausted.status).toBe("paused");
+    expect(exhausted.quotaWait).toBe(true);
+    const available = [
+      ["codex", "gpt-6.3-astra"],
+      ["antigravity", "gemini-4-carbon", "gemini-4-neon"],
+      ["claudeAgent", "claude-sonnet-5-5", "claude-opus-5-5"],
+    ].map(([instanceId, ...models]) => ({
+      instanceId,
+      displayName: instanceId,
+      isAvailable: true,
+      enabled: true,
+      models: models.map((slug) => ({ slug, name: slug })),
+    })) as unknown as Parameters<typeof quotaRecovered>[1];
+    const left = (byProvider: Record<string, number>) => (s: { instanceId: string }) => ({
+      session: byProvider[s.instanceId] ?? 5,
+      weekly: null,
+      unknown: false,
+    });
+    const recovered = (run: typeof exhausted, quota: Record<string, number>, now = 1000) =>
+      quotaRecovered(run, available, [], [], left(quota), now);
+    // Limits without a reset time stay until the user resumes, whatever stale meters say.
+    expect(recovered(exhausted, { codex: 90, claudeAgent: 90 })).toBe(false);
+    const timed = {
+      ...exhausted,
+      limitedProviders: { codex: 5000, antigravity: 5000, claudeAgent: 5000 },
+    };
+    expect(recovered(timed, { codex: 90 })).toBe(false);
+    expect(recovered(timed, { codex: 90 }, 6000)).toBe(true);
+    expect(recovered(timed, { codex: 8 }, 6000)).toBe(false);
+    const held = { ...exhausted, limitedProviders: {}, reserveHolds: [codex] };
+    expect(recovered(held, { codex: 99 })).toBe(false);
+    expect(recovered(held, { codex: 99, claudeAgent: 60 })).toBe(true);
+    expect(recovered(held, { codex: 100 })).toBe(true);
+    expect(resumeRunForWork(held).quotaWait).toBe(false);
   });
   it("honors approval without forgetting the exhausted provider or losing the objective", () => {
     const ask = {
