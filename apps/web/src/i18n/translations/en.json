@@ -1,4 +1,42 @@
 {
+  "30843856a9d2d507": [
+    "Added to ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Open a new terminal to use",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "flywheel"
+    },
+    "."
+  ],
+  "e7c5ad7dd8c91a23": [
+    "Use ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "flywheel"
+    },
+    " from any terminal. Adds one line to",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "."
+  ],
+  "98bae76950a4fd8b": "Could not install flywheel",
+  "8a4220385f9268b2": "Could not remove flywheel",
+  "6cf1de0c8f58b11f": "Could not add flywheel to PATH",
+  "3900ef32f90ae907": [
+    "Another t3 at ",
+    ["path"],
+    " runs first in a new terminal. Remove it to use Flywheel's."
+  ],
   "fc1eb968846afeb5": ["Run Flywheel's CLI as `t3` from any terminal in WSL (", ["distro"], ")."],
   "14e220a31bfae975": [
     "Prepare context while the agent works with ",
@@ -13547,36 +13585,6 @@
     "in this terminal."
   ],
   "9d9b9624c7bd95df": "Other folders",
-  "cf0f6af764c149e2": [
-    "Added to ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Open a new terminal to use",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3"
-    },
-    "."
-  ],
-  "aa11fcec9c893353": [
-    "Use ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3"
-    },
-    " from any terminal. Adds one line to",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    "."
-  ],
   "f5d986fad54b4670": "Add to PATH",
   "7f5a37821edc1814": "Allowed",
   "86a2917f997a6e61": "Allow",

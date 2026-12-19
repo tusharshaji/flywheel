@@ -1,4 +1,42 @@
 {
+  "30843856a9d2d507": [
+    "Tillagd i ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Öppna en ny terminal för att använda",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "flywheel"
+    },
+    "."
+  ],
+  "e7c5ad7dd8c91a23": [
+    "Använd ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "flywheel"
+    },
+    " från valfri terminal. Lägger till en rad i",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "."
+  ],
+  "98bae76950a4fd8b": "Kunde inte installera flywheel",
+  "8a4220385f9268b2": "Kunde inte ta bort flywheel",
+  "6cf1de0c8f58b11f": "Kunde inte lägga till flywheel i PATH",
+  "3900ef32f90ae907": [
+    "En annan t3 i ",
+    ["path"],
+    " körs först i en ny terminal. Ta bort den för att använda Flywheels."
+  ],
   "fc1eb968846afeb5": ["Kör Flywheels CLI som `t3` från valfri terminal i WSL (", ["distro"], ")."],
   "14e220a31bfae975": [
     "Förbered kontexten medan agenten arbetar med ",
@@ -13692,36 +13730,6 @@
     "i den här terminalen."
   ],
   "9d9b9624c7bd95df": "Andra mappar",
-  "cf0f6af764c149e2": [
-    "Tillagd i ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Öppna en ny terminal för att använda",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3"
-    },
-    "."
-  ],
-  "aa11fcec9c893353": [
-    "Använd ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3"
-    },
-    " från valfri terminal. Lägger till en rad i",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    "."
-  ],
   "f5d986fad54b4670": "Lägg till i PATH",
   "7f5a37821edc1814": "Tillåten",
   "86a2917f997a6e61": "Tillåt",

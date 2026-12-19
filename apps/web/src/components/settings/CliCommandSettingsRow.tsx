@@ -15,12 +15,19 @@ import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
 const FAILURE_TITLES = {
+  install: msg("Could not install flywheel"),
+  uninstall: msg("Could not remove flywheel"),
+  addToPath: msg("Could not add flywheel to PATH"),
+} as const;
+
+// Inside WSL the installer still provides T3's `t3` launcher.
+const WSL_FAILURE_TITLES = {
   install: msg("Could not install t3"),
   uninstall: msg("Could not remove t3"),
   addToPath: msg("Could not add t3 to PATH"),
 } as const;
 
-/** The desktop `t3` command's state, and its actions with a toast on failure. */
+/** The desktop `flywheel` command's state, and its actions with a toast on failure. */
 export function useDesktopCliCommand() {
   const m = useMessages();
   const bridge = getDesktopCliCommandBridge();
@@ -36,7 +43,9 @@ export function useDesktopCliCommand() {
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: m(FAILURE_TITLES[action]),
+            title: m(
+              (query.data?.wslDistro === undefined ? FAILURE_TITLES : WSL_FAILURE_TITLES)[action],
+            ),
             description:
               error instanceof Error
                 ? (thrownErrorMessage(error, m) ?? error.message)
@@ -62,9 +71,13 @@ export function CliCommandSettingsRow() {
   if (!state?.supported) return null;
   const installed = state.installedPath !== null;
   const description = state.shadowedBy
-    ? resolve(
-        msg`Another flywheel at ${{ path: state.shadowedBy }} runs first in a new terminal. Remove it to use Flywheel's.`,
-      )
+    ? state.wslDistro !== undefined
+      ? resolve(
+          msg`Another t3 at ${{ path: state.shadowedBy }} runs first in a new terminal. Remove it to use Flywheel's.`,
+        )
+      : resolve(
+          msg`Another flywheel at ${{ path: state.shadowedBy }} runs first in a new terminal. Remove it to use Flywheel's.`,
+        )
     : state.wslDistro !== undefined
       ? !installed
         ? resolve(

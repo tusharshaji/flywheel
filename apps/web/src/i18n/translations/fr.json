@@ -1,4 +1,42 @@
 {
+  "30843856a9d2d507": [
+    "Ajouté à ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Ouvrez un nouveau terminal pour utiliser",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "flywheel"
+    },
+    "."
+  ],
+  "e7c5ad7dd8c91a23": [
+    "Utilisez ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "flywheel"
+    },
+    " depuis n’importe quel terminal. Ajoute une ligne à",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "."
+  ],
+  "98bae76950a4fd8b": "Impossible d’installer flywheel",
+  "8a4220385f9268b2": "Impossible de supprimer flywheel",
+  "6cf1de0c8f58b11f": "Impossible d’ajouter flywheel au PATH",
+  "3900ef32f90ae907": [
+    "Un autre t3 situé à ",
+    ["path"],
+    " passe en premier dans un nouveau terminal. Supprimez-le pour utiliser celui de Flywheel."
+  ],
   "fc1eb968846afeb5": [
     "Exécutez la CLI de Flywheel sous le nom `t3` depuis n’importe quel terminal dans WSL (",
     ["distro"],
@@ -13846,36 +13884,6 @@
     "dans ce terminal."
   ],
   "9d9b9624c7bd95df": "Autres dossiers",
-  "cf0f6af764c149e2": [
-    "Ajouté à ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Ouvrez un nouveau terminal pour utiliser",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": "t3"
-    },
-    "."
-  ],
-  "aa11fcec9c893353": [
-    "Utilisez ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3"
-    },
-    " depuis n’importe quel terminal. Ajoute une ligne à",
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    "."
-  ],
   "f5d986fad54b4670": "Ajouter au PATH",
   "7f5a37821edc1814": "Autorisé",
   "86a2917f997a6e61": "Autoriser",
