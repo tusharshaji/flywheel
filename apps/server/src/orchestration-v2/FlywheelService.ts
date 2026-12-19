@@ -48,8 +48,9 @@ import { Scheduler } from "../scheduling/Scheduler.ts";
 import { forkParked } from "../serverActivation.ts";
 import { verifyWorkspace } from "./FlywheelVerification.ts";
 
-const decode = Schema.decodeUnknownSync(Schema.fromJsonString(FlywheelSession));
+const decode = Schema.decodeUnknownOption(Schema.fromJsonString(FlywheelSession));
 const encode = Schema.encodeSync(Schema.fromJsonString(FlywheelSession));
+type SessionRow = { thread_id: ThreadId; state: string };
 const failure = (message: string) => new FlywheelError({ message });
 const busy = (shell: OrchestrationV2ThreadShell) =>
   shell.activeRunId != null ||
@@ -79,27 +80,49 @@ export const make = Effect.gen(function* () {
   const changes = yield* PubSub.sliding<void>(1);
   const dirty = new Set<ThreadId>();
   const active = new Set<ThreadId>();
+  const waiting = new Set<ThreadId>();
+  const track = (id: ThreadId, run: FlywheelRun | null) => {
+    if (run?.status === "running") active.add(id);
+    else active.delete(id);
+    if (run?.status === "paused" && run.quotaWait === true) waiting.add(id);
+    else waiting.delete(id);
+  };
   const inFlight = new Set<ThreadId>();
+  const warned = new Set<ThreadId>();
+  // Row decoding shares the enclosing database operation's span.
+  const decodeRow = Effect.fnUntraced(function* (id: ThreadId, state: string) {
+    const run = decode(state);
+    if (Option.isSome(run) && run.value.threadId === id) return run.value;
+    if (!warned.has(id)) {
+      warned.add(id);
+      yield* Effect.logWarning("Skipping malformed Flywheel session", { threadId: id });
+    }
+    return null;
+  });
   yield* sql`CREATE TABLE IF NOT EXISTS flywheel_runs (
  thread_id TEXT PRIMARY KEY, state TEXT NOT NULL, status TEXT NOT NULL, started_at INTEGER NOT NULL, staged TEXT
  )`;
-  const initial = yield* sql<{
-    thread_id: ThreadId;
-  }>`SELECT thread_id FROM flywheel_runs WHERE status='running'`;
+  const initial =
+    yield* sql<SessionRow>`SELECT thread_id,state FROM flywheel_runs WHERE status IN ('running','paused')`;
   for (const row of initial) {
-    active.add(row.thread_id);
-    dirty.add(row.thread_id);
+    const run = yield* decodeRow(row.thread_id, row.state);
+    track(row.thread_id, run);
+    if (run?.status === "running") dirty.add(row.thread_id);
   }
   const config = yield* Effect.serviceOption(ServerConfig);
   const fs = yield* Effect.serviceOption(FileSystem.FileSystem);
   const markerLock = yield* Semaphore.make(1);
+  let lastMarker: boolean | undefined;
   // Electron can check this hint on last-window close without opening the server database.
   const syncDesktop = markerLock.withPermit(
     Effect.gen(function* () {
       if (Option.isNone(config) || config.value.mode !== "desktop" || Option.isNone(fs)) return;
+      const needed = active.size > 0 || waiting.size > 0;
+      if (needed === lastMarker) return;
       const file = config.value.stateDir + "/flywheel.active";
-      if (active.size) yield* fs.value.writeFileString(file, "running");
+      if (needed) yield* fs.value.writeFileString(file, "running");
       else yield* fs.value.remove(file, { force: true });
+      lastMarker = needed;
     }).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Could not update Flywheel desktop activity", { error }),
@@ -109,17 +132,16 @@ export const make = Effect.gen(function* () {
   yield* syncDesktop;
   const list = Effect.fn("Flywheel.list")(
     function* (threadId: ThreadId | undefined) {
-      if (threadId) {
-        const rows = yield* sql<{
-          state: string;
-        }>`SELECT state FROM flywheel_runs WHERE thread_id=${threadId}`;
-        return rows.map((row) => decode(row.state));
-      }
-      const rows = yield* sql<{
-        state: string;
-      }>`SELECT state FROM flywheel_runs WHERE status!='ended' OR thread_id IN
+      const rows = threadId
+        ? yield* sql<SessionRow>`SELECT thread_id,state FROM flywheel_runs WHERE thread_id=${threadId}`
+        : yield* sql<SessionRow>`SELECT thread_id,state FROM flywheel_runs WHERE status!='ended' OR thread_id IN
  (SELECT thread_id FROM flywheel_runs WHERE status='ended' ORDER BY started_at DESC LIMIT 20) ORDER BY started_at DESC`;
-      return rows.map((row) => decode(row.state));
+      const runs: FlywheelSession[] = [];
+      for (const row of rows) {
+        const run = yield* decodeRow(row.thread_id, row.state);
+        if (run) runs.push(run);
+      }
+      return runs;
     },
     Effect.mapError(() => failure("Could not load Flywheel sessions.")),
   );
@@ -128,11 +150,13 @@ export const make = Effect.gen(function* () {
       state: string;
       staged: string | null;
     }>`SELECT state,staged FROM flywheel_runs WHERE thread_id=${id}`;
-    if (!row) return null;
-    const current = decode(row.state);
-    if (!row.staged) return current;
+    // Missing sessions and unreadable saved rows have different mutation rules.
+    if (!row) return undefined;
+    const current = yield* decodeRow(id, row.state);
+    if (!current || row.staged === null) return current;
     // The command receipt and message commit together. Reconcile a crash between dispatch and saving the next iteration.
-    const staged = decode(row.staged);
+    const staged = yield* decodeRow(id, row.staged);
+    if (!staged) return current;
     const records = yield* threads.getThreadRecords(id, ["messages"]);
     const key = `flywheel:${id}:${staged.startedAt}:${staged.iteration}`;
     const recovered = records.messages.some((m) => m.id === key) ? staged : current;
@@ -142,16 +166,16 @@ export const make = Effect.gen(function* () {
   const save = Effect.fn("Flywheel.save")(function* (run: FlywheelRun) {
     yield* sql`INSERT INTO flywheel_runs(thread_id,state,status,started_at,staged) VALUES (${run.threadId},${encode(run)},${run.status},${run.startedAt},NULL)
  ON CONFLICT(thread_id) DO UPDATE SET state=excluded.state,status=excluded.status,started_at=excluded.started_at,staged=NULL`;
-    const wasActive = active.size > 0;
-    if (run.status === "running") active.add(run.threadId);
-    else active.delete(run.threadId);
-    if (wasActive !== active.size > 0) yield* syncDesktop;
+    track(run.threadId, run);
+    yield* syncDesktop;
     yield* PubSub.publish(changes, undefined);
   });
   const mutate = Effect.fn("Flywheel.mutate")(
     function* (input: FlywheelMutation) {
       const { threadId: id, action } = input;
       const current = yield* read(id);
+      if (current === null && action.type !== "start" && action.type !== "clear")
+        return yield* failure("This session's saved data is unreadable. Clear it to start again.");
       if (action.type === "start" || action.type === "import") {
         if (current && (action.type === "import" || current.startedAt === input.startedAt))
           return current;
@@ -175,16 +199,22 @@ export const make = Effect.gen(function* () {
         dirty.add(id);
         return next;
       }
-      if (!current || current.startedAt !== input.startedAt)
-        return yield* failure("Session changed. Refresh and try again.");
-      if (action.type === "clear") {
-        if (current.status !== "ended")
+      if (action.type === "clear" && (current === null || current?.startedAt === input.startedAt)) {
+        if (current && current.status !== "ended")
           return yield* failure("Stop the session before clearing it.");
         yield* sql`DELETE FROM flywheel_runs WHERE thread_id=${id}`;
+        track(id, null);
+        dirty.delete(id);
+        woken.delete(id);
+        yield* syncDesktop;
         yield* PubSub.publish(changes, undefined);
         return null;
       }
+      if (!current || current.startedAt !== input.startedAt)
+        return yield* failure("Session changed. Refresh and try again.");
       let next = applyAction(current, action);
+      if (action.type === "configure" && next.quotaWait && next.config?.autoResume === false)
+        next = { ...next, quotaWait: false };
       if (
         next !== current &&
         (next.lead.instanceId !== current.lead.instanceId || action.type === "stop")
@@ -235,7 +265,7 @@ export const make = Effect.gen(function* () {
           );
           if (
             holds.length !== (run.reserveHolds?.length ?? 0) ||
-            holds.some((entry, index) => entry.instanceId !== run.reserveHolds?.[index]?.instanceId)
+            holds.some((entry, index) => entry !== run.reserveHolds?.[index])
           ) {
             yield* save({ ...run, reserveHolds: holds });
             dirty.add(threadId);
@@ -244,7 +274,7 @@ export const make = Effect.gen(function* () {
           return (
             hardLimit === null ||
             (hardLimit !== undefined && hardLimit > (yield* Clock.currentTimeMillis)) ||
-            providerHeld(holds, target.instanceId, snapshots)
+            providerHeld(holds, target.instanceId)
           );
         }),
       );
@@ -273,7 +303,7 @@ export const make = Effect.gen(function* () {
       config.reserves.sessionPercent,
       (selection) => readQuota(selection, snapshots, sources),
     );
-    if (!providerHeld(holds, live.lead.instanceId, snapshots)) return;
+    if (!providerHeld(holds, live.lead.instanceId)) return;
     const { runs } = yield* threads.getThreadRecords(live.threadId, ["runs"], { runIds: [runId] });
     const prompt =
       live.iteration === 1
@@ -454,22 +484,18 @@ export const make = Effect.gen(function* () {
   // An overnight session that ran every approved model down to its reserve resumes once one refills.
   const woken = new Map<ThreadId, number>();
   const wake = Effect.fn("Flywheel.wake")(function* () {
-    const rows = yield* sql<{
-      thread_id: ThreadId;
-      state: string;
-    }>`SELECT thread_id,state FROM flywheel_runs WHERE status='paused'`;
-    const waiting = rows.filter((row) => decode(row.state).quotaWait === true);
-    if (!waiting.length) return;
+    if (!waiting.size) return;
     yield* refreshUsage;
     yield* Effect.forEach(
-      waiting,
-      (row) =>
+      [...waiting],
+      (id) =>
         locks.withLock(
-          row.thread_id,
+          id,
           Effect.gen(function* () {
-            const run = yield* read(row.thread_id);
-            const shell = yield* threads.getThreadShell(row.thread_id);
-            if (!run || run.status !== "paused" || !run.quotaWait || !shell) return;
+            const run = yield* read(id);
+            if (!run || run.status !== "paused" || !run.quotaWait) return;
+            const shell = yield* threads.getThreadShell(id);
+            if (!shell) return;
             const snapshots = yield* Effect.filter(yield* providers.getProviders, (provider) =>
               threads.isProviderInstanceEnabledForProject({
                 projectId: shell.projectId,
@@ -479,8 +505,9 @@ export const make = Effect.gen(function* () {
             if (!quotaRecovered(run, routingEntries(snapshots), snapshots, yield* limits.current))
               return;
             const now = yield* Clock.currentTimeMillis;
-            if ((woken.get(row.thread_id) ?? 0) > now - 10 * 60_000) return;
-            woken.set(row.thread_id, now);
+            const lastWake = woken.get(id);
+            if (lastWake !== undefined && lastWake > now - 10 * 60_000) return;
+            woken.set(id, now);
             const resumed = resumeRunForWork(run, now);
             yield* save(
               withEvent(
@@ -489,7 +516,7 @@ export const make = Effect.gen(function* () {
                 "Resuming automatically.",
               ),
             );
-            dirty.add(row.thread_id);
+            dirty.add(id);
           }),
         ),
       { discard: true },

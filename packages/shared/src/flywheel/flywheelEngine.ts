@@ -20,11 +20,14 @@ import {
   nearReserve,
   belowReserve,
   decideReserveRoute,
+  headroom,
   LEAD_BALANCE_GAIN,
   LEAD_SWITCH_COOLDOWN,
   parseDecisions,
   parseLeadStatus,
   pickBalanced,
+  preferenceBonus,
+  primaryProvider,
   pluralize,
   resolveRoleTargets,
   sameLead,
@@ -74,14 +77,33 @@ function reserveCandidates(
   entries: ReadonlyArray<ProviderInstanceEntry>,
   lead: ModelSelection,
 ): ModelSelection[] {
-  const ready = entries.filter((entry) => entry.enabled && entry.isAvailable);
+  const ready = entries.filter(
+    (entry) =>
+      entry.enabled && entry.isAvailable && config.providerRouting?.[entry.instanceId] !== "off",
+  );
   const runnable = (selection: ModelSelection) =>
     ready.some((entry) => entry.instanceId === selection.instanceId);
   if (config.fallbacks.length > 0) return config.fallbacks.filter(runnable);
   const roleModels = config.roles.flatMap((role) =>
     role.enabled && role.model && runnable(role.model) ? [role.model] : [],
   );
-  return [...roleModels, ...similarTierCandidates(entries, lead)];
+  return [...roleModels, ...similarTierCandidates(ready, lead)];
+}
+
+function someQuotaTarget(
+  config: FlywheelConfig,
+  lead: ModelSelection,
+  available: readonly ProviderInstanceEntry[],
+  matches: (selection: ModelSelection) => boolean,
+) {
+  if (isRunnable(available, lead) && matches(lead)) return true;
+  const leadTier = selectionTier(available, lead);
+  return reserveCandidates(config, available, lead).some(
+    (candidate) =>
+      candidate.instanceId !== lead.instanceId &&
+      selectionTier(available, candidate) === leadTier &&
+      matches(candidate),
+  );
 }
 
 /** Whether a session paused for quota now has a model with room, judged as the next turn would route. */
@@ -96,25 +118,17 @@ export function quotaRecovered(
   const config = run.config ?? DEFAULT_FLYWHEEL_CONFIG;
   const read = (selection: ModelSelection) => quota(selection, providers, sources, now);
   const holds = reserveHolds(run.reserveHolds ?? [], [], config.reserves.sessionPercent, read);
-  const ready = (selection: ModelSelection) => {
+  return someQuotaTarget(config, run.lead, available, (selection) => {
     // A limit with no reported reset stays until the user resumes; stale meters can't clear it.
     const reset = run.limitedProviders?.[selection.instanceId];
     const reading = read(selection);
     return (
       !(reset !== undefined && (reset === null || reset > now)) &&
-      !providerHeld(holds, selection.instanceId, providers) &&
-      !reading.unknown &&
+      !providerHeld(holds, selection.instanceId) &&
+      (!reading.unknown || reset !== undefined) &&
       belowReserve(reading, config.reserves) === null
     );
-  };
-  if (ready(run.lead)) return true;
-  const leadTier = selectionTier(available, run.lead);
-  return reserveCandidates(config, available, run.lead).some(
-    (candidate) =>
-      candidate.instanceId !== run.lead.instanceId &&
-      selectionTier(available, candidate) === leadTier &&
-      ready(candidate),
-  );
+  });
 }
 
 /** Models the lead may hand off to for balance: approved fallbacks, else the lead's tier elsewhere. */
@@ -123,10 +137,13 @@ function leadBalanceCandidates(
   entries: ReadonlyArray<ProviderInstanceEntry>,
   lead: ModelSelection,
 ): ModelSelection[] {
-  if (config.fallbacks.length === 0) return similarTierCandidates(entries, lead, true);
+  const primary = entries.filter((entry) =>
+    primaryProvider(config.providerRouting?.[entry.instanceId]),
+  );
+  if (config.fallbacks.length === 0) return similarTierCandidates(primary, lead, true);
   const leadTier = selectionTier(entries, lead);
   return config.fallbacks.filter(
-    (selection) => isRunnable(entries, selection) && selectionTier(entries, selection) <= leadTier,
+    (selection) => isRunnable(primary, selection) && selectionTier(entries, selection) <= leadTier,
   );
 }
 
@@ -225,12 +242,11 @@ export function advanceFlywheel(
     config.reserves.sessionPercent,
     read,
   );
-  const held = (selection: ModelSelection) => providerHeld(holds, selection.instanceId, providers);
+  const held = (selection: ModelSelection) => providerHeld(holds, selection.instanceId);
   const atReserve = held(live.lead);
   const entries = available.filter(
     (entry) =>
-      !Object.hasOwn(limitedProviders, entry.instanceId) &&
-      !providerHeld(holds, entry.instanceId, providers),
+      !Object.hasOwn(limitedProviders, entry.instanceId) && !providerHeld(holds, entry.instanceId),
   );
   const label = (selection: ModelSelection) => {
     const described = describeSelection(available, selection);
@@ -325,7 +341,9 @@ export function advanceFlywheel(
             name: "Verification command",
             result: gate.passed ? "passed" : "failed",
           },
-          ...checks.filter((check) => check.id !== "controller"),
+          ...checks.filter(
+            (check) => check.id !== "controller" && !(gate.passed && check.result === "stale"),
+          ),
         ],
       },
       gate.passed ? "Verification passed" : "Verification failed",
@@ -396,30 +414,26 @@ export function advanceFlywheel(
     );
   }
   const leadTier = selectionTier(available, live.lead);
+  // A different provider may have refilled while the lead's hard limit is still in force.
+  const leadLimited = Object.hasOwn(limitedProviders, live.lead.instanceId);
   const candidates = reserveCandidates(config, entries, live.lead).filter(
-    (candidate) => !atReserve || limited || selectionTier(available, candidate) === leadTier,
+    (candidate) => !atReserve || leadLimited || selectionTier(available, candidate) === leadTier,
   );
   if (
-    !config.fallbacks.length &&
-    (limited || atReserve || nearReserve(read(live.lead), config.reserves))
+    config.fallbacks.length === 0 &&
+    (leadLimited || atReserve || nearReserve(read(live.lead), config.reserves))
   ) {
-    const tier = leadTier;
+    const fallback = (selection: ModelSelection) =>
+      Number(config.providerRouting?.[selection.instanceId] === "fallback");
     const rank = (selection: ModelSelection) => {
-      const reading = read(selection);
-      const room = Math.min(
-        (reading.session ?? 100) - config.reserves.sessionPercent,
-        (reading.weekly ?? 100) - config.reserves.weeklyPercent,
-      );
+      const room = headroom(read(selection), config.reserves);
       return (
-        (reading.unknown ? 1000 : 0) +
-        (atReserve && !limited && /astra/i.test(live.lead.model) && /opus/i.test(selection.model)
-          ? -120
-          : 0) +
-        Math.abs(selectionTier(entries, selection) - tier) * 200 -
-        room
+        Math.abs(selectionTier(entries, selection) - leadTier) * 200 -
+        (room?.points ?? -1000) -
+        preferenceBonus(config.providerRouting?.[selection.instanceId])
       );
     };
-    candidates.sort((a, b) => rank(a) - rank(b));
+    candidates.sort((a, b) => fallback(a) - fallback(b) || rank(a) - rank(b));
   }
   const route = decideReserveRoute({
     current: live.lead,
@@ -427,15 +441,22 @@ export function advanceFlywheel(
     reserves: config.reserves,
     read,
     held: atReserve,
-    limited,
+    limited: leadLimited,
     label,
-    allowUnknown: limited || atReserve || config.fallbacks.length > 0,
+    allowUnknown: leadLimited || atReserve || config.fallbacks.length > 0,
   });
   if (route.kind === "pause") {
-    const quotaWait = config.reserves.onReserve !== "pause";
+    const quotaWait =
+      config.autoResume !== false &&
+      config.reserves.onReserve !== "pause" &&
+      someQuotaTarget(config, live.lead, available, (selection) => {
+        const reset = limitedProviders[selection.instanceId];
+        if (reset !== undefined) return reset !== null && reset > now;
+        return held(selection) || belowReserve(read(selection), config.reserves) !== null;
+      });
     return update(() =>
       withEvent(
-        withStatus({ ...next, statusDetail: route.reason, quotaWait }, "paused"),
+        { ...withStatus(next, "paused", now), statusDetail: route.reason, quotaWait },
         "Paused at reserve",
         route.reason,
       ),
@@ -480,6 +501,7 @@ export function advanceFlywheel(
       ? pickBalanced({
           current: live.lead,
           candidates: [live.handoffTo],
+          providerRouting: config.providerRouting,
           reserves: config.reserves,
           read,
           minGain: LEAD_BALANCE_GAIN / 2,
@@ -499,7 +521,7 @@ export function advanceFlywheel(
       `${route.reason} It draws on separate quota.`,
     );
     notes.push(
-      `The lead model changed to ${label(route.to)} because the previous model reached its ${limited ? "usage limit" : "usage reserve"}. Continue from the conversation so far.`,
+      `The lead model changed to ${label(route.to)} because the previous model reached its ${leadLimited ? "usage limit" : "usage reserve"}. Continue from the conversation so far.`,
     );
   } else if (handoff) {
     next = withEvent(
@@ -532,6 +554,7 @@ export function advanceFlywheel(
         ? pickBalanced({
             current: live.lead,
             candidates: leadBalanceCandidates(config, entries, live.lead),
+            providerRouting: config.providerRouting,
             reserves: config.reserves,
             read,
             minGain: LEAD_BALANCE_GAIN,

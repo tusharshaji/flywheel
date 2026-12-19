@@ -28,6 +28,7 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/providers"
+  | "/settings/routing"
   | "/settings/tools"
   | "/settings/threads"
   | "/settings/browser"
@@ -110,6 +111,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
+  "/settings/routing": msg("Agent routing"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -159,6 +161,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Agents"),
     paths: [
       "/settings/providers",
+      "/settings/routing",
       "/settings/tools",
       "/settings/threads",
       "/settings/browser",
@@ -1220,6 +1223,85 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "agent-routing",
+    targetId: "routing-providers",
+    title: msg("Agent routing"),
+    to: "/settings/routing",
+    searchTerms: [msg("flywheel autopilot provider priority tiers quota usage reserves fallbacks")],
+  },
+  {
+    id: "routing-providers",
+    title: msg("Providers priority"),
+    to: "/settings/routing",
+    searchTerms: [msg("prefer fallback only off provider routing quota remaining")],
+  },
+  {
+    id: "routing-tiers",
+    title: msg("Tiers"),
+    to: "/settings/routing",
+    searchTerms: [msg("light standard strong model reasoning effort")],
+  },
+  {
+    id: "routing-reserves",
+    title: msg("Reserves"),
+    to: "/settings/routing",
+    searchTerms: [msg("quota usage limits keep untouched")],
+  },
+  {
+    id: "routing-session-reserve",
+    title: msg("5-hour reserve"),
+    to: "/settings/routing",
+    searchTerms: [msg("session quota percent remaining")],
+  },
+  {
+    id: "routing-weekly-reserve",
+    title: msg("Weekly reserve"),
+    to: "/settings/routing",
+    searchTerms: [msg("week quota percent remaining")],
+  },
+  {
+    id: "routing-max-spend",
+    title: msg("Max spend per run"),
+    to: "/settings/routing",
+    searchTerms: [msg("quota budget percent cap")],
+  },
+  {
+    id: "routing-on-reserve",
+    title: msg("At reserve"),
+    to: "/settings/routing",
+    searchTerms: [msg("switch ask pause quota low")],
+  },
+  {
+    id: "routing-conserve-reasoning",
+    title: msg("Conserve reasoning"),
+    to: "/settings/routing",
+    searchTerms: [msg("reduce effort lower thinking quota")],
+  },
+  {
+    id: "routing-auto-resume",
+    title: msg("Auto-resume"),
+    to: "/settings/routing",
+    searchTerms: [msg("paused sessions quota reset wake continue")],
+  },
+  {
+    id: "routing-balance-usage",
+    title: msg("Balance usage"),
+    to: "/settings/routing",
+    searchTerms: [msg("spread work providers subagents")],
+  },
+  {
+    id: "routing-cross-provider-review",
+    title: msg("Cross-provider review"),
+    to: "/settings/routing",
+    searchTerms: [msg("independent review different provider")],
+  },
+  {
+    id: "routing-fallbacks",
+    title: msg("Fallback order"),
+    to: "/settings/routing",
+    searchTerms: [msg("fallback models switch quota reserve")],
+  },
+  {
     id: "usage-providers",
     title: msg("Usage providers"),
     to: "/settings/providers",
@@ -1703,6 +1785,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
+  "/settings/routing": null,
   "/settings/threads": null,
   "/settings/browser": null,
   "/settings/devices": null,

@@ -8,9 +8,12 @@ import type {
 
 import type { ProviderInstanceEntry } from "./providers.ts";
 import {
+  belowReserve,
   headroom,
   nearReserve,
   pickSimilarModel,
+  preferenceBonus,
+  primaryProvider,
   RESET_TIE_POINTS,
   STRENGTHS,
   type FlywheelConfig,
@@ -44,12 +47,17 @@ function reasoningOption(
   model: ServerProviderModel,
   level: string | ModelSelection,
   lower: boolean,
+  override?: string | null,
 ) {
   const descriptor = model.capabilities?.optionDescriptors?.find(
     (option) =>
       option.type === "select" && (option.role === "reasoning" || REASONING_IDS.has(option.id)),
   );
   if (descriptor?.type !== "select" || descriptor.options.length === 0) return null;
+  if (override && descriptor.options.some((choice) => choice.id === override)) {
+    if (!lower || !LEVELS.includes(override)) return { id: descriptor.id, value: override };
+    level = override;
+  }
   const known = descriptor.options.filter((choice) => LEVELS.includes(choice.id));
   if (known.length === 0) return null;
   const requested =
@@ -101,46 +109,79 @@ const order = (room: Headroom | null) => room?.resetsAt ?? Number.MAX_SAFE_INTEG
 
 /**
  * For each strength, each ready provider's closest model, best first: room above the reserves (a near
- * tie goes to the window that resets sooner), then providers that report no usage, then ones
- * below a weekly reserve. Providers at the session reserve are excluded. With `onlyInstance`, routing stays on that provider (balancing is off).
+ * tie goes to the window that resets sooner), then providers that report no usage.
+ * With `onlyInstance`, automatic picks stay on that provider (balancing is off).
  */
 export function routeByStrength(input: {
   readonly entries: ReadonlyArray<ProviderInstanceEntry>;
   readonly reserves: FlywheelReserves;
   readonly read: (selection: ModelSelection) => QuotaReading;
   readonly onlyInstance?: ModelSelection["instanceId"];
+  readonly providerRouting?: FlywheelConfig["providerRouting"];
+  readonly tierOverrides?: FlywheelConfig["tierOverrides"];
 }): StrengthRouting {
   const ready = input.entries.filter(
     (entry) =>
       entry.enabled &&
       entry.isAvailable &&
-      (input.onlyInstance === undefined || entry.instanceId === input.onlyInstance),
+      (input.onlyInstance === undefined
+        ? primaryProvider(input.providerRouting?.[entry.instanceId])
+        : entry.instanceId === input.onlyInstance),
   );
   const route = (strength: FlywheelStrength): StrengthPick[] => {
     const tier = STRENGTH_TIER[strength];
+    const override = input.tierOverrides?.[strength];
+    const pin = override?.model;
+    const pick = (
+      base: ModelSelection,
+      model: ServerProviderModel,
+      effort?: string | null,
+    ): StrengthPick | null => {
+      const reading = input.read(base);
+      if (belowReserve(reading, input.reserves)) return null;
+      const room = reading.unknown ? null : headroom(reading, input.reserves);
+      const tight = input.reserves.reduceEffort && nearReserve(reading, input.reserves);
+      const option = reasoningOption(model, levelFor(strength), tight, effort);
+      const selection =
+        option === null
+          ? base
+          : {
+              ...base,
+              options: [...(base.options ?? []).filter((value) => value.id !== option.id), option],
+            };
+      return { selection, effort: option?.value ?? null, room };
+    };
+    const pinnedModel =
+      pin &&
+      ready
+        .find((entry) => entry.instanceId === pin.instanceId)
+        ?.models.find((model) => model.slug === pin.model);
+    const pinned = pin && pinnedModel ? pick(pin, pinnedModel, override?.effort) : null;
     const picks = ready.flatMap((entry) => {
+      if (entry.instanceId === pinned?.selection.instanceId) return [];
       const model = pickSimilarModel(
         entry.models.filter((candidate) => !candidate.isLegacy && !candidate.isCustom),
         tier,
       );
       if (!model) return [];
-      const base = { instanceId: entry.instanceId, model: model.slug } as ModelSelection;
-      const reading = input.read(base);
-      if (reading.session !== null && reading.session <= input.reserves.sessionPercent) return [];
-      const room = reading.unknown ? null : headroom(reading, input.reserves);
-      const tight = input.reserves.reduceEffort && nearReserve(reading, input.reserves);
-      const option = reasoningOption(model, levelFor(strength), tight);
-      const selection = option === null ? base : { ...base, options: [option] };
-      return [{ selection, effort: option?.value ?? null, room } as StrengthPick];
+      const candidate = pick(
+        { instanceId: entry.instanceId, model: model.slug },
+        model,
+        pin ? null : override?.effort,
+      );
+      return candidate ? [candidate] : [];
     });
-    const rank = (pick: StrengthPick) => (pick.room === null ? 1 : pick.room.points > 0 ? 0 : 2);
-    return picks.sort((a, b) => {
-      const byGroup = rank(a) - rank(b);
-      if (byGroup !== 0 || a.room === null || b.room === null) return byGroup;
-      return Math.abs(a.room.points - b.room.points) <= RESET_TIE_POINTS
-        ? order(a.room) - order(b.room) || b.room.points - a.room.points
-        : b.room.points - a.room.points;
+    const bonus = (candidate: StrengthPick) =>
+      preferenceBonus(input.providerRouting?.[candidate.selection.instanceId]);
+    picks.sort((a, b) => {
+      if (a.room === null || b.room === null)
+        return Number(a.room === null) - Number(b.room === null);
+      const difference = b.room.points + bonus(b) - a.room.points - bonus(a);
+      return Math.abs(difference) <= RESET_TIE_POINTS
+        ? order(a.room) - order(b.room) || difference
+        : difference;
     });
+    return pinned ? [pinned, ...picks] : picks;
   };
   return { light: route("light"), standard: route("standard"), strong: route("strong") };
 }
@@ -195,6 +236,8 @@ export function routeSubagents(input: {
   return routeByStrength({
     entries: input.entries,
     reserves: input.config.reserves,
+    providerRouting: input.config.providerRouting,
+    tierOverrides: input.config.tierOverrides,
     read: (selection) => readQuota(selection, input.providers, input.sources, input.now),
     ...(input.config.balanceUsage ? {} : { onlyInstance: input.lead.instanceId }),
   });

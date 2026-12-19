@@ -12,6 +12,7 @@ import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { createModelSelection } from "@t3tools/shared/model";
 import {
   BotIcon,
+  BugIcon,
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
@@ -20,7 +21,13 @@ import {
   HammerIcon,
   MessageSquareIcon,
   LayersIcon,
+  MonitorIcon,
+  PenLineIcon,
   PlusIcon,
+  ScanSearchIcon,
+  ServerIcon,
+  ShieldCheckIcon,
+  TelescopeIcon,
   WandIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -33,6 +40,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 
@@ -74,6 +82,7 @@ import {
   type BriefSections,
   type FlywheelAutonomy,
   type FlywheelConfig,
+  type FlywheelProfileId,
   type FlywheelReserveAction,
 } from "./flywheelModel";
 import { readQuota } from "./flywheelQuota";
@@ -203,12 +212,21 @@ function TrayChip(props: {
   const menuProps = useComposerMenuProps();
   return (
     <Popover>
-      <PopoverTrigger render={<Button type="button" variant="ghost-muted" size="xs" />}>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost-muted"
+            size="xs"
+            className="shrink-0 whitespace-nowrap"
+          />
+        }
+      >
         <span className="text-muted-foreground [&>svg]:size-3.5">{props.icon}</span>
         {/* The icon names the menu; the label stays for screen readers so the tray fits one row. */}
         <span className={props.value === undefined ? undefined : "sr-only"}>{props.label}</span>
         {props.value !== undefined ? (
-          <span className={cn("max-w-36 truncate", props.valueClassName ?? "text-foreground/80")}>
+          <span className={cn("whitespace-nowrap", props.valueClassName ?? "text-foreground/80")}>
             {props.value}
           </span>
         ) : null}
@@ -266,6 +284,24 @@ function Choice(props: {
   );
 }
 
+/** Arrow keys move through a radiogroup and select as focus lands, like native radios. */
+function onRadioGroupKeyDown(event: KeyboardEvent<HTMLElement>) {
+  const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+  const backward = event.key === "ArrowLeft" || event.key === "ArrowUp";
+  if (!forward && !backward) return;
+  const radios = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)'),
+  );
+  const index = radios.indexOf(
+    event.currentTarget.ownerDocument.activeElement as HTMLButtonElement,
+  );
+  if (index < 0) return;
+  event.preventDefault();
+  const next = radios[(index + (forward ? 1 : -1) + radios.length) % radios.length];
+  next?.focus();
+  next?.click();
+}
+
 function Segmented<T extends string>(props: {
   readonly value: T;
   readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
@@ -273,22 +309,33 @@ function Segmented<T extends string>(props: {
   readonly label: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={props.label} className="flex rounded-lg bg-input/40 p-0.5">
-      {props.options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={option.value === props.value}
-          onClick={() => props.onChange(option.value)}
-          className={cn(
-            "h-6 flex-1 rounded-md px-2 text-muted-foreground text-xs hover:text-foreground",
-            option.value === props.value && "bg-input/72 text-foreground",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
+    <div
+      role="radiogroup"
+      aria-label={props.label}
+      onKeyDown={onRadioGroupKeyDown}
+      className="flex rounded-lg bg-input/40 p-0.5"
+    >
+      {props.options.map((option) => {
+        const selected = option.value === props.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => props.onChange(option.value)}
+            className={cn(
+              "h-6 flex-1 whitespace-nowrap rounded-md px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              selected
+                ? "bg-background text-foreground shadow-xs/5 dark:bg-input/72"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -300,6 +347,11 @@ function NumberInput(props: {
   readonly label: string;
   readonly onChange: (value: number) => void;
   readonly suffix?: string;
+  /** Hide the visible label (it stays as the accessible name) for use inside a denser row. */
+  readonly compact?: boolean;
+  /** Shown instead of this value, which is committed when the field is cleared. */
+  readonly blank?: { readonly value: number; readonly placeholder: string };
+  readonly className?: string;
 }) {
   // A draft while typing, so clearing the field does not snap it to the minimum.
   const [draft, setDraft] = useState<string | null>(null);
@@ -307,122 +359,213 @@ function NumberInput(props: {
     if (draft === null) return;
     const next = Number(draft);
     setDraft(null);
-    if (draft.trim() === "" || !Number.isFinite(next)) return;
+    if (draft.trim() === "") {
+      if (props.blank) props.onChange(props.blank.value);
+      return;
+    }
+    if (!Number.isFinite(next)) return;
     props.onChange(Math.min(props.max, Math.max(props.min, Math.round(next))));
   };
+  const shown = props.blank && props.value === props.blank.value ? "" : String(props.value);
+  const input = (
+    <span className="flex items-center gap-1">
+      <Input
+        type="number"
+        size="sm"
+        min={props.min}
+        max={props.max}
+        value={draft ?? shown}
+        aria-label={props.label}
+        {...(props.blank ? { placeholder: props.blank.placeholder } : {})}
+        className={props.className ?? "w-16"}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+          }
+        }}
+      />
+      {props.suffix ? <span className="text-muted-foreground text-xs">{props.suffix}</span> : null}
+    </span>
+  );
+  if (props.compact) return input;
   return (
     <label className="flex items-center justify-between gap-2 text-xs">
       <span className="text-muted-foreground">{props.label}</span>
-      <span className="flex items-center gap-1">
-        <Input
-          type="number"
-          size="sm"
-          min={props.min}
-          max={props.max}
-          value={draft ?? String(props.value)}
-          aria-label={props.label}
-          className="w-16"
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commit();
-            }
-          }}
-        />
-        {props.suffix ? <span className="text-muted-foreground">{props.suffix}</span> : null}
-      </span>
+      {input}
     </label>
   );
 }
 
+const PROFILE_ICONS: Record<FlywheelProfileId, ReactNode> = {
+  auto: <ShieldCheckIcon />,
+  frontend: <MonitorIcon />,
+  backend: <ServerIcon />,
+  fullStack: <LayersIcon />,
+  debugging: <BugIcon />,
+  review: <ScanSearchIcon />,
+  writing: <PenLineIcon />,
+  research: <TelescopeIcon />,
+};
+
+const FOCUS_RING =
+  "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
 function ProfileMenu({ idea }: { readonly idea: string }) {
+  const gt = useGT();
   const [config, setConfig] = useConfig();
   const [custom, setCustom] = useState("");
+  // Custom tasks stay listed after they are deselected, so they can be toggled back on.
+  const [keptCustom, setKeptCustom] = useState<Readonly<Record<string, readonly string[]>>>({});
   const profile = resolveProfile(config, idea);
   const tasks = selectedTasks(config, profile);
   const suggestion = suggestProfile(idea);
-  const unselected = FLYWHEEL_PROFILE_TASKS[profile].filter((task) => !tasks.includes(task));
+  const defaults = FLYWHEEL_PROFILE_TASKS[profile];
+  const kept = keptCustom[profile] ?? [];
+  const options = [
+    ...defaults,
+    ...kept.filter((task) => !defaults.includes(task)),
+    ...tasks.filter((task) => !defaults.includes(task) && !kept.includes(task)),
+  ];
+  const keepCustom = (added: readonly string[]) =>
+    setKeptCustom((current) => {
+      const existing = current[profile] ?? [];
+      const next = [...existing, ...added.filter((task) => !existing.includes(task))];
+      return next.length === existing.length ? current : { ...current, [profile]: next };
+    });
+  const customized = config.tasks[profile] !== undefined;
+  const autoSelected = config.profile === "auto";
+  const matched = idea.trim() && suggestion !== "auto" ? profileLabel(suggestion) : null;
+  const setProfile = (id: FlywheelProfileId) =>
+    setConfig((current) => ({ ...current, profile: id }));
+  const setTasks = (next: readonly string[] | undefined) =>
+    setConfig((current) => {
+      const tasks = { ...current.tasks };
+      delete tasks[profile];
+      return { ...current, tasks: next ? { ...tasks, [profile]: next } : tasks };
+    });
+  const choiceClass = (selected: boolean) =>
+    cn(
+      "flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-start text-xs",
+      FOCUS_RING,
+      selected
+        ? "border-primary/40 bg-primary/10 font-medium text-foreground"
+        : "border-border/60 text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+    );
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
-        <SectionLabel>Profile</SectionLabel>
-        <div role="radiogroup" aria-label="Profile" className="grid grid-cols-2 gap-1 px-1">
-          {FLYWHEEL_PROFILES.map((entry) => {
-            const selected = config.profile === entry.id;
-            return (
-              <Tooltip key={entry.id}>
-                <TooltipTrigger
-                  render={
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setConfig((current) => ({ ...current, profile: entry.id }))}
-                      className={cn(
-                        "h-7 truncate rounded-md border px-2 text-start text-xs",
-                        selected
-                          ? "border-foreground/30 bg-accent font-medium text-foreground"
-                          : "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                      )}
-                    />
-                  }
-                >
-                  {entry.id === "auto" && idea.trim() && suggestion !== "auto"
-                    ? `Auto · ${profileLabel(suggestion)}`
-                    : entry.label}
-                </TooltipTrigger>
-                <TooltipPopup side="top">{entry.description}</TooltipPopup>
-              </Tooltip>
-            );
-          })}
+        <SectionLabel>{gt`Profile`}</SectionLabel>
+        <div
+          role="radiogroup"
+          aria-label={gt`Profile`}
+          onKeyDown={onRadioGroupKeyDown}
+          className="grid gap-1 px-1"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={autoSelected}
+            tabIndex={autoSelected ? 0 : -1}
+            onClick={() => setProfile("auto")}
+            className={cn(choiceClass(autoSelected), "h-8 w-full text-sm")}
+          >
+            <span className="shrink-0 [&>svg]:size-3.5">{PROFILE_ICONS.auto}</span>
+            <span className="min-w-0 flex-1">
+              {matched ? gt`Auto → ${{ profile: matched }}` : gt`Auto`}
+            </span>
+            {autoSelected ? <CheckIcon className="size-3.5 shrink-0" /> : null}
+          </button>
+          <div className="grid grid-cols-3 gap-1">
+            {FLYWHEEL_PROFILES.filter((entry) => entry.id !== "auto").map((entry) => {
+              const selected = config.profile === entry.id;
+              return (
+                <Tooltip key={entry.id}>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        tabIndex={selected ? 0 : -1}
+                        onClick={() => setProfile(entry.id)}
+                        className={cn(choiceClass(selected), "h-7")}
+                      />
+                    }
+                  >
+                    <span className="shrink-0 [&>svg]:size-3.5">{PROFILE_ICONS[entry.id]}</span>
+                    <span className="min-w-0 flex-1">{entry.label}</span>
+                  </TooltipTrigger>
+                  <TooltipPopup side="top">{entry.description}</TooltipPopup>
+                </Tooltip>
+              );
+            })}
+          </div>
         </div>
       </div>
       <div className="grid gap-1.5">
-        <SectionLabel>{profileLabel(profile)} tasks</SectionLabel>
-        {tasks.length ? (
-          <ul className="flex flex-wrap gap-1 px-1" aria-label="Selected tasks">
-            {tasks.map((task) => (
-              <li key={task}>
+        <div className="flex items-center justify-between gap-2">
+          <SectionLabel>{gt`${{ profile: profileLabel(profile) }} focus`}</SectionLabel>
+          <span className="flex gap-0.5 pe-1">
+            <Button
+              type="button"
+              size="micro"
+              variant="ghost-muted"
+              disabled={tasks.length === 0}
+              onClick={() => {
+                keepCustom(tasks.filter((task) => !defaults.includes(task)));
+                setTasks([]);
+              }}
+            >
+              {gt`Clear`}
+            </Button>
+            <Button
+              type="button"
+              size="micro"
+              variant="ghost-muted"
+              disabled={!customized}
+              onClick={() => setTasks(undefined)}
+            >
+              {gt`Reset`}
+            </Button>
+          </span>
+        </div>
+        <ul className="flex flex-wrap gap-1 px-1" aria-label={gt`Focus tasks`}>
+          {options.map((task) => {
+            const selected = tasks.includes(task);
+            return (
+              <li key={task} className="max-w-full min-w-0">
                 <button
                   type="button"
-                  aria-label={`Remove ${task}`}
-                  onClick={() => setConfig((current) => toggleTask(current, profile, task))}
-                  className="group/chip inline-flex h-6 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs hover:border-destructive/40 hover:text-muted-foreground"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    if (selected && !defaults.includes(task)) keepCustom([task]);
+                    setConfig((current) => toggleTask(current, profile, task));
+                  }}
+                  className={cn(
+                    "inline-flex min-h-6 max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-start text-xs break-words [overflow-wrap:anywhere]",
+                    FOCUS_RING,
+                    selected
+                      ? "border-primary/40 bg-primary/10 font-medium text-foreground"
+                      : "border-border/60 text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                  )}
                 >
-                  <span className="group-hover/chip:line-through">{task}</span>
-                  <XIcon className="size-3 opacity-0 group-hover/chip:opacity-70" />
+                  {selected ? <CheckIcon className="size-3 shrink-0" /> : null}
+                  {task}
                 </button>
               </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="px-1 text-muted-foreground text-xs">
-            No tasks selected. The lead plans freely.
-          </p>
-        )}
-        {unselected.length ? (
-          <div className="flex flex-wrap gap-1 px-1" aria-label="Add tasks">
-            {unselected.map((task) => (
-              <button
-                key={task}
-                type="button"
-                onClick={() => setConfig((current) => toggleTask(current, profile, task))}
-                className="inline-flex h-6 items-center gap-1 rounded-md border border-dashed border-border px-2 text-muted-foreground text-xs hover:text-foreground"
-              >
-                <PlusIcon className="size-3" />
-                {task}
-              </button>
-            ))}
-          </div>
-        ) : null}
+            );
+          })}
+        </ul>
         <form
           className="flex gap-1 px-1"
           onSubmit={(event) => {
             event.preventDefault();
             const task = custom.trim();
             if (!task || tasks.includes(task)) return;
+            if (!defaults.includes(task)) keepCustom([task]);
             setConfig((current) => toggleTask(current, profile, task));
             setCustom("");
           }}
@@ -430,12 +573,12 @@ function ProfileMenu({ idea }: { readonly idea: string }) {
           <Input
             size="sm"
             value={custom}
-            placeholder="Add your own task"
-            aria-label="Add your own task"
+            placeholder={gt`Add your own task`}
+            aria-label={gt`Add your own task`}
             onChange={(event) => setCustom(event.currentTarget.value)}
           />
           <Button type="submit" size="sm" variant="outline" disabled={!custom.trim()}>
-            Add
+            {gt`Add`}
           </Button>
         </form>
       </div>
@@ -443,82 +586,113 @@ function ProfileMenu({ idea }: { readonly idea: string }) {
   );
 }
 
+const ITERATION_CHIPS = [0, 5, 10, 20] as const;
+
 function DurationMenu({ context }: { context: FlywheelPickerContext }) {
   const gt = useGT();
   const { suggestion } = useWorkspaceFacts(context.environmentId, context.workspaceCwd);
   const [config, setConfig] = useConfig();
   const minutes = config.duration.kind === "minutes" ? config.duration.minutes : null;
+  const [lastMinutes, setLastMinutes] = useState(60);
+  const setMinutes = (value: number) =>
+    setConfig((current) => ({ ...current, duration: { kind: "minutes", minutes: value } }));
   return (
-    <div className="grid gap-3">
-      <div className="grid gap-1.5">
-        <SectionLabel>Duration</SectionLabel>
-        <div className="grid grid-cols-4 gap-1 px-1">
-          {DURATION_PRESETS_MINUTES.map((value) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={minutes === value ? "secondary" : "ghost"}
-              aria-pressed={minutes === value}
-              onClick={() =>
-                setConfig((current) => ({
+    <div className="grid gap-3 px-1">
+      <Segmented<"untilFinished" | "minutes">
+        label={gt`Duration`}
+        value={config.duration.kind}
+        options={[
+          { value: "untilFinished", label: gt`Until done` },
+          { value: "minutes", label: gt`Timed` },
+        ]}
+        onChange={(kind) => {
+          if (minutes !== null) setLastMinutes(minutes);
+          setConfig((current) =>
+            current.duration.kind === kind
+              ? current
+              : {
                   ...current,
-                  duration: { kind: "minutes", minutes: value },
-                }))
-              }
-            >
-              {formatDuration({ kind: "minutes", minutes: value })}
-            </Button>
-          ))}
-        </div>
-        <div className="px-1">
-          <Button
-            type="button"
-            size="sm"
-            className="w-full"
-            variant={config.duration.kind === "untilFinished" ? "secondary" : "outline"}
-            aria-pressed={config.duration.kind === "untilFinished"}
-            onClick={() =>
-              setConfig((current) => ({ ...current, duration: { kind: "untilFinished" } }))
-            }
-          >
-            Until the task is finished
-          </Button>
-        </div>
-        <div className="grid gap-1.5 px-1">
-          {minutes !== null ? (
+                  duration: kind === "minutes" ? { kind, minutes: lastMinutes } : { kind },
+                },
+          );
+        }}
+      />
+      {minutes !== null ? (
+        <div className="grid gap-1.5">
+          <div className="grid grid-cols-4 gap-1">
+            {DURATION_PRESETS_MINUTES.map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="sm"
+                variant={minutes === value ? "secondary" : "ghost"}
+                aria-pressed={minutes === value}
+                onClick={() => setMinutes(value)}
+              >
+                {formatDuration({ kind: "minutes", minutes: value })}
+              </Button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-muted-foreground">{gt`Custom`}</span>
             <NumberInput
-              label="Custom length"
+              compact
+              label={gt`Custom minutes`}
               value={minutes}
               min={1}
               max={1440}
-              suffix="min"
-              onChange={(value) =>
-                setConfig((current) => ({
-                  ...current,
-                  duration: { kind: "minutes", minutes: value },
-                }))
-              }
+              suffix={gt({ context: "abbreviation for minutes" })`min`}
+              onChange={setMinutes}
             />
-          ) : null}
+          </div>
+        </div>
+      ) : null}
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">{gt`Max iterations`}</span>
+        <div className="flex items-center gap-1">
+          <div role="group" aria-label={gt`Max iterations presets`} className="flex gap-0.5">
+            {ITERATION_CHIPS.map((value) => (
+              <Button
+                key={value}
+                type="button"
+                size="micro"
+                variant={config.maxIterations === value ? "secondary" : "ghost-muted"}
+                aria-pressed={config.maxIterations === value}
+                onClick={() => setConfig((current) => ({ ...current, maxIterations: value }))}
+              >
+                {value === 0 ? gt`Off` : value}
+              </Button>
+            ))}
+          </div>
           <NumberInput
-            label="Iteration cap (0 = none)"
+            compact
+            label={gt`Max iterations`}
             value={config.maxIterations}
             min={0}
             max={500}
+            blank={{ value: 0, placeholder: gt`Unlimited` }}
+            className="w-20"
             onChange={(value) => setConfig((current) => ({ ...current, maxIterations: value }))}
           />
         </div>
-        <p className="px-1 text-muted-foreground text-xs">
-          {minutes !== null
-            ? "Finishes the task, then keeps improving and verifying until time runs out."
-            : "Stops as soon as the lead reports the objective done and verified."}
-        </p>
       </div>
-      <div className="grid gap-1.5 px-1">
+      <div className="grid gap-1.5">
+        <SectionLabel>Autonomy</SectionLabel>
+        <Segmented
+          label="Autonomy"
+          value={config.autonomy}
+          options={[
+            { value: "build", label: "Build" },
+            { value: "consult", label: "Consult" },
+          ]}
+          onChange={(autonomy) => setConfig((current) => ({ ...current, autonomy }))}
+        />
+      </div>
+      <div className="grid gap-1.5">
         <label className="grid gap-1 text-xs">
-          {gt`Verification command`}
+          <span className="font-medium text-muted-foreground">{gt`Verification command`}</span>
           <Input
+            size="sm"
             value={config.verificationCommand ?? ""}
             maxLength={4096}
             placeholder={suggestion ?? gt`Optional`}
@@ -528,9 +702,6 @@ function DurationMenu({ context }: { context: FlywheelPickerContext }) {
             }}
           />
         </label>
-        <p className="text-xs text-muted-foreground">
-          {gt`Runs in the workspace on the server when Build reports completion. Failure output goes to the lead.`}
-        </p>
         {suggestion && !config.verificationCommand && (
           <Button
             type="button"
@@ -543,16 +714,6 @@ function DurationMenu({ context }: { context: FlywheelPickerContext }) {
             {gt`Use ${{ suggestion }}`}
           </Button>
         )}
-        <SectionLabel>Autonomy</SectionLabel>
-        <Segmented
-          label="Autonomy"
-          value={config.autonomy}
-          options={[
-            { value: "build", label: "Build" },
-            { value: "consult", label: "Consult" },
-          ]}
-          onChange={(autonomy) => setConfig((current) => ({ ...current, autonomy }))}
-        />
       </div>
     </div>
   );
@@ -681,7 +842,11 @@ function ModelPickerButton(props: {
       popupAlign="end"
       {...(props.value === null ? { triggerLabel: props.fallbackLabel } : {})}
       triggerAriaLabel={props.ariaLabel}
-      {...(props.triggerClassName ? { triggerClassName: props.triggerClassName } : {})}
+      triggerClassName={cn(
+        "border-input bg-muted/70 text-foreground hover:bg-accent dark:text-foreground",
+        props.triggerClassName,
+      )}
+      triggerSuffix={<ChevronDownIcon aria-hidden className="-me-0.5 size-3 shrink-0 opacity-70" />}
       onInstanceModelChange={(instanceId: ProviderInstanceId, model: string) =>
         props.onChange(createModelSelection(instanceId, model))
       }
@@ -1066,8 +1231,7 @@ function TeamMenu({ context }: { readonly context: FlywheelPickerContext }) {
         </Button>
       )}
       <p className="px-1 text-muted-foreground text-xs">
-        Built-in roles can be switched off; roles you add can be deleted. Work for a disabled role
-        goes to the lead.
+        Work for a disabled role goes to the lead.
       </p>
     </div>
   );
@@ -1108,6 +1272,7 @@ export function FlywheelTray(props: {
   /** The thread's live session; its settings changes reach the lead with the next iteration. */
   readonly run: FlywheelRun | null;
 }) {
+  const gt = useGT();
   const defaults = useFlywheelStore((state) => state.config);
   const setArmed = useFlywheelStore((state) => state.setArmed);
   const updateRun = useFlywheelStore((state) => state.updateRun);
@@ -1118,10 +1283,12 @@ export function FlywheelTray(props: {
   const profile = resolveProfile(config, props.idea);
   const enabledRoleCount = config.roles.filter((role) => role.enabled).length;
   const quota = leadQuotaSummary(context, providers, sources, config.reserves);
+  const baseDurationLabel =
+    config.duration.kind === "untilFinished" ? gt`Until done` : formatDuration(config.duration);
   const durationLabel =
     config.maxIterations > 0
-      ? `${formatDuration(config.duration)} · ${config.maxIterations} iter`
-      : formatDuration(config.duration);
+      ? gt`${{ duration: baseDurationLabel }} · ${{ count: config.maxIterations }} max`
+      : baseDurationLabel;
   return (
     <RunKeyContext value={run?.threadKey ?? null}>
       <ComposerBanner.Attachment>
@@ -1133,15 +1300,18 @@ export function FlywheelTray(props: {
                 spinning={run?.status === "running"}
               />
             </ComposerBanner.Icon>
-            <ComposerBanner.Content className="flex-wrap gap-0.5">
+            <ComposerBanner.Content className="flex-wrap gap-x-0.5 gap-y-1">
               {/* Profile and duration shape the session's start, so a live session hides them. */}
               {run ? null : (
                 <TrayChip
                   icon={<LayersIcon />}
-                  label="Profile"
+                  label={gt`Profile`}
+                  width="lg"
                   value={
                     config.profile === "auto"
-                      ? `Auto${profile !== "auto" ? ` · ${profileLabel(profile)}` : ""}`
+                      ? profile !== "auto"
+                        ? gt`Auto · ${{ profile: profileLabel(profile) }}`
+                        : gt`Auto`
                       : profileLabel(profile)
                   }
                 >
@@ -1149,7 +1319,12 @@ export function FlywheelTray(props: {
                 </TrayChip>
               )}
               {run ? null : (
-                <TrayChip icon={<ClockIcon />} label="Duration" value={durationLabel} width="sm">
+                <TrayChip
+                  icon={<ClockIcon />}
+                  label={gt`Duration`}
+                  value={durationLabel}
+                  width="md"
+                >
                   <DurationMenu context={context} />
                 </TrayChip>
               )}

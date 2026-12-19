@@ -2,6 +2,7 @@ import { detectWorkspace } from "./detectWorkspace";
 import { applyAction } from "@t3tools/shared/flywheel/actions";
 import { sampleBalance, sampleUsage } from "@t3tools/shared/flywheel/summary";
 import { advanceFlywheel, quotaRecovered, rollbackIteration } from "./flywheelEngine";
+import { providerHeld, reserveHolds } from "./flywheelQuota";
 import {
   blocksCompletion,
   collectChecks,
@@ -13,6 +14,7 @@ import {
   ThreadId,
   type ModelSelection,
   type ProviderInstanceId,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -264,6 +266,34 @@ describe("parsing the lead's replies", () => {
 });
 
 describe("reserve routing", () => {
+  it("keeps a hold until the window rolls forward above reserve or ten points recover", () => {
+    const quota = (session: number | null, sessionResetsAt: number | null) => () => ({
+      session,
+      sessionResetsAt,
+      weekly: null,
+      unknown: session === null,
+    });
+    const held = reserveHolds([], [codex], 10, quota(10, 1000));
+    expect(held).toEqual([{ ...codex, resetsAt: 1000 }]);
+    expect(reserveHolds(held, [], 10, quota(null, null))).toEqual(held);
+    expect(reserveHolds(held, [], 10, quota(12, 1000))).toEqual(held);
+    expect(reserveHolds(held, [], 10, quota(10, 2000))).toEqual(held);
+    expect(reserveHolds(held, [], 10, quota(12, 2000))).toEqual([]);
+    expect(reserveHolds(held, [], 10, quota(20, 1000))).toEqual([]);
+    expect(reserveHolds([codex], [], 10, quota(20, null))).toEqual([]);
+    expect(reserveHolds([codex], [], 90, quota(99, null))).toEqual([codex]);
+    expect(reserveHolds([codex], [], 90, quota(100, null))).toEqual([]);
+  });
+
+  it("does not share holds across accounts on the same driver", () => {
+    const other = selection("other", codex.model);
+    const providers = [codex, other].map(({ instanceId }) => ({
+      instanceId,
+      driver: "codex",
+    })) as ServerProvider[];
+    expect(providerHeld([codex], other.instanceId, providers)).toBe(false);
+  });
+
   const readings = new Map<string, QuotaReading>();
   const read = (s: ModelSelection) =>
     readings.get(String(s.instanceId)) ?? { session: null, weekly: null, unknown: true };
@@ -328,6 +358,7 @@ describe("stored config", () => {
   it("keeps built-in roles, restores custom ones and drops malformed values", () => {
     const config = decodeFlywheelConfig({
       profile: "nonsense",
+      providerRouting: { codex: "new-mode", claudeAgent: "prefer" },
       duration: { kind: "untilFinished" },
       subagents: { mode: "limit", max: 99, concurrent: 0 },
       roles: [
@@ -337,6 +368,7 @@ describe("stored config", () => {
       ],
     });
     expect(config.profile).toBe("auto");
+    expect(config.providerRouting).toEqual({ claudeAgent: "prefer" });
     expect(config.duration).toEqual({ kind: "untilFinished" });
     expect(config.subagents).toEqual({ mode: "limit", max: 12, concurrent: 1 });
     expect(config.roles.find((role) => role.id === "ui")?.enabled).toBe(false);
@@ -750,7 +782,7 @@ describe("headless autopilot", () => {
       options.limit ? { resetAt: null } : undefined,
     );
   }
-  it("hands off Astra to Opus at 10%, excluding even pinned Codex roles until a full refill", () => {
+  it("hands off to the same tier with the most room, excluding pinned roles until recovery", () => {
     const pinned = {
       ...initial,
       config: {
@@ -763,18 +795,18 @@ describe("headless autopilot", () => {
       "Verified the migration. Next, run the tests.",
       { codexLeft: 10, interrupted: true },
     );
-    expect(first.turn?.modelSelection).toEqual(claude);
+    expect(first.turn?.modelSelection.model).toBe("gemini-4-neon");
     expect(first.turn?.message.text).toContain("Verified the migration");
-    expect(first.run.reserveHolds).toEqual([codex]);
+    expect(first.run.reserveHolds).toEqual([{ ...codex, resetsAt: null }]);
     expect(first.run.teamBrief).not.toContain('"providerInstanceId":"codex"');
     expect(first.run.teamBrief).toContain("claudeAgent");
     expect(first.run.teamBrief).toContain("antigravity");
-    const partial = step(first.run, undefined, { codexLeft: 99 });
-    expect(partial.run.reserveHolds).toEqual([codex]);
+    const partial = step(first.run, undefined, { codexLeft: 12 });
+    expect(partial.run.reserveHolds).toEqual(first.run.reserveHolds);
     expect(JSON.stringify(partial.run.subagentModels)).not.toContain("codex");
     const missing = step(partial.run, undefined, { codexLeft: null });
-    expect(missing.run.reserveHolds).toEqual([codex]);
-    const full = step(missing.run, undefined, { codexLeft: 100 });
+    expect(missing.run.reserveHolds).toEqual(first.run.reserveHolds);
+    const full = step(missing.run, undefined, { codexLeft: 99 });
     expect(full.run.reserveHolds).toEqual([]);
     expect(full.run.teamBrief).toContain("codex");
     expect(full.run.events.some((event) => event.title === "Five-hour quota refilled")).toBe(true);
@@ -787,6 +819,63 @@ describe("headless autopilot", () => {
       config: { ...initial.config, fallbacks: [selection("claudeAgent", "claude-sonnet-5-5")] },
     };
     expect(step(downgraded, undefined, { codexLeft: 10 }).run.status).toBe("paused");
+  });
+  it("uses fallback instances only for failover and never routes to an off instance", () => {
+    const configured = (providerRouting: FlywheelConfig["providerRouting"] = {}) => ({
+      ...initial,
+      config: { ...initial.config, providerRouting },
+    });
+    const fallback = configured({ antigravity: "fallback" });
+    expect(step(fallback, undefined, { codexLeft: 10 }).run.lead).toEqual(claude);
+    const onlyFallback = configured({ antigravity: "fallback", claudeAgent: "off" });
+    const switched = step(onlyFallback, "", { limit: true }).run;
+    expect(switched.lead.instanceId).toBe("antigravity");
+    expect(switched.teamBrief).toContain("Reviewer (");
+    expect(switched.teamBrief).toContain('target: {providerInstanceId: "antigravity"');
+    expect(
+      step(
+        { ...onlyFallback, resumeRequested: true, limitedProviders: { codex: null } },
+        undefined,
+        { codexLeft: 90 },
+      ).run.lead.instanceId,
+    ).toBe("antigravity");
+    expect(
+      step({ ...onlyFallback, iteration: 3 }, undefined, { codexLeft: 40 }).run.handoffTo ?? null,
+    ).toBeNull();
+    expect(step(configured({ codex: "off" }), undefined, { codexLeft: 90 }).run.lead).toEqual(
+      codex,
+    );
+    const off = configured({ antigravity: "off", claudeAgent: "off" });
+    expect(step(off, undefined, { codexLeft: 10 }).run.status).toBe("paused");
+    expect(
+      step({ ...off, config: { ...off.config, autoResume: false } }, undefined, { codexLeft: 10 })
+        .run.quotaWait,
+    ).toBe(false);
+  });
+
+  it("keeps the user's fallback order ahead of automatic provider rankings", () => {
+    const ordered = {
+      ...initial,
+      config: {
+        ...initial.config,
+        fallbacks: [claude, selection("antigravity", "gemini-4-neon")],
+        providerRouting: { claudeAgent: "fallback" as const },
+      },
+    };
+    expect(step(ordered, "", { limit: true }).run.lead).toEqual(claude);
+  });
+
+  it("applies a modest preference when ranking reserve and balance candidates", () => {
+    const preferred = {
+      ...initial,
+      config: { ...initial.config, providerRouting: { claudeAgent: "prefer" as const } },
+    };
+    expect(step(preferred, undefined, { codexLeft: 10 }).run.lead.instanceId).toBe("antigravity");
+    expect(step(preferred, undefined, { codexLeft: 10, remaining: 80 }).run.lead).toEqual(claude);
+    expect(
+      step({ ...preferred, iteration: 3 }, undefined, { codexLeft: 40, remaining: 80 }).run
+        .handoffTo,
+    ).toEqual(claude);
   });
   it("fails over without a reply despite stale quota, then avoids bouncing back to exhausted providers", () => {
     const limited = { limit: true };
@@ -815,7 +904,7 @@ describe("headless autopilot", () => {
     const limited = { limit: true };
     const exhausted = step(step(step(initial, "", limited).run, "", limited).run, "", limited).run;
     expect(exhausted.status).toBe("paused");
-    expect(exhausted.quotaWait).toBe(true);
+    expect(exhausted.quotaWait).toBe(false);
     const available = [
       ["codex", "gpt-6.3-astra"],
       ["antigravity", "gemini-4-carbon", "gemini-4-neon"],
@@ -843,11 +932,47 @@ describe("headless autopilot", () => {
     expect(recovered(timed, { codex: 90 })).toBe(false);
     expect(recovered(timed, { codex: 90 }, 6000)).toBe(true);
     expect(recovered(timed, { codex: 8 }, 6000)).toBe(false);
+    expect(quotaRecovered(timed, available, [], [], undefined, 6000)).toBe(true);
+    expect(resumeRunForWork(timed, 1000).limitedProviders).toEqual({
+      codex: 5000,
+      antigravity: 5000,
+    });
     const held = { ...exhausted, limitedProviders: {}, reserveHolds: [codex] };
-    expect(recovered(held, { codex: 99 })).toBe(false);
-    expect(recovered(held, { codex: 99, claudeAgent: 60 })).toBe(true);
+    expect(recovered(held, { codex: 12 })).toBe(false);
+    expect(recovered(held, { codex: 99 })).toBe(true);
+    expect(
+      recovered(
+        { ...held, config: { ...initial.config, providerRouting: { codex: "off" } } },
+        { codex: 99 },
+      ),
+    ).toBe(false);
+    expect(
+      recovered(
+        { ...held, config: { ...initial.config, providerRouting: { claudeAgent: "off" } } },
+        { claudeAgent: 60 },
+      ),
+    ).toBe(true);
     expect(recovered(held, { codex: 100 })).toBe(true);
     expect(resumeRunForWork(held).quotaWait).toBe(false);
+  });
+  it("waits only for runnable models with a meter hold or a known reset", () => {
+    const single = {
+      ...initial,
+      config: {
+        ...initial.config,
+        providerRouting: { antigravity: "off", claudeAgent: "off" } as const,
+      },
+    };
+    expect(step(single, "", { limit: true }).run.quotaWait).toBe(false);
+    expect(step(single, undefined, { codexLeft: 10 }).run.quotaWait).toBe(true);
+    expect(step(single, undefined, { remaining: 5 }).run.quotaWait).toBe(false);
+    const timed = { ...single, limitedProviders: { codex: Number.MAX_SAFE_INTEGER } };
+    expect(step(timed, undefined, { codexLeft: 90 }).run.quotaWait).toBe(true);
+    const other = {
+      ...initial,
+      limitedProviders: { antigravity: Number.MAX_SAFE_INTEGER, claudeAgent: null },
+    };
+    expect(step(other, "", { limit: true }).run.quotaWait).toBe(true);
   });
   it("honors approval without forgetting the exhausted provider or losing the objective", () => {
     const ask = {
@@ -891,6 +1016,24 @@ describe("headless autopilot", () => {
     const passed = step(failed.run, complete, { gate: { passed: true, tail: "" } });
     expect(passed.run.status).toBe("ended");
     expect(passed.run.checks?.[0]?.result).toBe("passed");
+  });
+  it("lets a passing verification supersede stale checks after edits but retains failures", () => {
+    const checks = collectChecks(
+      [],
+      [
+        { type: "command_execution", id: "check", input: "pnpm test", exitCode: 0 },
+        { type: "file_change" },
+      ],
+    );
+    expect(checks[0]?.result).toBe("stale");
+    const run = {
+      ...initial,
+      checks,
+      config: { ...initial.config, verificationCommand: "pnpm test" },
+    };
+    const gate = { passed: true, tail: "" };
+    expect(step(run, "FLYWHEEL: complete", { gate }).run.status).toBe("ended");
+    expect(step(run, "FLYWHEEL: complete", { gate, fail: true }).run.status).toBe("paused");
   });
   it("dispatches once per prompt and rolls back unsent changes", () => {
     const before = { ...initial, pendingNote: "keep this", teamBrief: "old", lowEffort: true };

@@ -9,7 +9,7 @@ import {
   resolveRoleTargets,
   type QuotaReading,
 } from "./flywheelModel";
-import { leadForTurn, routeByStrength, teamModels } from "./flywheelRouting";
+import { leadForTurn, routeByStrength, routeSubagents, teamModels } from "./flywheelRouting";
 
 const effort = {
   optionDescriptors: [
@@ -49,6 +49,47 @@ const reading = (session: number | null): QuotaReading => ({
 const reserves = { ...DEFAULT_FLYWHEEL_CONFIG.reserves, sessionPercent: 20, weeklyPercent: 10 };
 
 describe("subagent routing by strength", () => {
+  it("ranks preferred instances by adjusted room, excluding off, fallback and depleted instances", () => {
+    const route = (left: number, weekly = 90) =>
+      routeByStrength({
+        entries: [...entries, entry("spare", ["Sonnet"])],
+        reserves,
+        providerRouting: { claude: "prefer", gemini: "fallback", spare: "off" },
+        read: ({ instanceId }) =>
+          instanceId === "claude" ? { ...reading(left), weekly } : reading(80),
+      }).strong.map(({ selection }) => selection.instanceId);
+    expect(route(70)).toEqual(["claude", "codex"]);
+    expect(route(60)).toEqual(["codex", "claude"]);
+    expect(route(90, 10)).toEqual(["codex"]);
+  });
+
+  it("pins an available model and effort, keeps a distinct alternative and falls back when depleted", () => {
+    const model = { instanceId: "claude" as ProviderInstanceId, model: "Sonnet" };
+    const route = (left: number) =>
+      routeByStrength({
+        entries,
+        reserves,
+        tierOverrides: {
+          strong: { model, effort: "low" },
+          light: { model: null, effort: "high" },
+          standard: { model, effort: null },
+        },
+        read: ({ instanceId }) => reading(instanceId === "claude" ? left : 95),
+      });
+    const routing = route(50);
+    expect(routing.strong[0]?.selection).toEqual({
+      ...model,
+      options: [{ id: "effort", value: "low" }],
+    });
+    expect(routing.strong[1]?.selection.instanceId).toBe("codex");
+    expect(routing.light[0]?.effort).toBe("high");
+    expect(routing.standard[0]?.effort).toBe("medium");
+    expect(route(25).light.find((pick) => pick.selection.instanceId === "claude")?.effort).toBe(
+      "medium",
+    );
+    expect(route(20).strong[0]?.selection.model).toBe("GPT Pro");
+  });
+
   it("picks each strength from the provider with the most room, excluding providers at their five-hour reserve", () => {
     const usage: Record<string, number | null> = { codex: 15, claude: 76, gemini: null };
     const routing = routeByStrength({
@@ -104,6 +145,29 @@ describe("subagent routing by strength", () => {
       effort: "medium",
     });
   });
+
+  it("routes to the selected lead even when its automatic routing is off and balancing is disabled", () => {
+    const lead = { instanceId: "codex" as ProviderInstanceId, model: "GPT Sol" };
+    const routing = routeSubagents({
+      config: {
+        ...DEFAULT_FLYWHEEL_CONFIG,
+        balanceUsage: false,
+        providerRouting: { codex: "off" },
+        tierOverrides: {
+          strong: {
+            model: { instanceId: "claude" as ProviderInstanceId, model: "Opus" },
+            effort: null,
+          },
+        },
+      },
+      lead,
+      entries,
+      providers: [],
+      sources: [],
+      now: 0,
+    });
+    expect(routing?.strong.map((pick) => pick.selection.instanceId)).toEqual(["codex"]);
+  });
 });
 
 describe("team brief with routed models", () => {
@@ -131,6 +195,14 @@ describe("team brief with routed models", () => {
       '- strong (design, hard bugs, risky changes and reviews): target: {providerInstanceId: "codex", model: "GPT Pro", options: {"effort":"high"}} (codex · GPT Pro, high reasoning); on another provider: target: {providerInstanceId: "claude", model: "Opus"',
     );
     expect(brief).toMatch(/Reviewer \([^)]*\): usually strong/);
+    expect(brief).toContain("A review should run on a different provider");
+    expect(
+      buildTeamBrief({
+        config: { ...DEFAULT_FLYWHEEL_CONFIG, crossProviderReview: false },
+        roles: [],
+        models: teamModels(routing, (selection) => selection.model),
+      }),
+    ).not.toContain("A review should run on a different provider");
   });
 });
 

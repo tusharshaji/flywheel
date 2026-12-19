@@ -307,7 +307,7 @@ it("dismisses an outdated check, records activity and collapses the finished sum
           summary: {
             completed: 1,
             subagents: 2,
-            models: ["codex · gpt-6"],
+            models: ["codex · gpt-6-summary"],
             checksPassed: 1,
             checksFailed: 0,
             pullRequests: [],
@@ -317,9 +317,11 @@ it("dismisses an outdated check, records activity and collapses the finished sum
         "ended",
       ),
     );
-    await expect.element(page.getByText("codex · gpt-6")).toBeVisible();
+    await expect.element(page.getByText("gpt-6-summary", { exact: true })).not.toBeInTheDocument();
     await page.getByRole("button", { name: /Run summary/ }).click();
-    await expect.element(page.getByText("codex · gpt-6")).not.toBeInTheDocument();
+    await expect.element(page.getByText("gpt-6-summary", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /Run summary/ }).click();
+    await expect.element(page.getByText("gpt-6-summary", { exact: true })).not.toBeInTheDocument();
   } finally {
     mutation.mockRestore();
     store.removeRun(key);

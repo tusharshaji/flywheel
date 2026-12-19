@@ -122,6 +122,23 @@ export interface FlywheelRole {
   readonly model: ModelSelection | null;
 }
 
+/** How automatic routing treats a provider instance; manual choices in chat are unaffected. */
+export type FlywheelProviderRouting = "prefer" | "normal" | "fallback" | "off";
+
+export function primaryProvider(routing: FlywheelProviderRouting | undefined) {
+  return routing !== "off" && routing !== "fallback";
+}
+
+export function preferenceBonus(routing: FlywheelProviderRouting | undefined) {
+  return routing === "prefer" ? 15 : 0;
+}
+
+export interface FlywheelTierOverride {
+  /** Null routes the tier automatically. */
+  readonly model: ModelSelection | null;
+  readonly effort: string | null;
+}
+
 export interface FlywheelConfig {
   readonly version: 1;
   readonly profile: FlywheelProfileId;
@@ -142,6 +159,13 @@ export interface FlywheelConfig {
   readonly fallbacks: readonly ModelSelection[];
   /** Spread work across providers by usage left: subagents first, the lead rarely. */
   readonly balanceUsage: boolean;
+  /** Keyed by provider instance id; absent means "normal". */
+  readonly providerRouting?: Readonly<Record<string, FlywheelProviderRouting>>;
+  readonly tierOverrides?: Partial<Record<FlywheelStrength, FlywheelTierOverride>>;
+  /** Wake sessions paused for quota once a model has room again. */
+  readonly autoResume?: boolean;
+  /** Steer independent reviews onto a different provider than the one that wrote the changes. */
+  readonly crossProviderReview?: boolean;
 }
 
 const BUILT_IN_ROLES: readonly FlywheelRole[] = [
@@ -179,12 +203,14 @@ const BUILT_IN_ROLES: readonly FlywheelRole[] = [
   },
 ];
 
-export const DEFAULT_FLYWHEEL_CONFIG: FlywheelConfig = {
+export const DEFAULT_FLYWHEEL_CONFIG: Required<FlywheelConfig> = {
   version: 1,
   profile: "auto",
   tasks: {},
   duration: { kind: "minutes", minutes: 60 },
   maxIterations: 0,
+  maxQuotaSpend: 0,
+  verificationCommand: "",
   subagents: { mode: "asNeeded" },
   branchPerSubagent: false,
   autonomy: "build",
@@ -192,7 +218,13 @@ export const DEFAULT_FLYWHEEL_CONFIG: FlywheelConfig = {
   reserves: { sessionPercent: 10, weeklyPercent: 15, onReserve: "switch", reduceEffort: true },
   fallbacks: [],
   balanceUsage: true,
+  providerRouting: {},
+  tierOverrides: {},
+  autoResume: true,
+  crossProviderReview: true,
 };
+
+const ROUTING_VALUES = new Set<string>(["prefer", "normal", "fallback", "off"]);
 
 // Decoding: stored config is untrusted, so every field falls back to its default.
 
@@ -258,7 +290,7 @@ function decodeSubagents(value: unknown, fallback: FlywheelSubagents): FlywheelS
   };
 }
 
-export function decodeFlywheelConfig(value: unknown): FlywheelConfig {
+export function decodeFlywheelConfig(value: unknown): Required<FlywheelConfig> {
   if (!isRecord(value)) return DEFAULT_FLYWHEEL_CONFIG;
   const d = DEFAULT_FLYWHEEL_CONFIG;
   const duration: FlywheelDuration =
@@ -323,7 +355,31 @@ export function decodeFlywheelConfig(value: unknown): FlywheelConfig {
       ? value.fallbacks.map(decodeModelSelection).filter((s): s is ModelSelection => s !== null)
       : [],
     balanceUsage: value.balanceUsage !== false,
+    providerRouting: isRecord(value.providerRouting)
+      ? Object.fromEntries(
+          Object.entries(value.providerRouting).filter(
+            (entry): entry is [string, FlywheelProviderRouting] =>
+              typeof entry[1] === "string" && ROUTING_VALUES.has(entry[1]) && entry[1] !== "normal",
+          ),
+        )
+      : {},
+    tierOverrides: decodeTierOverrides(value.tierOverrides),
+    autoResume: value.autoResume !== false,
+    crossProviderReview: value.crossProviderReview !== false,
   };
+}
+
+function decodeTierOverrides(value: unknown): NonNullable<FlywheelConfig["tierOverrides"]> {
+  if (!isRecord(value)) return {};
+  const result: Partial<Record<FlywheelStrength, FlywheelTierOverride>> = {};
+  for (const strength of ["light", "standard", "strong"] as const) {
+    const entry = value[strength];
+    if (!isRecord(entry)) continue;
+    const model = entry.model == null ? null : decodeModelSelection(entry.model);
+    const effort = typeof entry.effort === "string" && entry.effort ? entry.effort : null;
+    if (model || effort) result[strength] = { model, effort };
+  }
+  return result;
 }
 
 /** Keyword heuristics, ordered so specific intents (debugging, writing) beat broad ones. */
@@ -646,8 +702,10 @@ export function resolveRoleTargets(input: {
   };
 }): FlywheelRoleTarget[] {
   return enabledRoles(input.config).map((role) => {
-    const selection = role.model ?? input.lead;
-    return { role, selection, followsLead: role.model === null, ...input.describe(selection) };
+    const pinned =
+      role.model && primaryProvider(input.config.providerRouting?.[role.model.instanceId]);
+    const selection = pinned ? role.model : input.lead;
+    return { role, selection, followsLead: !pinned, ...input.describe(selection) };
   });
 }
 
@@ -714,7 +772,10 @@ export function buildTeamBrief(input: {
     const team = [
       "Models: for every delegate_task, decide how strong a model the task needs, then pass that strength's exact `target` object as the `target` parameter, for example",
       '  delegate_task({ title: "<role name>: <task>", task: "...", target: {providerInstanceId: "...", model: "..."} })',
-      "Flywheel picks these from every provider's usage left and refreshes them between iterations, so use the latest list. Always pass `target`: without it the child runs on your model. A review should run on a different provider than the one that made the changes, so use the alternative when the first strong target's provider wrote them.",
+      "Flywheel picks these from every provider's usage left and refreshes them between iterations, so use the latest list. Always pass `target`: without it the child runs on your model." +
+        (config.crossProviderReview === false
+          ? ""
+          : " A review should run on a different provider than the one that made the changes, so use the alternative when the first strong target's provider wrote them."),
       ...modelLines,
       'Roles: start each delegate_task title with the role name and a colon, such as "<role name>: <task>".',
       ...roleLines,
@@ -1013,7 +1074,7 @@ export function decideReserveRoute(input: {
   const reason = input.limited
     ? `${input.label(input.current)} reported a usage limit.`
     : input.held
-      ? `${input.label(input.current)} reached its five-hour reserve. Waiting for a full refill before reusing this provider.`
+      ? `${input.label(input.current)} reached its five-hour reserve. Waiting for quota to recover before reusing this provider.`
       : `${input.label(input.current)} has ${Math.round(left ?? 0)}% left in its ${window === "session" ? "5-hour" : "weekly"} window; the reserve is ${floor}%.`;
   const next = input.candidates.find(
     (candidate) =>
@@ -1087,6 +1148,7 @@ export function sameLead(a: ModelSelection, b: ModelSelection) {
  * usage are never chosen and never moved away from: using them is the user's call.
  */
 export function pickBalanced(input: {
+  readonly providerRouting?: FlywheelConfig["providerRouting"];
   readonly current: ModelSelection;
   readonly candidates: readonly ModelSelection[];
   readonly reserves: FlywheelReserves;
@@ -1101,17 +1163,27 @@ export function pickBalanced(input: {
     return null;
   const needed = from.points <= 0 ? 1 : input.minGain;
   const best = input.candidates
-    .filter((candidate) => candidate.instanceId !== input.current.instanceId)
+    .filter(
+      (candidate) =>
+        candidate.instanceId !== input.current.instanceId &&
+        primaryProvider(input.providerRouting?.[candidate.instanceId]),
+    )
     .flatMap((selection) => {
       const room = headroom(input.read(selection), input.reserves);
       return room !== null && room.points > 0 && room.points - from.points >= needed
-        ? [{ selection, room }]
+        ? [
+            {
+              selection,
+              room,
+              score: room.points + preferenceBonus(input.providerRouting?.[selection.instanceId]),
+            },
+          ]
         : [];
     })
     .sort((a, b) =>
-      Math.abs(a.room.points - b.room.points) <= RESET_TIE_POINTS
-        ? resetOrder(a.room) - resetOrder(b.room) || b.room.points - a.room.points
-        : b.room.points - a.room.points,
+      Math.abs(a.score - b.score) <= RESET_TIE_POINTS
+        ? resetOrder(a.room) - resetOrder(b.room) || b.score - a.score
+        : b.score - a.score,
     )[0];
   return best === undefined ? null : { selection: best.selection, from, to: best.room };
 }

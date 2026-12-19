@@ -1,4 +1,5 @@
 import * as S from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { EnvironmentId, ThreadId, NonNegativeInt } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
@@ -19,6 +20,17 @@ const picks = S.Array(
   S.Struct({ selection: ModelSelection, label: S.String, effort: S.NullOr(S.String) }),
 );
 const optionalTime = S.optionalKey(S.NullOr(S.Number));
+const Routing = S.Literals(["prefer", "normal", "fallback", "off"]);
+const isRouting = S.is(Routing);
+const ProviderRouting = S.String.pipe(
+  S.decodeTo(
+    Routing,
+    SchemaTransformation.transform({
+      decode: (value) => (isRouting(value) ? value : "normal"),
+      encode: (value) => value,
+    }),
+  ),
+);
 const Config = S.Struct({
   version: S.Literal(1),
   profile: Profile,
@@ -55,6 +67,12 @@ const Config = S.Struct({
   }),
   fallbacks: S.Array(ModelSelection),
   balanceUsage: S.Boolean,
+  providerRouting: S.optionalKey(S.Record(S.String, ProviderRouting)),
+  tierOverrides: S.optionalKey(
+    S.Record(S.String, S.Struct({ model: S.NullOr(ModelSelection), effort: S.NullOr(S.String) })),
+  ),
+  autoResume: S.optionalKey(S.Boolean),
+  crossProviderReview: S.optionalKey(S.Boolean),
 });
 const Balance = S.Struct({
   start: S.NullOr(S.Number),
@@ -76,7 +94,9 @@ export const FlywheelSession = S.Struct({
   summary: S.optionalKey(FlywheelSummary),
   config: S.optionalKey(Config),
   buildRuntimeMode: S.optionalKey(RuntimeMode),
-  reserveHolds: S.optionalKey(S.Array(ModelSelection)),
+  reserveHolds: S.optionalKey(
+    S.Array(S.Struct({ ...ModelSelection.to.fields, resetsAt: optionalTime })),
+  ),
   reserveRunId: S.optionalKey(S.NullOr(S.String)),
   limitedProviders: S.optionalKey(S.Record(S.String, S.NullOr(S.Number))),
   quotaWait: S.optionalKey(S.Boolean),

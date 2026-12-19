@@ -329,7 +329,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       {
         id: "chat-code-block",
         name: m(msg("Chat code block")),
-        command,
+        command: command.replace(/\r?\n/g, "\r"),
         icon: "play",
         runOnWorktreeCreate: false,
       },

@@ -438,16 +438,41 @@ function PromptEditor(props: {
   );
 }
 
+/** Bold, italic and code spans that objectives carry from Markdown. */
+function inlineMarkdown(text: string) {
+  let offset = 0;
+  return text.split(/(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\s][^*]*\*)/).map((part) => {
+    const key = `${offset}`;
+    offset += part.length;
+    if (/^(\*\*|__).+\1$/.test(part)) return <strong key={key}>{part.slice(2, -2)}</strong>;
+    if (/^`.+`$/.test(part))
+      return (
+        <code key={key} className="rounded bg-muted px-1 font-mono">
+          {part.slice(1, -1)}
+        </code>
+      );
+    if (/^\*.+\*$/.test(part)) return <em key={key}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+}
+
 function AcceptanceReview({ run }: { run: FlywheelRun }) {
   const gt = useGT();
 
   const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
   const criteria = acceptanceCriteria(run.objective);
   return (
-    <fieldset className="grid min-w-0 gap-2 rounded-md border p-2">
-      <legend className="text-xs font-medium">{gt`Acceptance criteria`}</legend>
+    <Collapsible
+      title={gt`Acceptance criteria`}
+      summary={
+        <span className="tabular-nums">
+          {approved.size}/{criteria.length}
+        </span>
+      }
+      defaultOpen
+    >
       {criteria.map((item) => (
-        <label key={item.id} className="flex min-w-0 items-start gap-2 text-xs">
+        <label key={item.id} className="flex min-w-0 items-start gap-2 px-2.5 py-0.5 text-xs">
           <Checkbox
             checked={approved.has(item.id)}
             onCheckedChange={(checked) =>
@@ -459,11 +484,12 @@ function AcceptanceReview({ run }: { run: FlywheelRun }) {
               })
             }
           />
-          <span className="min-w-0 break-words">{item.text}</span>
+          <span className="min-w-0 break-words">{inlineMarkdown(item.text)}</span>
         </label>
       ))}
       <Button
         size="sm"
+        className="mx-2.5 mt-1"
         disabled={!criteria.length || !criteria.every((item) => approved.has(item.id))}
         onClick={() =>
           void sendAction(run, {
@@ -474,7 +500,7 @@ function AcceptanceReview({ run }: { run: FlywheelRun }) {
           })
         }
       >{gt`Accept and finish`}</Button>
-    </fieldset>
+    </Collapsible>
   );
 }
 
@@ -972,7 +998,6 @@ export function FlywheelRunPanel(props: {
             {run.status === "ended" && run.summary ? (
               <Collapsible
                 title={gt`Run summary`}
-                defaultOpen
                 summary={
                   <span className="tabular-nums">{formatMinutes(activeRunMs(run, now))}</span>
                 }
@@ -992,11 +1017,17 @@ export function FlywheelRunPanel(props: {
                     ))}
                   </dl>
                   <div className="grid gap-1 border-t pt-2">
-                    {run.summary.models.map((model) => (
-                      <p key={model} className="break-words">
-                        {model}
-                      </p>
-                    ))}
+                    {run.summary.models.map((model) => {
+                      const [instanceId = "", ...rest] = model.split(" · ");
+                      return (
+                        <ModelBadge
+                          key={model}
+                          entries={entries}
+                          selection={{ instanceId, model: rest.join(" · ") } as ModelSelection}
+                          className="max-w-full"
+                        />
+                      );
+                    })}
                   </div>
                   {Object.entries(run.summary.quota).map(([provider, windows]) => (
                     <div key={provider} className="grid gap-0.5">
@@ -1021,11 +1052,7 @@ export function FlywheelRunPanel(props: {
                 </div>
               </Collapsible>
             ) : null}
-            <Collapsible
-              title="Decisions"
-              count={decisions.length}
-              defaultOpen={decisions.length > 0}
-            >
+            <Collapsible title="Decisions" count={decisions.length}>
               {decisions.length === 0 ? (
                 <p className="px-2.5 text-muted-foreground">
                   The lead logs each decision and its reason here as its replies finish.
@@ -1070,7 +1097,7 @@ export function FlywheelRunPanel(props: {
 
             <Collapsible
               title="Usage"
-              defaultOpen
+
               summary={
                 leadReading.unknown ? null : (
                   <span
@@ -1101,7 +1128,7 @@ export function FlywheelRunPanel(props: {
                     ) : null}
                     {run.reserveHolds?.some((held) => held.instanceId === entry.instanceId) ? (
                       <span className="rounded-sm bg-muted px-1 text-2xs text-muted-foreground">
-                        {gt`Paused`} → 100%
+                        {gt`Paused`}
                       </span>
                     ) : null}
                   </span>
@@ -1121,24 +1148,6 @@ export function FlywheelRunPanel(props: {
                 </section>
               ))}
             </Collapsible>
-            {children.length > 0 ? (
-              <Collapsible title="Subagents" count={children.length} defaultOpen>
-                {children.map((child) => {
-                  const [role, ...rest] = child.title.split(":");
-                  const named = rest.length > 0 && (role?.length ?? 0) <= 28;
-                  return (
-                    <div key={child.id} className="flex min-w-0 gap-1.5 px-2.5 py-0.5">
-                      <span className="shrink-0 font-medium">
-                        {named ? (role ?? "").trim() : "Subagent"}
-                      </span>
-                      <span className="min-w-0 truncate text-muted-foreground">
-                        {named ? rest.join(":").trim() : child.title}
-                      </span>
-                    </div>
-                  );
-                })}
-              </Collapsible>
-            ) : null}
           </>
         )}
       </div>

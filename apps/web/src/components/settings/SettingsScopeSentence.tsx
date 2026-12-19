@@ -86,13 +86,33 @@ export function SettingsScopeSentence() {
   const pathname = useRenderedSettingsPathname();
   const { environments } = useEnvironments();
   if (scope === null || SETTINGS_DEVICE_ONLY_PATHS.has(pathname)) return null;
+  // Flywheel routing is a device default; only the environment's providers and models vary.
+  const deviceDefault = pathname === "/settings/routing";
   const props: SettingsScopeMenuProps = {
-    value: scope.search,
+    value: deviceDefault
+      ? scope.search.machine
+        ? { machine: scope.search.machine }
+        : {}
+      : scope.search,
     singleEnvironment: scope.singleEnvironment,
-    groups: scope.groups,
+    groups: deviceDefault ? [] : scope.groups,
     environments,
     onChange: scope.selectScope,
   };
+  if (deviceDefault) {
+    return (
+      <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-3 text-sm text-muted-foreground sm:px-4">
+        <T context="settings scope sentence; the variable is a menu">
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="shrink-0">Models from</span>
+            <Var>
+              <EnvironmentScopeMenu {...props} />
+            </Var>
+          </span>
+        </T>
+      </p>
+    );
+  }
   const group = scope.groups.find((candidate) => candidate.projectKey === scope.search.project);
   const hasCheckouts = group ? settingsScopeCheckoutChoices(group, scope.search).length > 0 : false;
   const project = <ProjectScopeMenu {...props} />;

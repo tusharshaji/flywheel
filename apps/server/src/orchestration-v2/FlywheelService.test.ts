@@ -20,6 +20,9 @@ import {
 
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ServerConfig } from "../config.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -316,8 +319,148 @@ it.effect.each([false, true])(
     }).pipe(Effect.provide(dependencies)),
 );
 
+function meteredProviders(left: number | null): ServerProvider[] {
+  const checkedAt = "2026-12-18T00:00:00.000Z";
+  return [
+    {
+      instanceId,
+      driver: ProviderDriverKind.make("codex"),
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "authenticated" },
+      version: null,
+      checkedAt,
+      models: [],
+      skills: [],
+      slashCommands: [],
+      usageLimits: {
+        checkedAt,
+        windows:
+          left === null
+            ? []
+            : [
+                {
+                  kind: "session",
+                  id: "five_hour",
+                  label: "Session",
+                  windowDurationMins: 300,
+                  resetsAt: "2099-01-01T00:00:00.000Z",
+                  usedPercent: 100 - left,
+                },
+              ],
+      },
+    },
+  ];
+}
+
 it.effect(
-  "persists a five-hour hold through restart and refuses new Codex children until 100%",
+  "keeps desktop alive through a quota wait and restart, but not a manual pause, stop or clear",
+  () =>
+    Effect.gen(function* () {
+      const { threadId, run } = yield* prepare;
+      const fs = yield* FileSystem.FileSystem;
+      const config = yield* ServerConfig;
+      const file = config.stateDir + "/flywheel.active";
+      const registry = yield* Providers.ProviderRegistry;
+      let left = 10;
+      const create = Flywheel.make.pipe(
+        Effect.provideService(ServerConfig, { ...config, mode: "desktop" }),
+        Effect.provideService(Providers.ProviderRegistry, {
+          ...registry,
+          getProviders: Effect.sync(() => meteredProviders(left)),
+        }),
+      );
+      const service = yield* create;
+      const identity = { threadId, startedAt: run.startedAt };
+      yield* service.mutate({
+        ...identity,
+        action: { type: "start", run: { ...run, reserveHolds: [run.lead], resumeRequested: true } },
+      });
+      assert.isTrue(yield* fs.exists(file));
+      yield* service.tick(threadId);
+      const [paused] = yield* service.list(threadId);
+      assert.equal(paused?.status, "paused");
+      assert.isTrue(paused?.quotaWait);
+      assert.isTrue(yield* fs.exists(file));
+      yield* fs.remove(file);
+      const restarted = yield* create;
+      assert.isTrue(yield* fs.exists(file));
+      const stopped = yield* restarted.mutate({ ...identity, action: { type: "stop" } });
+      assert.isFalse(stopped?.quotaWait);
+      assert.isFalse(yield* fs.exists(file));
+      yield* restarted.mutate({ ...identity, action: { type: "mode", mode: "consult" } });
+      assert.isTrue(yield* fs.exists(file));
+      const manual = yield* restarted.mutate({ ...identity, action: { type: "pause" } });
+      assert.isFalse(manual?.quotaWait);
+      left = 95;
+      yield* restarted.wake();
+      assert.equal((yield* restarted.list(threadId))[0]?.status, "paused");
+      assert.isFalse(yield* fs.exists(file));
+      yield* restarted.mutate({ ...identity, action: { type: "stop" } });
+      yield* restarted.mutate({ ...identity, action: { type: "clear" } });
+      assert.isFalse(yield* fs.exists(file));
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          dependencies,
+          ServerConfig.layerTest(".", { prefix: "flywheel-desktop-" }).pipe(
+            Layer.provideMerge(NodeServices.layer),
+          ),
+        ),
+      ),
+    ),
+);
+
+it.effect(
+  "skips corrupt sessions at boot, on subscription and while waking a healthy neighbor",
+  () =>
+    Effect.gen(function* () {
+      const { threadId, run } = yield* prepare;
+      const sql = yield* SqlClient.SqlClient;
+      const registry = yield* Providers.ProviderRegistry;
+      const create = Flywheel.make.pipe(
+        Effect.provideService(Providers.ProviderRegistry, {
+          ...registry,
+          getProviders: Effect.succeed(meteredProviders(95)),
+        }),
+      );
+      const service = yield* create;
+      yield* service.mutate({
+        threadId,
+        startedAt: run.startedAt,
+        action: {
+          type: "start",
+          run: { ...run, status: "paused", quotaWait: true, reserveHolds: [run.lead] },
+        },
+      });
+      yield* sql`INSERT INTO flywheel_runs (thread_id,state,status,started_at) VALUES ('broken','{','paused',2), ('invalid','{}','running',3)`;
+      yield* sql`UPDATE flywheel_runs SET state=json_set(state, '$.config.providerRouting.codex', 'future-mode') WHERE thread_id=${threadId}`;
+      const restarted = yield* create;
+      const list = yield* restarted.subscribe().pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+      assert.deepEqual(
+        list.map((item) => item.threadId),
+        [threadId],
+      );
+      assert.deepEqual(yield* restarted.list(ThreadId.make("broken")), []);
+      assert.equal(list[0]?.config?.providerRouting?.codex, "normal");
+      const broken = { threadId: ThreadId.make("broken"), startedAt: 2 };
+      const error = yield* restarted
+        .mutate({ ...broken, action: { type: "resume" } })
+        .pipe(Effect.flip);
+      assert.equal(
+        error.message,
+        "This session's saved data is unreadable. Clear it to start again.",
+      );
+      yield* restarted.mutate({ ...broken, action: { type: "clear" } });
+      assert.isFalse(yield* restarted.ownsRecovery(broken.threadId));
+      yield* restarted.wake();
+      assert.equal((yield* restarted.list(undefined))[0]?.status, "running");
+    }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect(
+  "persists a five-hour hold through restart and refuses new children until quota recovers",
   () =>
     Effect.gen(function* () {
       const { threadId, run } = yield* prepare;
@@ -326,39 +469,7 @@ it.effect(
       const create = Flywheel.make.pipe(
         Effect.provideService(Providers.ProviderRegistry, {
           ...registry,
-          getProviders: Effect.sync((): ServerProvider[] => {
-            const checkedAt = "2026-12-18T00:00:00.000Z";
-            return [
-              {
-                instanceId,
-                driver: ProviderDriverKind.make("codex"),
-                enabled: true,
-                installed: true,
-                status: "ready",
-                auth: { status: "authenticated" },
-                version: null,
-                checkedAt,
-                models: [],
-                skills: [],
-                slashCommands: [],
-                usageLimits: {
-                  checkedAt,
-                  windows:
-                    left === null
-                      ? []
-                      : [
-                          {
-                            kind: "session",
-                            id: "five_hour",
-                            label: "Session",
-                            windowDurationMins: 300,
-                            usedPercent: 100 - left,
-                          },
-                        ],
-                },
-              },
-            ];
-          }),
+          getProviders: Effect.sync(() => meteredProviders(left)),
         }),
       );
       const first = yield* create;
@@ -366,8 +477,12 @@ it.effect(
       assert.isTrue(
         yield* first.blockedForDelegation(threadId, { instanceId, model: "gpt-6-luna" }),
       );
-      left = 99;
+      left = 12;
       const recovered = yield* create;
+      assert.equal(
+        (yield* recovered.list(threadId))[0]?.reserveHolds?.[0]?.resetsAt,
+        Date.parse("2099-01-01T00:00:00.000Z"),
+      );
       const check = yield* makeFlywheelDelegationGuard.pipe(
         Effect.provideService(Flywheel.FlywheelService, recovered),
       );
@@ -383,7 +498,7 @@ it.effect(
       );
       left = null;
       assert.isTrue(yield* recovered.blockedForDelegation(threadId, run.lead));
-      left = 100;
+      left = 99;
       yield* check(threadId, run.lead);
       assert.isFalse(yield* recovered.blockedForDelegation(threadId, run.lead));
     }).pipe(Effect.provide(dependencies)),

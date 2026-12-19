@@ -1,6 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import type {
   ModelSelection,
+  FlywheelSession,
   ServerProvider,
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
@@ -106,19 +107,28 @@ export function similarTierCandidates(
     });
 }
 
+type ReserveHolds = NonNullable<FlywheelSession["reserveHolds"]>;
+
 // Keep the original model for model-scoped meters. A missing or expired reading
 // cannot prove that the provider has refilled.
 export function reserveHolds(
-  previous: readonly ModelSelection[],
+  previous: ReserveHolds,
   candidates: readonly ModelSelection[],
   floor: number,
   read: (selection: ModelSelection) => QuotaReading,
-): readonly ModelSelection[] {
-  const held = previous.filter((selection) => read(selection).session !== 100);
+): ReserveHolds {
+  const held = previous.filter((selection) => {
+    const { session, sessionResetsAt } = read(selection);
+    if (session === null) return true;
+    const rolled =
+      selection.resetsAt != null && sessionResetsAt != null && sessionResetsAt > selection.resetsAt;
+    return session < Math.min(100, floor + 10) && !(rolled && session > floor);
+  });
   for (const candidate of candidates) {
     if (held.some((entry) => entry.instanceId === candidate.instanceId)) continue;
-    const remaining = read(candidate).session;
-    if (remaining !== null && remaining <= floor) held.push(candidate);
+    const { session, sessionResetsAt } = read(candidate);
+    if (session !== null && session <= floor && session < 100)
+      held.push({ ...candidate, resetsAt: sessionResetsAt ?? null });
   }
   return held;
 }
@@ -126,13 +136,7 @@ export function reserveHolds(
 export function providerHeld(
   holds: readonly ModelSelection[],
   instanceId: ModelSelection["instanceId"],
-  providers: readonly ServerProvider[],
+  _providers?: readonly ServerProvider[],
 ) {
-  const driver = providers.find((p) => p.instanceId === instanceId)?.driver;
-  return holds.some(
-    (entry) =>
-      entry.instanceId === instanceId ||
-      (driver !== undefined &&
-        providers.some((p) => p.instanceId === entry.instanceId && p.driver === driver)),
-  );
+  return holds.some((entry) => entry.instanceId === instanceId);
 }

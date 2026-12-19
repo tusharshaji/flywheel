@@ -1,5 +1,11 @@
 import * as DateTime from "effect/DateTime";
-import type { EnvironmentId, ModelSelection, ThreadId, RuntimeMode } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  FlywheelSession,
+  ModelSelection,
+  ThreadId,
+  RuntimeMode,
+} from "@t3tools/contracts";
 import type { CheckResult, FailureStreak } from "./flywheelChecks.ts";
 import type {
   FlywheelAutonomy,
@@ -26,7 +32,7 @@ export interface FlywheelRun {
   readonly summary?: import("@t3tools/contracts").FlywheelSummary;
   readonly config?: FlywheelConfig;
   readonly buildRuntimeMode?: RuntimeMode;
-  readonly reserveHolds?: readonly ModelSelection[];
+  readonly reserveHolds?: NonNullable<FlywheelSession["reserveHolds"]>;
   readonly reserveRunId?: string | null;
   readonly limitedProviders?: Readonly<Record<string, number | null>>;
   /** Paused only because no approved model had quota; the server resumes it once one does. */
@@ -117,14 +123,23 @@ export function withStatus(
   now = DateTime.toEpochMillis(DateTime.nowUnsafe()),
 ): FlywheelRun {
   if (status === "paused" || status === "awaitingApproval")
-    return { ...run, status, pausedAt: run.pausedAt ?? now };
+    return { ...run, status, quotaWait: false, pausedAt: run.pausedAt ?? now };
   const pausedFor = run.pausedAt == null ? 0 : Math.max(0, now - run.pausedAt);
   const pausedMs = (run.pausedMs ?? 0) + pausedFor;
   if (status === "ended")
-    return { ...run, awaitingAcceptance: false, status, endedAt: now, pausedAt: null, pausedMs };
+    return {
+      ...run,
+      quotaWait: false,
+      awaitingAcceptance: false,
+      status,
+      endedAt: now,
+      pausedAt: null,
+      pausedMs,
+    };
   return {
     ...run,
     status,
+    quotaWait: false,
     awaitingAcceptance: false,
     pausedAt: null,
     pausedMs,
@@ -258,9 +273,10 @@ export function resumeRunForWork(
       statusDetail: null,
       resumeRequested: true,
       gateFailures: 0,
-      quotaWait: false,
       limitedProviders: Object.fromEntries(
-        Object.entries(run.limitedProviders ?? {}).filter(([, reset]) => reset !== null),
+        Object.entries(run.limitedProviders ?? {}).filter(
+          ([id, reset]) => id !== run.lead.instanceId && reset !== null && reset > now,
+        ),
       ),
     },
     "running",
