@@ -1,4 +1,30 @@
 {
+  "fc1eb968846afeb5": ["Kör Flywheels CLI som `t3` från valfri terminal i WSL (", ["distro"], ")."],
+  "14e220a31bfae975": [
+    "Förbered kontexten medan agenten arbetar med ",
+    ["providers"],
+    ". För ",
+    ["openCode"],
+    " börjar ändringarna gälla nästa gång Flywheel startar servern. I Codex-tester minskade pauserna från 7–8 sekunder till cirka 20 ms. Codex kräver fjärrkomprimering v2 och tillämpar ändringar nästa tur."
+  ],
+  "d602849caa52b157": "Flywheel-verktyg",
+  "1cc23773fddebb86": [
+    "Installerad i ",
+    ["path"],
+    ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `flywheel`."
+  ],
+  "757f0227ac91772c": ["Ta bort ", ["server"], " från Flywheel"],
+  "bc785e2ed64b9599": "Agenter i Flywheel slutar läsa in den här servern. Den ursprungliga konfigurationen finns kvar. Du kan aktivera servern igen under Hittade i dina agenter.",
+  "8221cec6c501f6ce": "Flywheel loggar ut dig om ingen annan konfiguration använder inloggningen.",
+  "bc4a769ac0b2845f": "Den här inställningen finns inte längre i den Flywheel-version som den här miljön kör.",
+  "e2c38677b5226740": "macOS kan räkna in lokala agenter och deras verktyg i minnesanvändningen för Flywheel.",
+  "7080d784ca6ca5de": [
+    "Lokala agenter och deras verktyg använder cirka ",
+    ["usage"],
+    ". macOS kan räkna in detta i minnesanvändningen för Flywheel."
+  ],
+  "54ad06383880fc5b": ["Uppdatera Flywheel till ", ["version"], " manuellt på den här datorn."],
+  "0648d58e1613733f": "Hemskärmswidgetar stöds inte på den här plattformen. Nästa version av Flywheel-appen för telefonen kan lägga till den här widgeten.",
   "063404cd5a667474": "Profil",
   "915240ff92a689d3": ["Auto → ", ["profile"]],
   "238218fe123e097b": ["Fokus: ", ["profile"]],
@@ -24,8 +50,15 @@
     "t": "span",
     "i": 1,
     "c": [
-      { "t": "span", "i": 2, "c": "Modeller från" },
-      { "i": 3, "v": "v" }
+      {
+        "t": "span",
+        "i": 2,
+        "c": "Modeller från"
+      },
+      {
+        "i": 3,
+        "v": "v"
+      }
     ]
   },
   "2bbee2fd963ff3f0": ["Anslut ", ["label"], " igen för att ställa in agentroutning."],
@@ -95,11 +128,461 @@
   "a10b0d93be2e7e24": "I Build börjar du varje krav med - [ ] för att granska det innan du avslutar.",
   "200832540cbf78cf": "Acceptanskriterier",
   "9c39c00f9263ba41": "Godkänn och avsluta",
+  "0339a6830e9ab035": [
+    "Installera uppdateringen ",
+    ["version"],
+    " och starta om ",
+    ["appName"],
+    "?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter."
+  ],
+  "95130971c3a4d4c1": [
+    "Installera uppdateringen och starta om ",
+    ["appName"],
+    "?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter."
+  ],
+  "851f15eec2ea8e4e": [
+    "Välkommen till ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "c3cdcb6e7754c7cf": "Inaktiva",
+  "0b6b3a107c95bbcc": "PowerShell",
+  "d3be92a7a1d1b55a": "Kommandotolken",
+  "2bb64cdbef09f810": "Terminal öppnad",
+  "5faa9174b6966bc1": "Det gick inte att öppna en terminal",
+  "ebeecfd5a6327b3f": ["Öppna ", ["shell"]],
+  "b0fa7077d63b1b71": "Öppna terminal",
+  "021e5086a0f8a67f": "Välj terminalskal",
+  "3118c4d8dae67aea": [
+    "Version mismatch. Try syncing the client and server to the same ",
+    ["appName"],
+    " version."
+  ],
+  "d63a625b3e43d16d": ["An agent investigates a ", ["appName"], " problem and helps file an issue"],
+  "33b25f112521743b": ["Use ", ["appName"], " in another app (MCP)"],
+  "3f71ae778484e29a": [["appName"], " could not open a new thread."],
+  "3c87504c8b93295f": ["Open ", ["appName"], " in the desktop app to use the in-app preview."],
+  "cfad0def0bd1b3f4": [["server"], " needs a sign-in in ", ["appName"]],
+  "0382861f045492b5": [
+    "Sent by ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "123fed418168e1f5": [
+    "Update this environment's ",
+    ["appName"],
+    " server to browse pull requests."
+  ],
+  "3753d21b801242a6": ["Update this environment's ", ["appName"], " server to browse issues."],
+  "9b2d21d48a5301c8": "Flywheel session",
+  "3da7e627a5481cdd": [
+    "The agent reads ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "'s logs and source here, and asks before it applies a fix or posts anything."
+  ],
+  "1b8d12f1c3904289": [["appName"], " home"],
+  "90ccec40604a0e75": "Godkänd",
+  "ab976ceff43cea22": "Inaktuell",
+  "4b89531d89775d1d": "Verifiering",
+  "370f2566e8c81682": "Huvudagentens kontroller, senaste först. Ändringar gör tidigare resultat inaktuella.",
+  "427798ecc8ffaa4c": "Inga kontroller har registrerats för det här målet.",
+  "298336e47701e42a": [["organization"], " hanterar uppdateringar av Flywheel."],
+  "13c5a03af9cacf99": [
+    ["organization"],
+    " hanterar uppdateringar av Flywheel. Bara stabila versioner kan installeras."
+  ],
+  "503a6b47e8aef6bb": "Ge Flywheel Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
+  "5385247767da79ad": [["target"], " är inte online i Flywheel."],
+  "cd4d5df2d83d93c7": "Starta Flywheel där och återanslut sedan för att länka utan parkopplingskod.",
+  "19b213600ca9ad5c": [
+    "Den här klienten kräver en nyare server. Uppdatera Flywheel på ",
+    ["host"],
+    " för att ansluta."
+  ],
+  "1845f6c8d25981d8": [["host"], " kör en äldre Flywheel"],
+  "34976fdb298dcb19": ["Flywheel på ", ["host"], " tog inte emot den här enhetens inloggning"],
+  "093b6c07de7406b4": ["Flywheel på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
+  "6edc044c02e1d4d3": ["Tunneln fungerar, men Flywheel på ", ["host"], " svarade inte"],
+  "55563c60db878321": ["Flywheel på ", ["host"], " skickade ett oväntat svar"],
+  "6cdbd29501767ee3": ["Flywheel på ", ["host"], " godtog inte den här enheten"],
+  "fe85d40d895d8ccf": ["Flywheel på ", ["host"], " svarade inte"],
+  "975c8632715c5623": "Anslut den här enheten till internet. Flywheel återansluter av sig själv.",
+  "08bf1f0fb244975a": "Vänta en stund. Flywheel försöker igen av sig själv.",
+  "5afab4089214e81b": "Om den fortsätter att vänta, läs in igen eller starta om Flywheel på den här enheten.",
+  "18d267e7956601e0": ["Uppdatera Flywheel på ", ["host"], "."],
+  "55d5b483f251afed": "Vänta en minut. Flywheel försöker igen av sig själv.",
+  "76846f0dfe7c5265": "Vänta några minuter. Flywheel försöker igen av sig själv.",
+  "0b9bfb5a7e1d195f": ["Se till att ", ["host"], " är vaken och att Flywheel körs på den."],
+  "0e7a818ff012c650": ["Öppna eller starta om Flywheel på ", ["host"], "."],
+  "648918b84c9fa539": "Starta om Flywheel på den här enheten.",
+  "bb5b05ecf8565f8a": [
+    "Flywheel på ",
+    ["host"],
+    " godtog inte den här enhetens inloggning. Försök igen, eller logga ut från T3 Connect och logga in igen."
+  ],
+  "23f9b60f4e300228": ["Se till att Flywheel körs på ", ["host"], "."],
+  "43c45af8f155326a": ["Flywheel på ", ["host"]],
+  "3d025b6956612013": [
+    "Den här adressen kör nu en annan Flywheel-installation (",
+    ["actual"],
+    ", inte ",
+    ["expected"],
+    "). Ta bort anslutningen och lägg till den igen."
+  ],
+  "39ad4f2185253c5b": ["Flywheel på ", ["host"], " var för upptagen för att svara."],
+  "adb50c2b3cfaa3f3": "Uppdatera Flywheel i den här miljön för att parkoppla direkt.",
+  "bf4bc402e8c3ca4a": [
+    "Uppdatera Flywheel på ",
+    ["host"],
+    " manuellt; det kan inte uppdatera sig självt."
+  ],
+  "b8b9797ff74b05ad": [["host"], " kom inte tillbaka med en kompatibel version av Flywheel."],
+  "e90fbb01fddb5fd7": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta Flywheel på den datorn och uppdatera till den senaste versionen för att återansluta.",
+  "0d381864bfddac65": "De trådarna och eventuella arkiverade trådar tas bort från Flywheel. Leverantörssessioner behålls.",
+  "681d665753fe8244": "Eventuella arkiverade trådar tas bort från Flywheel. Leverantörssessioner behålls.",
+  "7cc3bb1a7f2f7234": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Flywheel igen.",
+  "107f3b1575ab47ea": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. Flywheel kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
+  "d43aabc8739613ae": [
+    "Den här prompten är längre än ",
+    ["maxLength"],
+    " tecken, så Flywheel öppnade den inte."
+  ],
+  "d1eb7e62913359d9": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. Flywheel öppnade den inte.",
+  "40d54e4519d20c20": "Den här länken pekar på en pull request som Flywheel inte kan läsa.",
+  "461b88fe22a4c0dc": "Den här länken pekar på ett repo som Flywheel inte kan läsa.",
+  "e5568053028709d5": [
+    "Flywheel kan inte installera reläklienten automatiskt på ",
+    ["platform"],
+    "-",
+    ["arch"],
+    "."
+  ],
+  "2f73263b2fac53fd": "Uppdatera den här miljöns Flywheel-server för att använda sidochattar.",
+  "bd26cc27e49fbfb6": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Ladda ned den tillgängliga uppdateringen för att byta till den inbyggda Apple Silicon-versionen.",
+  "25b5bae62506ed12": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Starta om för att installera den nedladdade Apple Silicon-versionen.",
+  "b4cd804909c2cbb9": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Nästa appuppdatering ersätter den med den inbyggda Apple Silicon-versionen.",
+  "477b82fecc581f22": "Flywheel-miljö",
+  "8737802b44eb9d31": "Det hjälper verkligen Flywheel att växa.",
+  "712604baa9f7d802": "Gillar du Flywheel?",
+  "34217e15eff69496": "Dina agenter körs på din dator. Starta Flywheel där först.",
+  "dafaa220079437f2": "Webbläsarförhandsvisningar finns bara i skrivbordsappen Flywheel.",
+  "a333ac8651ef4bd9": [
+    "Uppdatera Flywheel-skrivbordsapparna på ",
+    ["servers"],
+    "? De stängs och startas om på de datorerna."
+  ],
+  "45b6512a9b8473b6": [
+    "Uppdatera Flywheel-skrivbordsappen som kör ",
+    ["serverLabel"],
+    "? Den stängs och startas om på den datorn."
+  ],
+  "a2cbad28d0495ac1": [
+    ["label"],
+    " kör Flywheel ",
+    ["serverVersion"],
+    ", men den här skrivbordsappen är ",
+    ["appVersion"],
+    ", och servern kunde inte ta emot parkopplingen. Starta om T3-servern på ",
+    ["label"],
+    " så att den kör ",
+    ["appVersion"],
+    " och försök sedan igen."
+  ],
+  "59b17889f8d73539": "Förbättra prompten",
+  "9e7084bf4f07b896": "Flywheel kunde inte lägga till projektet.",
+  "6006219aaef791d0": [
+    "Hämta en från Använd Flywheel i en annan app (MCP), Inställningar → Delning och åtkomst eller",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "t3 auth pairing create"
+    },
+    " på den här datorn."
+  ],
+  "5208885b992cd8fe": ["Stäng av ", ["server"], " för agenter i Flywheel"],
+  "7568541637e3fe0f": [
+    "Rapporterat: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ", Flywheel ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "99caed32c6f47640": "Flywheel förbereder den här miljön för säker åtkomst via T3 Connect.",
+  "f86d959dbde5c74e": "Flywheel behöver reläklienten för att göra den här miljön tillgänglig via T3 Connect.",
+  "97407218275d5026": "Håll Flywheel öppet medan reläklienten installeras.",
+  "28ef55912ad037f2": [
+    "Flywheel laddar ned och installerar version",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " lokalt."
+  ],
+  "3220175522fc614a": [
+    "Ange lösenordet eller verifieringskoden som krävs av",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ". Flywheel skickar ditt svar till den lokala SSH-processen och behåller det i minnet för att återanvända det för den här värden. Flywheel skriver det inte till disk."
+  ],
+  "0f50bc5a531befe8": "Uppdatera Flywheel-servern i den här miljön för att bläddra bland ärenden.",
+  "6d8f8d1e93e42831": "Använd Flywheel i en annan app (MCP)",
+  "baa245bd7a6e50c2": ["Uppdatera Flywheel på ", ["environment"]],
+  "3bab37ff7abbc93c": [
+    "Starta om Flywheel på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "c5048b82fd130cfc": "Flywheel kunde inte bekräfta den här arbetsytan.",
+  "8c9d5cbed108b314": "Flywheel är en inofficiell fork av T3 Code. Den skickar ingen produktanvändningsdata.",
+  "d4f199e14e3d9431": [
+    "Flywheel kan läsa din sessionshistorik från ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " för att hitta mapparna du arbetat i och deras git-remotes."
+  ],
+  "408815d1e8796a57": "Förhandsvisning finns bara i skrivbordsappen Flywheel.",
+  "281944322dac4d57": "Den här fliken är öppen i skrivbordsappen Flywheel.",
+  "1a074ab2a249f44f": "Den öppnas i Flywheel om du är ansluten till datorn den körs på.",
+  "7236d4ed9f2f6d66": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Flywheel tog bort ",
+          ["count"],
+          " dolt tecken. Läs prompten innan du skickar den."
+        ],
+        "other": [
+          "Flywheel tog bort ",
+          ["count"],
+          " dolda tecken. Läs prompten innan du skickar den."
+        ]
+      }
+    ]
+  ],
+  "b5aa029c113d0919": "Skaffa Flywheel",
+  "e191f6185446cf10": "Flywheel kunde inte öppna en ny tråd.",
+  "a7f423c3a0579e93": "Den här datorn kan inte klona från en länk. Uppdatera Flywheel på den eller klona repot från kommandopaletten.",
+  "431d6bf28e8e5179": "Uppdatera dina Flywheel-servrar för att bläddra bland pull requests.",
+  "0e0425d4e0b71a03": "Åtkomst krävs fortfarande. Avsluta och öppna Flywheel igen om du precis tillät det, och försök sedan importera igen.",
+  "6765eed3db73141b": "Om åtkomsten inte uppdateras efter att du har tillåtit den, avsluta och öppna Flywheel igen och försök sedan importera igen.",
+  "1253968764f617f3": [
+    "Låt Flywheel läsa cookies från ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "e48ce79591b4ba11": [
+    "För att importera cookies från ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " behöver Flywheel Full skivåtkomst. Aktivera det i Systeminställningar och kom sedan tillbaka för att slutföra importen. Du kan återkalla det igen när importen är klar."
+  ],
+  "75a9dd7f97694091": "Starta om Flywheel för att slutföra anslutningen av ditt kortkommando.",
+  "549a90b4fa32389e": "Låt Flywheel läsa dina skrivbordsinställningar. Du granskar eventuella ändringar här innan de sparas.",
+  "8152dd100c47172e": "Flywheel läser också alla filer som den här filen inkluderar.",
+  "e6f164f5405caf37": [
+    "Stäng av inspelning i Flywheel för att stoppa den. Ta bort kortkommandot från ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " ",
+    "för att frigöra tangenterna."
+  ],
+  "f5a083f82a5346eb": "Kvalificerad användning i Flywheel använder ditt ChatGPT-abonnemang. Hantera din delade användning och eventuella kreditinställningar i ChatGPT.",
+  "e48b72cd20a05c8d": [
+    "En annan flywheel i ",
+    ["path"],
+    " körs först i en ny terminal. Ta bort den för att använda Flywheels."
+  ],
+  "ac697dc906add128": "Kör Flywheels CLI som `flywheel` från valfri terminal.",
+  "04068166850c3170": ["Hanteras av Flywheel · v", ["version"], "."],
+  "28a8d9d6b86ed996": "Hanteras av Flywheel.",
+  "88b3ab898c384296": "Flywheel laddar ned och hanterar Codex åt dig.",
+  "8c336db24f41d3da": "Vald av Flywheel.",
+  "6a99b5cfd2fe0001": "Om inloggningen inte återvänder till Flywheel, klistra in URL:en från den sista localhost-sidan.",
+  "00d4869a16c68a8b": "Kör bara WSL-backenden. Flywheel startar om när detta ändras.",
+  "d33a58b1bf4792e7": "Låt dina andra enheter ansluta till Flywheel via nätverket. Parkoppla enheter för att ge dem åtkomst. Flywheel startas om.",
+  "072ebe42103d3b5a": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som T3 Connect eller Tailscale HTTPS, fortsätter att fungera. Flywheel startas om.",
+  "9c7235a7b0ea163c": "Flywheel startar om med Windows-backenden. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen och blir tillgängliga igen när du aktiverar WSL igen.",
+  "4fdde4a2e1cefa26": "WSL-backenden stoppas. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen, men de är inte tillgängliga i Flywheel förrän du aktiverar WSL igen.",
+  "1cbb8f6cc18ed840": "Flywheel startar om WSL-backenden på den nya distributionen. Sessioner som fortfarande körs på den nuvarande distributionen avbryts.",
+  "985dc60adac3d737": "Flywheel startar om och startar bara WSL-backenden. Dina projekt på Windows-sidan är inte åtkomliga förrän du stänger av det här igen.",
+  "c8b87b1af3d4dffa": "Flywheel startar om och startar Windows-backenden igen parallellt med WSL.",
+  "76bcae8f768019f5": "Flywheel startar om den lokala backenden utan Tailscale Serve.",
+  "a2231edd358a08ad": "Flywheel startar om den lokala backenden med Tailscale Serve aktiverat och ber Tailscale att vidarebefordra HTTPS-trafik till den här backenden.",
+  "6b81c109da204aab": ["Flywheel där startar om och är tillbaka om cirka ", ["minutes"], " min."],
+  "201051610c900905": ["Startar om Flywheel där. Det är offline i cirka ", ["minutes"], " min."],
+  "c0d2283dd622e5e1": [
+    "Flywheel på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " stoppar, bygger om sin databas och startar igen. Det är offline i cirka ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " min. Agenter som körs stoppas vid omstarten."
+  ],
+  "ad0372f1a8b4d575": "När du klickar på en länk till en pull request öppnas den i Flywheel. Stäng av för att öppna länkar till pull requests som vanliga länkar, hos din Git-värd.",
+  "34ddd011594a0c4c": "Återställ Öppna pull requests i Flywheel till standard",
+  "e7f9de7c0b223b58": "Öppna pull requests i Flywheel",
+  "b0f2f28c492cd42d": "Flywheel känner inte igen det här villkoret än. Det kan ändå sparas, men det kanske inte matchar om inte körmiljön tillhandahåller det.",
+  "0e6eba259874b342": "När du ber om det visar agenter en kort rapport om Flywheel och skickar den till T3-teamet om du godkänner den.",
+  "8310e04fe7eb7c2b": "Agenter rapporterar även problem med Flywheel som de själva stöter på, till exempel ett T3-verktyg som misslyckats.",
+  "214243dde888d942": "Agenter når HTTP MCP-servrar via Flywheel, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
+  "a160bc7292a76055": [
+    "Låt enhetspanelen hyra simulatorer och emulatorer från din egen",
+    " ",
+    {
+      "t": "a",
+      "i": 1,
+      "c": "Simlock"
+    },
+    "-",
+    "pool, tillagd under",
+    " ",
+    {
+      "t": "Link",
+      "i": 2,
+      "c": "Enheter"
+    },
+    ". En alfaversion som kan ändras eller sluta fungera. Flywheel installerar aldrig Simlock."
+  ],
+  "3ff02730ae5ed4c2": "Länka en annan dator som kör Flywheel, till exempel en VPS, så att agenter här kan starta och styra trådar där.",
+  "ccaee9247a1dcaac": [
+    "Återkalla ”Flywheel · …” under Delning och åtkomst på ",
+    ["label"],
+    " för att avsluta sessionen där också."
+  ],
+  "268e1d22b11d29a4": "Kör agenter på den här datorn. Stäng av för att bara använda Flywheel med fjärrmiljöer.",
+  "c4fc04be0213ce22": "Flywheel startar om utan att köra en server på den här datorn. Agenter och terminaler som körs här stoppas, och andra enheter kan inte längre ansluta till den här datorn. Dina projekt, din historik och dina fjärrmiljöer påverkas inte.",
+  "5ccffba35e03d2d1": "Flywheel startar om och börjar köra en server på den här datorn igen.",
+  "5dc12d8eab642f5d": ["Lägg till ", ["server"], " i Flywheel"],
+  "087f33d4170ba1db": "Hur Flywheel når den",
+  "dd271adbc90c1562": ["Flywheel behåller inte de här inställningarna: ", ["settings"], "."],
+  "dc7afd95503cea2f": "Alla agenter får den från Flywheel. Agentens egen konfiguration förblir som den är.",
+  "5798c3320802e8ba": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter Flywheel registrera en.",
+  "f4a49f5f2e5e590f": "Flywheel registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
+  "fb1c3e970efce7c3": "Flywheel har redan en server med det här namnet.",
+  "599bd9878b38a9be": [
+    "Vi rekommenderar inte att du hanterar flera ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "-konton i Flywheel.",
+    " ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "Mer info"
+    }
+  ],
+  "f7d22909d4e9a3b4": "Systemaviseringar när en tråd blir klar, misslyckas eller behöver indata eller godkännande. Gäller den här enheten medan Flywheel är öppen.",
+  "a3c2a0df3e6d9fac": "Lämna tomt för att låta Flywheel starta servern vid behov.",
+  "4146ab3079fb1609": "Miljön stöder inte den här inställningen. Uppdatera Flywheel där.",
+  "9f13f037d00629a8": "Leverantören är installerad men inaktiverad för nya sessioner i Flywheel.",
+  "80966f0826f065f6": "Det här är Flywheel. Agentens svar är redo att läsas upp.",
+  "56020bc9e95b6a73": "Uppdatera Flywheel i den här miljön för att byta namn på den.",
+  "f9acf20e109d2055": "Kör `t3 connect link` på värden och starta sedan om Flywheel där.",
+  "0dc8510112f6563b": "Den här miljön kör en äldre version av Flywheel. Uppdatera den för att schemalägga en engångsuppgift, eller välj ett annat schema.",
+  "66ea97aed7b1f8ed": [
+    "Uppdatera Flywheel på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " för att hantera dess hemlighetsleverantörer."
+  ],
+  "518893f91e445430": ["Hämta ", ["version"]],
+  "e5b4fb9946efaa19": "Starta om och uppdatera",
+  "63a828f6f3edcda2": ["Flywheel ", ["version"], " är redo"],
+  "72e4830b33d609c7": ["Uppdatering tillgänglig · ", ["version"]],
+  "56797e3d37a036a9": "Flywheel skickar ingen produktanvändningsdata. Det här är T3 Codes policy för T3-tjänster som Flywheel kan använda, till exempel T3 Connect.",
+  "0e3ae3c13fdd8924": "Meddelanden för beroenden, resurser och valfria verktyg som Flywheel använder.",
+  "a99d6a1b175b7d94": ["Flywheel använder redan detta för ”", ["command"], "”."],
+  "0503166be4c52fdb": "Med GNOME-tillägget för Flywheel kan du fånga andra fönster och ta in dem i ditt utkast. Logga ut en gång efter installationen.",
+  "66492b2975cbb9e0": "Aktivera Flywheel SnapShots för att börja fånga fönster.",
+  "35e76fdab9036e6d": "Kontrollera Flywheel SnapShots i GNOME Extensions och försök sedan igen.",
+  "485d630601e42bc8": "Med Flywheels fångsthjälp kan du fånga andra appar och återgå till ditt utkast. Den ingår i Flywheel.",
+  "dde88df79aa77de2": "Ingår i Flywheel. Ingen nedladdning behövs.",
+  "5b10d9a01b7049bc": "Släpp .json-filer från Flywheel eller VS Code",
+  "6a4e0cd14adaa1db": ["Slå på ", ["server"], " igen för agenter i Flywheel"],
+  "4009e5408fc55e81": "Redan i Flywheel.",
+  "ed99468c3c63d285": "Använder SSE, som Flywheel inte stöder.",
+  "45d271c475be8966": "Avstängd i inställningarna. Flywheel har kvar inloggningen.",
+  "ce1e2269d8e34027": "Körs på den här datorn. Flywheel har kvar inloggningen.",
+  "7f865adde646f9b0": "Okrypterad HTTP till en annan dator; Flywheel skickar ingen inloggning dit. Flywheel har kvar inloggningen.",
+  "8a3b552f2279f849": "Okrypterad HTTP till en annan dator; Flywheel skickar ingen inloggning dit.",
+  "9d774b36bb91a24d": "Agenterna slutar få den från Flywheel.",
+  "12d514d1e798e0c1": "Servrar från dina agenters egna konfigurationer. När du lägger till en kopieras den till Flywheel utan att ändra deras filer.",
+  "a94c4fbefbfbc316": "Om Flywheel inte öppnas igen efter omstarten öppnar du det igen.",
+  "c93f0e7b12257eb6": "Flywheel kunde inte läsa mappens sökväg.",
+  "8a9127270af85d10": [
+    ["free"],
+    " kvar där Flywheel sparar sina data och worktrees. Agenterna misslyckas när det är fullt. Ta bort worktrees du inte längre behöver."
+  ],
+  "8c91bbcd6c6f71c6": "uppdatera Flywheel på den datorn",
+  "2bb4d7acc0d8c76f": [
+    "Flywheel har fortfarande ",
+    ["current"],
+    ". Installera ",
+    ["version"],
+    " igen med uppdateringsknappen."
+  ],
+  "ab6644202c4342d0": "Flywheel läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
+  "035269f0ef6e4f52": "Frågar Grok Build om kontots användning med API-nyckeln du gav Flywheel.",
+  "79af4a80517f33df": "Flywheel kan inte visa gränser för ChatGPT-anslutningar. Visa din användning i ChatGPT eller använd en prenumerationsinloggning i Codex CLI för att se gränserna här.",
+  "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",
+  "86e2b95d33827ca8": "Röstinställningar",
+  "fb3692e31c480e22": "Spela in ljud",
+  "e5b62c3f63ffccc9": "Bifoga inspelningen utan att transkribera den när modellen stöder ljud.",
+  "50b334d6f70f8d11": "Originalljud",
   "58340a699c9ec941": "Sidochatt",
   "80b5e637e4e2b99b": "Kommentarer måste förankras på en rad i diffen.",
   "ee478f4526b4ca8f": "Tråd",
   "e059497cb4d3306a": ["Tråd på ", ["machine"]],
   "921d084f1108785b": "Dator",
+  "d168aa43f84324d6": "Kontrollera projekt och basgren",
   "246f4ced8ab2303e": "Hämta basgren",
   "3086508951da85a5": "Checka ut filer",
   "fcf990eb937638a9": "Initiera submoduler",
@@ -141,11 +624,6 @@
     "Policyn för ",
     ["organization"],
     " tillåter inte projekts layoutkommandon för worktrees."
-  ],
-  "7f077a6f7a5a8548": [
-    "Förbered kontexten medan agenten arbetar med ",
-    ["providers"],
-    ". I Codex-tester minskade pauserna från 7–8 sekunder till cirka 20 ms. Codex kräver fjärrkomprimering v2 och tillämpar ändringar nästa tur."
   ],
   "5d32a2f2dc3fa825": "Använd standard",
   "9166fb07e13f1ba7": "När du kommer tillbaka",
@@ -557,6 +1035,8 @@
     " behöver en sökväg under body, headers eller query och ett värde."
   ],
   "56bee13ecd65205d": "Lagras säkert, visas aldrig för agenten",
+  "ae5217891f33d8de": "Agentåtkomst i 24 h",
+  "e2e8254c030c566c": "Dolt för agenten",
   "8e204ff0a93b163a": "Hålls utanför chatten, i en privat fil som den här agentens kommandon kan läsa i 24 timmar",
   "a378af4be3c2c500": "Hålls utanför chatten, i privata filer som den här agentens kommandon kan läsa i 24 timmar",
   "a5d0450a81e31cfa": "Klistra in hemligheten",
@@ -2779,7 +3259,16 @@
   "fa8574804caba656": ["Sover vid ", ["step"]],
   "2f83677044ff3a39": ["Köar för ", ["pool"]],
   "9857884318f5d36c": ["Kör ", ["run"]],
-  "b587ba15d20394a8": [["count"], " körningar pågår"],
+  "9be4e622660e62f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " körning pågår"],
+        "other": [["count"], " körningar pågår"]
+      }
+    ]
+  ],
   "6826ad7049c1da32": "Väntar",
   "3f4c4394275ba960": ["Väntar på ", ["step"]],
   "96e261ec462ae465": "Klar",
@@ -3165,6 +3654,7 @@
     ]
   ],
   "5906e2d9c2a37c35": ["”", ["name"], "” överskrider gränsen på ", ["size"], " för bilagor."],
+  "b4761d662bed1fc9": "Det går inte att forka från det senaste svaret.",
   "7a852a806bf97a90": "Kunde inte nå den miljön via T3 Connect med det här kontot.",
   "2cab5cc58b8bf952": "Versionerna av enhetsverktygen har inte kontrollerats.",
   "faf9a54c3da0cfa0": "Enhetshubb",
@@ -3496,6 +3986,7 @@
     " igen."
   ],
   "bea831d808c58a30": "Serveruppdateringen misslyckades:",
+  "4794fd5ae2302a97": ["Alltid tillåtna: ", ["count"]],
   "7d58eea9b7b3617b": "Kunde inte synkronisera miljöns data.",
   "1f18ce565b54190e": [
     [
@@ -3537,6 +4028,7 @@
       }
     ]
   ],
+  "cb0cedce492117a7": "Cachad",
   "37c2334897cd002b": ["Fas ", ["number"]],
   "9549028c19657d3b": "Arbetsflöde",
   "8d8b53f61fcb4f53": [
@@ -3620,6 +4112,9 @@
   "d6e16bc660376879": ["Kör · ", ["label"]],
   "82aeb2358dc16045": ["Väntar på ", ["groups"]],
   "1bd9dfcadea4c554": ["Kör ", ["groups"]],
+  "4b4347a583a51a97": "Behöver dig",
+  "2b33fbdee40824e8": "Behöver dig",
+  "94d9357656f20c22": ["Väntar på dig · ", ["tasks"]],
   "d0a56145cb89b208": "Väntar på en subagent",
   "b20c254fc4f4c948": "Kör en subagent",
   "70e182db5b885c48": "Väntar på ett kommando",
@@ -3680,6 +4175,7 @@
     ]
   ],
   "a413c99814db28ad": "Godkännande av push-hooks",
+  "c28f422543af48ca": "Tillåt alltid i det här projektet",
   "a27e1df3756e7612": "Köra det här repositoryts push-hooks?",
   "cd0fd292769f4198": "Hook-fil",
   "86fd5e56fce46f08": "Konfigurerad hook",
@@ -3924,11 +4420,19 @@
   "9993eae2878cea04": "Komprimerar kontext",
   "652d49a870f94e28": ["Kontexten komprimerades ", ["before"], " → ", ["after"], " token"],
   "16c02d4e869171fd": "Kontexten komprimerades",
+  "5ef0f0c490befdec": ["Nekad · ", ["label"]],
+  "dd7a0e610bf902ea": ["Stoppad · ", ["label"]],
+  "9853fc48123a72bc": ["Misslyckades · ", ["label"]],
   "72161971be7a78f6": "Kör kommando",
   "0ab0a23e9ef2d537": "Misslyckat kommando",
   "f1a5c9265c6696b0": "Avböjt kommando",
   "0e2fac3a29f00795": "Stoppat kommando",
   "88a050751d858e0e": "Körde kommando",
+  "07376fb60aafbb40": ["Nekad · ", ["path"]],
+  "fab434b13ad60559": ["Stoppad · ", ["path"]],
+  "ab679a5ba95bf9b2": ["Kunde inte skapa ", ["label"]],
+  "ff98175d9ea0ed3b": ["Kunde inte redigera ", ["label"]],
+  "2c35be7a859941f0": ["Skapar ", ["label"]],
   "c86bded629290a45": [
     [
       "count",
@@ -4011,7 +4515,6 @@
     ]
   ],
   "55be5bf2ac6ed38e": [["first"], " och ", ["second"]],
-  "b3b574a4fc90cc14": [["items"], " och ", ["last"]],
   "645318050ff9cf71": "Tanke",
   "fa44b4c161a9e427": ["Tanke (×", ["count"], ")"],
   "db156f54150910d9": [
@@ -6667,6 +7170,7 @@
   "518bcedca1107e81": "Fäst projekt",
   "48ac658eee08010e": "Projektinställningar",
   "7bb1f03cc97c271a": "Det gick inte att lägga till projektet",
+  "49bebc42afdc9546": "Mappnamnet slutar med ett blanktecken som inte kan bevaras i en projektsökväg. Byt namn på mappen och välj den igen.",
   "26e917e1e9996511": "Sökvägar i Windows-stil stöds bara i Windows.",
   "2f2d2f8df1924538": "Relativa sökvägar kräver ett aktivt projekt.",
   "d147f1131d17866e": "Det gick inte att avarkivera projektet",
@@ -7862,6 +8366,7 @@
   "58be89b53188dea6": "Det här rensar konversationshistoriken för den här tråden permanent.",
   "2713f967f437f01d": "Det gick inte att ta bort tråden",
   "2a75a0477e58f02c": ["Projekt: ", ["projects"]],
+  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "Sök projekt",
   "c5411f9b4e5753a8": "Sök projekt...",
   "a39800db88f2d5c6": ["Projektinställningar för ", ["project"]],
@@ -7894,29 +8399,6 @@
   "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
   "84fa7d3765db7e84": "Inga trådar än",
-  "57f6a7a84e965183": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " begäran"],
-        "other": [["count"], " begäranden"]
-      }
-    ],
-    " har väntat längre än ",
-    ["thresholdSeconds"],
-    " s."
-  ],
-  "f9bc0acb1ca61d7a": "Dölj begäranden",
-  "6e31427d97fded16": "Visa begäranden",
-  "c53fad41bd81565b": "Vissa begäranden är långsamma",
-  "66a2c5194e53910c": [
-    "Startade ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "5a1318ba39deca58": [
     {
       "i": 1,
@@ -7947,7 +8429,6 @@
   "109d9b2e249f0b3b": "Vissa trådar kunde inte uppdateras",
   "44ef83b3044fe629": "Trådens grupp kunde inte uppdateras",
   "69b4919df47f81df": "Kontrollera anslutningen och försök igen.",
-  "e383e5fef833243b": "Byt namn på grupp",
   "016a8894ec3445da": "Dela upp gruppen",
   "3f6d72fd4277b411": "Lägg till i grupp",
   "1d712cbfb1c36bc6": "Gruppnamn",
@@ -8326,8 +8807,41 @@
     },
     " till i Länkade objekt"
   ],
-  "56f37ff8ca568059": "stack",
-  "6831e9a46cbd8939": "kedja",
+  "4d6f7abb7c73b034": "Stack",
+  "0c48e9d021669ff5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " ",
+          [
+            "term",
+            "select",
+            {
+              "cr": "ändringsbegäran",
+              "mr": "merge request",
+              "other": "pull request"
+            }
+          ]
+        ],
+        "other": [
+          ["count"],
+          " ",
+          [
+            "term",
+            "select",
+            {
+              "cr": "ändringsbegäranden",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "3326a14ee3ac5341": "Lägg till i chatten",
   "54346cbaeca965aa": "Kopiera",
   "e210444d674a40d1": "Klistra in",
@@ -8369,6 +8883,8 @@
   "455a49ba1fb24aef": "Ny terminal",
   "cbbd08753f9cc234": ["Stäng terminal (", ["shortcut"], ")"],
   "c058cbab7f260701": "Stäng terminal",
+  "f438fadd0a448d3c": ["Dölj terminal (", ["shortcut"], ")"],
+  "e78f574e0e98f656": "Dölj terminal",
   "9b1326a11cfe3308": "Inga terminalsessioner för den här tråden än.",
   "f49a87f1d9610d58": "Körs när en worktree-tråd startar och när dess mapp återställs",
   "98afc858aabb8604": "Körs när en tråds worktree tas bort",
@@ -8494,18 +9010,6 @@
   "da7dbb06eb0521bc": "Uppdaterad",
   "1d45e88138b4a837": "Uppdatering redo att laddas ned",
   "f44a122983fb1952": "Uppdatering redo att installeras",
-  "0339a6830e9ab035": [
-    "Installera uppdateringen ",
-    ["version"],
-    " och starta om ",
-    ["appName"],
-    "?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter."
-  ],
-  "95130971c3a4d4c1": [
-    "Installera uppdateringen och starta om ",
-    ["appName"],
-    "?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter."
-  ],
   "592fa6b64e637926": "Automatiska uppdateringar är inte tillgängliga i den här versionen.",
   "21f3082feec7a4a3": "Uppdateringar är inte tillgängliga",
   "785d723afe13e35d": "Sök efter uppdateringar",
@@ -8831,7 +9335,6 @@
   "8df2dbefb38f01e9": "Inställningen sparades inte",
   "98fbae839ccbf26f": ["Kunde inte spara på ", ["label"], ": ", ["error"]],
   "b17960a16cc445b4": "Det gick inte att spara. Försök att återansluta och spara igen.",
-  "917a4fde1c0f4874": "Uppdatera äldre servrar för att spara den här inställningen.",
   "80d6f348b2263cd0": "Inställningen sparades i vissa miljöer",
   "e75521c17d51ef09": ["Sparat på ", ["environments"], "."],
   "5ddd22b70b76ed3e": "Öppna i sidopanelen",
@@ -9344,15 +9847,19 @@
   "a296bc3c238859b9": "kommando",
   "b6ef047cb7b6c0dd": "övervakare",
   "c3395b0598ed5d35": "bakgrundsuppgift",
+  "9aea90dd2673afd1": "Ändra höjd på kommandots utdata",
   "87d9fff2bd603dde": "Kommando",
   "014fa4b777e09303": "Väntar",
   "d3287679a6193a80": "Körs",
   "2188eee8f81b0f51": "Öppna subagent",
   "b90e87f4b7125237": "Detaljer",
-  "16dc67f5429d8bae": "Bakgrundsarbete",
+  "d95c0ec500affcbd": "Dölj",
+  "a3a757da09429992": "Bakgrundsarbete",
   "cd4d7b3556bc9fdf": "Den inklistrade bilden har inte kopierats klart. Klistra in igen om en stund.",
   "3a630343c380cc91": "Terminalutdata kan inte läggas till i ett svar på en fråga.",
   "f18898795b277134": "Svara på eller stäng frågan först och lägg sedan till det i chatten.",
+  "f375755981ab2e2b": "Åtgärda dubbla nyckelnamn innan du skickar.",
+  "32137d14e14a2f21": "Skydda eller ta bort väntande nycklar innan du skickar.",
   "8178a60ae9696668": "Uppdatera servern för att skicka filer med svar på frågor",
   "ed9c6eb7c5321dcf": "Bifoga den avbrutna filen igen eller ta bort den",
   "9c1fd8d1616cfe23": "Bifoga de avbrutna filerna igen eller ta bort dem",
@@ -9374,6 +9881,8 @@
   "bbe74fb72b580e54": "Det gick inte att lägga till mappen",
   "3d8f1885a3a44cc6": "Mappar kan bara refereras på en server som körs på den här datorn",
   "06b27eebdd3f33be": "Kunde inte öppna mappväljaren",
+  "107939c6a1f8b95e": "Du måste göra ett val. Granska de inklistrade nycklarna i utkastet när du har svarat.",
+  "ceb38970ff933095": "Det gick inte att skydda alla nycklar. Försök igen.",
   "e09777ac514010b6": "Läser in trådkontext…",
   "479375e8d537cea3": [
     [
@@ -9406,6 +9915,8 @@
   "dda50387fe076103": "Välj ett projekt ovan för att starta en tråd",
   "94722bcbd8fb621e": "Aktivera en leverantör i Inställningar för att skicka ett meddelande",
   "aa043d5d3cbc027c": "Använd föreslagen prompt",
+  "6f4555929091e289": "Skydda nyckel",
+  "c26bcadea290b1d5": ["Skydda alla (", ["count"], ")"],
   "f8f53a7be3e36bb7": [
     "Byt till",
     " ",
@@ -9935,7 +10446,6 @@
   "1b701d046029f013": "Det gick inte att öppna filen i webbläsaren",
   "e302f2ff8b95e12b": "Det gick inte att kopiera den relativa sökvägen",
   "62464c2e857ca14f": "Det gick inte att kopiera den fullständiga sökvägen",
-  "b0f0eb1ac68d5dc8": "Urklipps-API:t är inte tillgängligt.",
   "c0da2587fc795ced": "Förhandsvisa media",
   "ca22903258f8a238": "Öppna i den integrerade webbläsaren",
   "46377bad527326ed": "Ladda ned",
@@ -10034,8 +10544,6 @@
   "06eaa31e4413f4f0": "Öppna överordnad tråd",
   "54667f9a590bed16": "Läs in tidigare omgångar",
   "95e434270986b514": "Läser in tidigare omgångar…",
-  "d4f75b155683fe16": "Läser in överhoppade omgångar…",
-  "d97ed11658559960": "Läs in överhoppade omgångar",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
   "be8f34b3eb795bd9": "Kunde inte läsa in arbetet. Klicka för att försöka igen.",
   "af6bc7ae73374c91": "Läser in arbetshistorik",
@@ -10159,6 +10667,11 @@
   "c49793ad30124210": "Maximera panelen",
   "624adfca6a962529": ["Återställ panelens storlek (", ["shortcut"], ")"],
   "045ede436cff0fe1": ["Maximera panelen (", ["shortcut"], ")"],
+  "e899a947a2091ee6": "Nyckelnamn",
+  "0754bbb9be3c7dbc": "Klistra in som den är",
+  "9b20df3e21a3d401": "Byt namn",
+  "8cbef9d49220e19b": "Dubblett av nyckelnamn",
+  "8322e484448eb9c1": "Ersätt befintlig",
   "6235ffd3f9e6e53e": "Urklipps-API:t är inte tillgängligt vid kopiering av planen.",
   "b2087513c8c98673": "Kunde inte kopiera planen till urklipp.",
   "4ec45d8f95fdcfe2": "Kunde inte kopiera planen",
@@ -10302,6 +10815,7 @@
   "6f0e108a57a89d78": "Pull requests är inte tillgängliga",
   "9d4dd7d1d3c2c1bf": "Ärenden är inte tillgängliga",
   "d11234c744676a1e": ["Visa ", ["label"]],
+  "fe7cbb7c366db384": "Hela nyckeln visas i utkastet och i chatthistoriken om du skickar det.",
   "993dcd04611f9571": "Spara säkert",
   "c4e024a0269050de": ["Ta bort sidochatten ”", ["title"], "”?"],
   "a64b88f40d61fcbb": "Det här rensar dess konversationshistorik permanent.",
@@ -10356,6 +10870,7 @@
   "aae1e87a3919b642": "Den kan ha ont om minne. Tvångsstopp dödar dess processer.",
   "e9d48e7c2bae2f68": "Tvångsstoppar...",
   "b9a547b1936fb658": "Tvångsstoppa",
+  "b1ce6149856a7fd3": "Väntar på dig",
   "3ec95125ff90f5aa": [
     "Väntar · ",
     {
@@ -10470,7 +10985,6 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Arbetet väntar på en ledig processor eller på disken, så agenterna går långsamt.",
   "74e11fa4858279e7": "Minne",
   "1c528b5b00db717f": [["available"], " tillgängligt"],
   "2a38ecc77815d9a8": "Agenterna väntar hela tiden medan systemet frigör minne.",
@@ -10989,6 +11503,16 @@
   "3a02a2fef4bc8115": "Aktivitet",
   "2e3883e61e916493": "bild",
   "ba2e438fdf4bed98": "Verktygsanrop",
+  "63765670d612e2c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktiv agent"],
+        "other": [["count"], " aktiva agenter"]
+      }
+    ]
+  ],
   "f4863adc6ba72b82": "Konfigurationsskript",
   "573cc24c455d486e": [
     "Konfigurationen i bakgrunden körs fortfarande: ",
@@ -11263,7 +11787,7 @@
   "782f53e41d8cb118": "Full åtkomst",
   "6420d1b544e25bc0": "Tillåt kommandon och ändringar utan att fråga.",
   "f3e628efe079a3fc": [["organization"], " begränsar trådar till ", ["mode"], "."],
-  "cbe29abb29b7b6e7": "Miljö och worktree",
+  "d7cb45af5c78b157": "Lokal utcheckning eller worktree",
   "4a5b2fa42b4f00e5": "Gren och pull request",
   "aa3c0b142e86e0b7": "Ändringar",
   "89b47ad6c14843e3": "Servrar",
@@ -11272,6 +11796,8 @@
   "8adb8d5bf0dd8021": "Datorns belastning",
   "65ffeb57c792abf4": "Härkomst och sidochattar",
   "be81ceabbb653b72": ["Redigerar ", ["label"]],
+  "0f8f5455c3cd666f": ["Skapade ", ["label"]],
+  "e33b2780c2056117": ["Redigerade ", ["label"]],
   "42f51f3ddf0d05fa": ["Söker på webben efter ", ["label"]],
   "d5e49858274cf431": ["Söker efter ", ["label"]],
   "d68b45e475008816": [["text"], " Mer i tråden."],
@@ -11380,6 +11906,7 @@
   "9b9e4718603d7ee4": "Byt svarsmodell för den här tråden",
   "7622fc5f36567f48": "Ställ en sidofråga i en ny sidochatt",
   "fc03ea4f0b8998b7": "Samma som /side",
+  "18617c48ad63b6fb": "Forka från det senaste svaret",
   "cdba0f49a3696806": "Starta en ny session; tidigare meddelanden förblir synliga",
   "5b64e8bec77304dd": "Kör leverantörskommando",
   "e9be2b28ba668425": [["scope"], "-färdighet"],
@@ -11458,6 +11985,7 @@
   "742ce4cd7cd769fd": "Vissa bilagor återställdes inte",
   "6ca648b265e746d8": "Den undanlagda prompten kan komma tillbaka",
   "989a6088ad746efc": "Webbläsarens lagring avvisade raderingen, så prompten kan dyka upp igen efter en omladdning.",
+  "fca93266dde179b4": "Skydda eller ta bort väntande nycklar innan du lägger undan utkastet.",
   "b345a9b725d6628f": "Lägg undan igen när dess etikett har lästs in.",
   "eb62502ae9bd9efb": "Komprimerar fortfarande en inklistrad bild.",
   "007822d7fd32df98": "Lägg undan igen när komprimeringen är klar.",
@@ -12252,6 +12780,7 @@
   "56d3f4a265db57b9": "Uppdaterar…",
   "17b6d4a362afabc4": "Uppdatera filer",
   "3e7ac644de5ef747": "Sök filer",
+  "fa7de5b27d4622aa": "Öppna i ny flik",
   "c505637f45050dc1": "Öppna förhandsvisning",
   "9b06e8601b5b3727": "Kopiera omnämnande",
   "b0e67819483ba238": "Det gick inte att kopiera omnämnandet",
@@ -12589,6 +13118,7 @@
   "df5572b5037fcc00": "Den här länken har upphört",
   "b9c414af6d2a3ed0": "Ägaren har slutat dela den här tråden.",
   "f6edcb17e2af24fe": "Ditt namn",
+  "04251538afa1eaf4": "Ägare",
   "f5506b73a24c8877": "Du",
   "9133aab202ae40be": ["Modell: ", ["model"]],
   "d850daf1b6b2ef12": "Bifogade filer",
@@ -13108,6 +13638,7 @@
   ],
   "e91952ce5869d80c": "nu",
   "216ab7514aea1d61": "Starta utan agent",
+  "3ea437f214bc0c1d": "Tillbaka",
   "f77d000c0710f066": "Aktivera",
   "867aad9fa51d58df": "Konfigurera alla",
   "d45aa3e45e1f98e3": [
@@ -13398,7 +13929,17 @@
   "ec4bf0bce12d6b9c": "Länkar...",
   "3e42814d5a07cf27": "Länka",
   "2fa87a620c5db1e0": "Länka pull request",
-  "49c4ec00e1d9271b": "Koppla en pull request till den här tråden med dess URL, eller med dess nummer för trådens repo.",
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " vill merga in i ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Kunde inte spara underhållaråtkomst",
   "0132728080519974": [
     "Kunde inte kopiera länken till ",
@@ -13573,6 +14114,12 @@
       }
     }
   ],
+  "8ee720af9d54a762": "Förhandsvisning saknas",
+  "21143872c444ccc5": "Det gick inte att läsa in artefakterna",
+  "8a1f9bbe21d7c3c8": "Föregående",
+  "5eb8c8980296dbfb": "Nästa",
+  "c317fa79a76d4963": "Källkod",
+  "552a619e54d5a384": "Inga artefakter för den här versionen",
   "92bb23bf0e906311": ["Den här grenen är inaktuell jämfört med ", ["baseBranch"], "."],
   "03183bdbc98d63e5": [
     [
@@ -13951,6 +14498,7 @@
   "024ec064a9f0b185": "Guide",
   "74e3163daa24f352": "Tidslinje",
   "260d3f90ee2189e8": "Kod",
+  "fbbc0fcfaa7c13a2": "Artefakter",
   "2b93a48530141456": "Kunde inte kopiera utcheckningskommandot",
   "3024842038c65a19": [
     "Urklipps-API:t är inte tillgängligt vid kopiering av referensen till ",
@@ -14417,18 +14965,8 @@
   "0bfeccb3889fefd7": "Kommentar",
   "c92c71007261fb79": "Granskningen skickades",
   "1549a5d96bbb3b25": "Godkänn",
-  "30f9faf608c0b074": [
-    [
-      "term",
-      "select",
-      {
-        "cr": "Ändringsbegäran",
-        "mr": "Merge request",
-        "other": "Pull request"
-      }
-    ],
-    " godkänd"
-  ],
+  "f398801cdffd7c63": "Du godkände",
+  "7a05b13179a956f4": "Utan skrivbehörighet syns ditt godkännande, men det räknas inte till de obligatoriska granskningarna.",
   "0521b5748d7f17ca": "Begär ändringar",
   "3b15f9504d621ef8": "Granskningen kunde inte skickas",
   "796008d45d7ae861": "Värden nekade granskningen. Ditt utkast finns kvar så att du kan försöka igen.",
@@ -15058,6 +15596,14 @@
   "90084d8fffa782d8": "Länkad av dig",
   "d7ed527e069220cf": "Skapad från den här tråden",
   "8f6d43742110dd63": "Länkad av agenten",
+  "a3d03da7c8b9912e": [
+    "länkad",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Hittad i stacken",
   "edd5611a96a67013": "Avfärdad",
   "3d6039f3e56f6448": "Väntar på värdens status",
@@ -15088,22 +15634,23 @@
   "4b45e056cfaefaf6": "Avfärda från tråden",
   "5f029a6440de2840": "Länkade objekt är inte tillgängliga",
   "f4c3f09d10b451b3": "Trådens miljö är inte tillgänglig.",
-  "7079fde621bea037": [
+  "d2645d42c8609ac7": [
     [
-      "openCount",
+      "count",
       "plural",
       {
-        "one": [["openCount"], " öppen"],
-        "other": [["openCount"], " öppna"]
+        "one": [["count"], " länkad"],
+        "other": [["count"], " länkade"]
       }
-    ],
-    " · ",
+    ]
+  ],
+  "5b244ccb8a5d771e": [
     [
-      "linkCount",
+      "count",
       "plural",
       {
-        "one": [["linkCount"], " länkad"],
-        "other": [["linkCount"], " länkade"]
+        "one": [["count"], " öppen"],
+        "other": [["count"], " öppna"]
       }
     ]
   ],
@@ -15192,6 +15739,7 @@
   "1b604ba15b1939c0": "Öppna på värden",
   "90affb45e8855742": ["Öppna på ", ["host"]],
   "3e8600bbd366d3b6": "Kopiera länk",
+  "dbffeb94bb6f66bb": "Kopiera annat",
   "6a3ad942ccef649c": "Kunde inte kopiera länken",
   "aa33f1bf18961089": "Granskning begärd",
   "01ae2533bad86ff9": "Skapade av mig",
@@ -15199,6 +15747,7 @@
   "7b11edc242a29002": "Granskar",
   "5fdab46eb9ca236f": "Skapade av mig",
   "bfe64d19a9ab2aa8": "Redo för merge",
+  "414c9ade40857df8": "Nummer",
   "b6edb2d330721604": "Väntar på mig",
   "331f9006b4859f9c": "Nyaste visas",
   "982b7558f3bba684": "Äldsta visas",
@@ -15218,6 +15767,12 @@
   "573791b020560b33": "Alla kontroller har godkänts",
   "0e5132973ebc16b0": "Vissa kontroller lyckades inte",
   "9aac6b5a4c32e535": "Vissa kontroller är inte klara än",
+  "f123603fdca4349c": "Kontroller misslyckas",
+  "f73f0112ae73e143": "Din granskning",
+  "a96d64f451f486ff": "Kontrollerna körs",
+  "c4da46c1c7f9360f": "Granskning krävs",
+  "8bab2d861adc005b": "Redo att mergas",
+  "6b283ade3bc91978": "Kontroller godkända",
   "444097f14feb63c5": "Godkänd",
   "1c995f89461b6918": "Godkände tidigare ändringar",
   "359dba03e38fe003": "Begärde ändringar i tidigare ändringar",
@@ -15341,6 +15896,11 @@
     ]
   ],
   "095a31bac63ac346": "Det gick inte att uppdatera trådens pull request",
+  "9ac86d9a92dfda2c": "aktuell",
+  "bbfee7d6375fc94b": [["position"], " av ", ["count"]],
+  "f52752fa2ecef485": "Aktuell",
+  "1def7da6605df6de": "Senaste trådar",
+  "8e36744e6d4d7f62": "Släpp för att öppna",
   "8ea93270a64cab1d": "Sök i projektets innehåll…",
   "3a69e037cacc240b": ["Sök i filinnehåll i ", ["project"]],
   "add8167a1410648f": "Matcha versaler/gemener",
@@ -15628,8 +16188,11 @@
   "8945d4f46f6f548f": "Återställ visning av ansträngning till standard",
   "ed11c79aa6b8865d": "Visning av ansträngning",
   "09e3374ce6e149d0": "Ord (standard)",
+  "45b09710cf223ed7": "Dölj identifierade e-postadresser, IP-adresser och API-nycklar på skärmen. Vissa uppgifter kan fortfarande synas. Text som skickas och kopieras förblir oförändrad.",
   "b39959839820cb3f": "Typsätt LaTeX-matematik, till exempel $x^2$ eller \\[x^2\\], i meddelanden och Markdown-förhandsvisningar. Inmatningsfältet behåller TeX-källan redigerbar.",
   "fbf55f7b88a7ed01": "Återställ matematikrendering till standard",
+  "a81738c75c1f0847": "Sändningsläge",
+  "2b918a120ee107fa": "strömning skärmdelning integritet hemligheter",
   "742e09370bcf1022": "Rendera matematik",
   "d63c0bde4186681f": "Ange hur snabbt paneler öppnas och stängs.",
   "a7bf434e6b31c8fd": "Animationstid för paneler",
@@ -15994,6 +16557,20 @@
   "e2965944edd98775": "Kunde inte installera t3",
   "53d25c6a8148e181": "Kunde inte ta bort t3",
   "c5e4d388ae5d901d": "Kunde inte lägga till t3 i PATH",
+  "985671631c3dd1db": [
+    "Installerad i WSL (",
+    ["distro"],
+    ") i ",
+    ["path"],
+    ". Öppna en ny WSL-terminal för att använda den."
+  ],
+  "b5de56eab5cea1d8": [
+    "Installerad i WSL (",
+    ["distro"],
+    ") i ",
+    ["path"],
+    ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `t3`."
+  ],
   "497204e7b2dfae2d": ["Installerad i ", ["path"], ". Öppna en ny terminal för att använda den."],
   "08a21c563e58a6e1": [
     "Installerad i ",
@@ -16003,11 +16580,6 @@
     ". Öppna en ny terminal för att använda den."
   ],
   "0f4950bf5da43e32": ["Installerad i ", ["path"], ", som inte finns i din PATH än."],
-  "06d1d1d6663b2bf2": [
-    "Installerad i ",
-    ["path"],
-    ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `t3`."
-  ],
   "9fcba6ab75be131d": "Ta bort",
   "5a7141d30e272792": "Installera",
   "73076e4b1abe7154": "OpenRouter-modell",
@@ -17099,6 +17671,8 @@
   "2f33fd4ba878579a": "Kö: skicka första köade meddelandet",
   "f86dc7ceaa1160a9": "Kö: redigera senaste köade meddelandet",
   "7becdc6f3255bcdb": "Sidofält: växla",
+  "a18ad75272919742": "Senaste trådar: nästa",
+  "ce5ca2a15e248983": "Senaste trådar: föregående",
   "1f7a97cb2d7aeefd": "Navigering: bakåt",
   "c772c85d5f2f8eea": "Navigering: framåt",
   "4cedf35251137750": "Terminal: växla",
@@ -17149,6 +17723,9 @@
   "7e162f5e585f704e": "Tråd: stoppa",
   "fc6b079f314157b8": "Tråd: föregående",
   "1c49865d3474a6fc": "Tråd: nästa",
+  "b81f5fc9003057ee": "Tråd: föregående omgång",
+  "173fd40dfa216f55": "Tråd: nästa omgång",
+  "30d79ff11cedf981": "Tråd: Växla mellan läst och oläst",
   "f3d8f81de0f3f663": "Tråd: markera som klar",
   "81af34b9e2bb4ed7": "Tråd: fäst",
   "8298dd9ebe225f36": "Tråd: generera om titel",
@@ -17219,12 +17796,17 @@
   "a0027242afc82925": "Agenter skickar ingen återkoppling till T3-teamet.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
+  "36cb362e5532a52c": "Stäng av enkelt sidofält",
+  "2538540e3b2f58ed": "Slå på enkelt sidofält",
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
-  "450a2adc716f74ab": "Håll den här datorns relaterade trådar samlade i sidofältet, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Slå på det för varje dator. När det är av behåller trådarna sina grupper, men inget visar dem.",
+  "163de303cac06994": "Välj ”Lägg till i grupp…” eller ”Flytta till grupp…” i sidofältet (under ”Organisera” om det visas). Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
   "2f50aa20dc2b1bf0": "Trådgrupper",
-  "cb6e8342b756a092": "beta grupp relaterade trådar sidofält datorer",
+  "5e44213d3518a6cd": "beta grupp relaterade trådar sidofält datorer lägg till i grupp flytta till grupp organisera efter ämne projekt förgreningar subagenter",
   "d15c3375b72fa1de": "Visa trådar i mappar på två rader: rubriken och därunder de objekt du placerar på sidofältets trådkort under Utseende.",
   "6601877529f4e924": "Mapprader på två rader",
+  "ce10c93218c1a0df": "Tonar en trådgrupp och dess trådar med gruppikonens färg.",
+  "76d55f86413808ad": "Gruppfärg som bakgrund",
+  "0fe6e693462795bc": "beta trådgrupp ton färg bakgrund markering sidofält tint colour background",
   "53d1365efb943e75": "Dela en tråd med en gäst som följer den live i en webbläsare och skickar meddelanden som du godkänner. Logga in på T3 Connect för att använda gästlänkar.",
   "8d64869059ad6f90": "Gästlänkar",
   "1c1929d5704758d3": "Länkade miljöer",
@@ -17234,7 +17816,7 @@
   "a8db80235fa5f820": "Återställ antal sparade överhoppade körningar till standard",
   "b02798098387a77e": "Sparade överhoppade körningar",
   "bb45f1f3e73b1a88": "Blandat",
-  "1fdf38562bbcf86e": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång med Claude eller Codex. Tab använder det. Varje förslag är en extra cachad begäran i ditt abonnemang. Kräver Codex 0.165+. Claude-trådar uppdateras vid omstart.",
+  "8c876bf61f962449": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång, för leverantörer som stöder det. Tab använder det på webben och datorn, mellanslag i mobilen. Varje förslag är en extra cachad begäran i ditt abonnemang. Öppna trådar kan behöva startas om för att ta in en ändring.",
   "ab8c13ed56c1c28b": "Föreslå nästa prompt",
   "bfe8496c33b2169d": "Komprimering i bakgrunden",
   "889c35cc22f62748": "MCP-gateway",
@@ -17922,7 +18504,8 @@
   "0cd1d572e8d4d0de": "Extra CLI-argument som skickas till pi --mode rpc när sessionen startar.",
   "5de5b5e2925cbf52": "Begränsad till ett repo, projekt eller en arbetsyta. Skapa den i Bitbucket-inställningarna för det objektet.",
   "9e5b039959e38eb3": "Med en API-token i stället för en åtkomsttoken.",
-  "cdeb60d92a16086a": "Når alla repon som ditt Atlassian-konto kan nå. Ge den läs- och skrivåtkomst till repon och pull requests, plus read:user:bitbucket och read:workspace:bitbucket.",
+  "6a1b4100eb1d93cb": "Når alla repon som ditt Atlassian-konto kan nå.",
+  "f747f15315fb3022": "Skapa en API-token",
   "733db4a56e82c7a4": "En git.cafe-token som används före CAFE_TOKEN och cafe-inloggningen, så att GitCafe fungerar utan att CLI:t är inloggat.",
   "cac6fd72a138de86": "t.ex. --chrome",
   "517b443f80c8d58e": "t.ex. 300000",
@@ -18731,6 +19314,8 @@
   "b885cead8901c361": "Fönstertitel för skärmläsare",
   "6e01051c277edcf0": "Strömning av svar",
   "bcc780e6b128c078": "Uppdateringskontroller för leverantörer",
+  "43ce31475247915b": "Uppdatera leverantörs-CLI:er automatiskt",
+  "f1dda22dd1fee9bf": "Installera nyare leverantörs-CLI:er när ingen agent arbetar. Kräver uppdateringskontroller för leverantörer; fästa eller manuellt installerade CLI:er lämnas orörda.",
   "57f49234792f5ab8": "Fortsätt trådar efter omstarter",
   "786cf46a0c226dc5": "Bakgrundsaktivitet",
   "ed2b58aa84b4ca1c": "Håll vaken medan agenter arbetar",
@@ -19513,13 +20098,6 @@
   "2cc1ee6977e4b43a": "Godkänn appen på GitHub för att slutföra inloggningen.",
   "7979a498bb621ce5": "En mycket högre gräns för GitHub API än en personlig token eller gh login.",
   "f3884f4e29e50718": "Logga in med GitHub",
-  "851f15eec2ea8e4e": [
-    "Välkommen till ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "f932a5c20cca3fa7": "Logga in nedan för bästa upplevelse",
   "4ce0ed431793c08c": "Logga in med Google",
   "ac1c9d60f51adb0b": "Logga in med e-post",
@@ -20301,15 +20879,29 @@
   "c8d5543577ecec87": "Återställ instruktioner för trådtitlar till standard",
   "4a1a459e284d0d3e": "Håll titlarna till några ord. Börja med huvudämnet.",
   "66029954dc3532cb": "MCP-servrar",
-  "c5f83d20a9dc96d6": "MCP-servrar gäller hela miljön. Välj Alla projekt för att ändra dem.",
+  "1ed037385c0ab77b": "Det här projektets servrar",
+  "c05d6d0dace18dc4": "Bara agenter som arbetar i det här projektet får dem.",
+  "a9a28873cfcc18bd": "De här servrarna gäller hela miljön. Välj Alla projekt för att ändra dem.",
+  "87fb3f6be3f8e816": ["Återkalla godkännandet för ", ["tool"]],
   "f0636125267e255b": ["Kunde inte logga ut från ", ["server"]],
   "7f29049c25857579": ["Utloggad från ", ["server"]],
   "50c4ca8304c74866": ["Det gick inte att ta bort ", ["server"]],
   "e63d54d19bfab6c5": [["server"], " togs bort"],
   "3945df5ce3096fc9": ["Logga ut från ", ["server"]],
   "ca1bdac0c5379462": ["Kontrollera ", ["server"], " igen"],
-  "4f9386d0bebc066a": ["Mer för ", ["server"]],
   "68175de4e6df4d1d": ["Ta bort ", ["server"], "?"],
+  "88159ef0732ea254": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " MCP-server kräver åtgärd"],
+        "other": [["count"], " MCP-servrar kräver åtgärd"]
+      }
+    ]
+  ],
+  "7acaee18e3a7470e": ["Inloggning krävs för ", ["provider"]],
+  "30a9a76e5bc07697": ["Kunde inte starta i ", ["provider"]],
   "ed16b7112186fcee": "Hittade i dina agenter",
   "ac0e43322ffe0fa7": "Visa servrar från",
   "62f675cebd956a18": "Avstängd",
@@ -20319,8 +20911,10 @@
   "56f2dbd498ad43c7": "Kunde inte nå den för att kontrollera inloggning.",
   "6e26e63dc5feafca": "Använder rubriker",
   "f32721eb9465ffc3": "Använder rubrikerna som anges här. Alla agenter får den.",
+  "2c61b7165fa9c4bb": "Använder rubrikerna som anges här. Alla agenter i det här projektet får den.",
   "599789f783e8fee1": "Ingen inloggning",
   "9eac33b5dfe37339": "Behöver ingen inloggning. Alla agenter får den.",
+  "c81395b5770debd2": "Behöver ingen inloggning. Alla agenter i det här projektet får den.",
   "df44fd2648fe2216": "Körs på den här datorn; agenter startar den själva.",
   "87f474254f5564fe": "Avstängd i inställningarna.",
   "d7bf7c4fdd617190": "Kontrollerar dina MCP-servrar …",
@@ -20442,6 +21036,7 @@
   "635dac88b4f0e978": ["Avbryt nedladdningen av ", ["name"]],
   "0387aace40c65bee": ["Sluta använda din ", ["name"], "-fil; filen ligger kvar på disken"],
   "d810ec7c6078968a": ["Ta bort ", ["name"]],
+  "929573e3cfc82ae9": "Endast en modell kan laddas ned eller ändras åt gången. Vänta tills den pågående åtgärden är klar och försök igen.",
   "07eef13e9bd59a25": "Lägg till ord, avgränsade med kommatecken",
   "79bd76f73cb78738": ["Lägg till ett ord eller en fras i ", ["label"]],
   "77c7740b0f77268b": ["Alias för ", ["term"]],
@@ -21028,22 +21623,24 @@
   "975137f883225ea8": "Endast mappar kan läggas till som projekt",
   "b1334089f58d4000": "Släpp filer på en tråd för att bifoga dem.",
   "ba96aa0a018ba351": "Släpp mappar för att lägga till projekt",
-  "48fd5559566d388a": "Avfärda meddelandet",
   "8331636ba4228be0": [["agent"], " (delad)"],
   "c153f5c952ec25fd": [["count"], " datorer behöver uppmärksamhet"],
   "dbf65348c52b51c2": [["count"], " datorer har ont om minne"],
   "a7bebb258ce00a08": [["count"], " datorer har nästan slut på diskutrymme"],
+  "5941295d99a5750d": ["Väntan på disk-I/O på ", ["count"], " datorer"],
   "363c45212a7c270b": [["count"], " datorer är överbelastade"],
   "a5f1381358ff85c4": "Ont om minne",
   "17cd422cc04c96ad": [["name"], " har ont om minne"],
   "73c1c19ec2b2398d": "Nästan slut på diskutrymme",
   "ac73cf5a2fe2e009": [["name"], " har nästan slut på diskutrymme"],
+  "761dcc4ab9495a43": "Väntan på disk-I/O",
+  "7a223883fd320bba": ["Väntan på disk-I/O på ", ["name"]],
   "d931ea4a823c5243": "Datorn är överbelastad",
   "20de429f218cecde": [["name"], " är överbelastad"],
   "cc68f10e6c5a1150": "Agenterna väntar hela tiden medan systemet frigör minne och kan sluta svara. Att stoppa den största agenten hjälper resten.",
   "86bfd4007360f1b2": "Agenterna misslyckas när disken är full. Ta bort worktrees du inte längre behöver.",
-  "79c1175191d93fb9": "Arbetet väntar på en ledig processor större delen av tiden, så agenter och byggen går långsamt.",
-  "a6932d527b6e3772": "Arbetet väntar på läsningar och skrivningar till disken större delen av tiden, så agenterna går långsamt.",
+  "a2ef71d438eccb33": "Vissa uppgifter väntar på en ledig processor.",
+  "17fa2f20e4ca5c3f": "Vissa uppgifter väntar på att läsning eller skrivning till disken ska bli klar.",
   "3bcac46e6636e88c": [
     [
       "count",
@@ -21071,7 +21668,6 @@
   "dd34a9899eea60c4": "Avsluta grupp",
   "1a6b9a352e22522d": "Väck grupp",
   "4f6d4b853f5e7adc": "Pausa grupp",
-  "9061c9db0c7c9863": "Byt namn på grupp",
   "67f766e89d72d0c8": "Dela upp gruppen",
   "fff4e0dabbb7668d": "Ny tråd i gruppen",
   "3054a3b9fe618eeb": ["I gruppen ", ["name"]],
@@ -21137,7 +21733,6 @@
       }
     ]
   ],
-  "4eee0e126aaba815": "Stäng aviseringen Väckt",
   "2e39e8c8279662d7": "Väck tråden nu",
   "a8f30f631e2b010e": "Väntar på synkronisering med sin miljö",
   "374dac09151d4578": "Väntar",
@@ -21159,7 +21754,6 @@
   "b0b811c800c8af57": "Lossa tråd",
   "4851fe12e61ec84b": "Stäng aviseringen Väckt",
   "4fca00950ff1db87": "Genererar om titeln",
-  "6bf3499c98fc67f2": "Väckt",
   "467c8192b9726ba6": "Markera tråden som ej klar",
   "9e8470dfcf1004d6": "Markera tråden som klar",
   "a50ebf873ed7e8af": [
@@ -21782,6 +22376,7 @@
       }
     ]
   ],
+  "6595ad358d877e28": "Filtrera miljöer",
   "05df841368f3c7ec": "Vissa miljöer kunde inte rapportera användning",
   "d66fb5526257009b": "Genomsöker…",
   "9e0cde6ba449c59f": "Klar",
@@ -21873,6 +22468,7 @@
   "28b61d66af6934a2": "Cacheläsning",
   "8a51da6d48b38844": "Cacheskrivning",
   "0d0ebe731397aaf5": "Utdata",
+  "df402692553d8fd4": "Övriga utdata",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Snabb",
   "b451c62a2d45932a": "Ultrasnabb",
@@ -22655,6 +23251,9 @@
   "dad537d19fd2b20d": [["free"], " ledigt av ", ["total"]],
   "5e392fe6184a9cfd": [["percent"], "% använt"],
   "41301931ddd142c7": [["used"], " av ", ["total"], " använt, ", ["free"], " ledigt"],
+  "1e8399e4f616e26d": "Disk-I/O",
+  "e8b1eff0331c7115": "Lång väntetid",
+  "4c87b38125336ea7": "Förhöjd väntetid",
   "8c4d63afc3ec27fc": "Ont om diskutrymme",
   "efe351f7ec99eea8": "Det gick inte att läsa upp det här svaret.",
   "15dd6ee655517763": "Det gick inte att återuppta uppläsningen.",
@@ -22832,6 +23431,7 @@
   "37369a29116b293b": "Tillbaka till subagenter",
   "8d085c9ed0273724": "Stoppa hela arbetsflödet",
   "e7f34f4a3a1ad8ad": "Stoppa subagent",
+  "dff03ea9a1e7f90c": "Stäng högerpanelen",
   "06dea1c0b1c820eb": "Öppna subagenter i panelen",
   "ab3eb29c2afd79f9": "Behöver svar",
   "bb587c71ad619254": "Kunde inte läsa in subagenter",
@@ -22868,6 +23468,10 @@
   "39b83a62239554fc": "Återställ riktning för användningsgränsstaplar till standard",
   "1d28859f957f9a4b": "Använt",
   "4817dcff4ca87b3a": [["elapsed"], " % använt vid det här laget"],
+  "291741e84bb0c0fd": "Ändra storlek på bifogade bilder",
+  "0385e3e3daecde0e": "Skala bifogade bilder till högst 2000px på den längsta sidan. Stäng av för att behålla originalmåtten upp till 10 MB; vissa leverantörer avvisar för stora bilder i långa trådar. Sparas på den här enheten.",
+  "1665f300c7036112": "Återställ storleksändring av bifogade bilder till standard",
+  "299583213d216715": "skala förminska 2000px original full upplösning foto skärmdump uppladdning redigerare",
   "ade31d8f3cd4a6ba": [
     "Kopiera ",
     [
@@ -22916,6 +23520,12 @@
   "a045b52b2f442f74": "Commit-SHA kopierat",
   "04e228d8ab05eeb2": "Kunde inte kopiera commit-SHA",
   "10f133661b6c6ca9": "Kopiera länk: Högerpanel eller tråd",
+  "cb6e80b32c4159b4": "Köa",
+  "a49146194dd37d55": "Väntar tills den aktuella omgången är klar och startar sedan en ny omgång.",
+  "db00c929f2ff47c0": "Styr om eller starta",
+  "8f978068b714399f": "Styr om den aktuella omgången när den kan ta emot ny inmatning. Annars fungerar det som ”Köa”, som startar en ny omgång när tråden är inaktiv.",
+  "7434809c62781474": "I kö",
+  "bbf04c5214fca9bb": "Leverans",
   "0f383e3376d7de0b": ["Kontrollerar åtkomst på ", ["target"], "…"],
   "375a5129f8602c27": [["target"], " är avstängd i den här appen."],
   "99cddd640ca89e9f": "Slå på den för att länka utan parkopplingskod.",
@@ -22942,20 +23552,10 @@
   "3929694003d683ca": "Ta bort…",
   "fcdec2506ba52c87": "Organisera",
   "73d28359cd450c43": "Byt namn…",
-  "5d17cc8341b19ee1": "Trådlänk",
   "1d0c0c1419decff5": "Fäst",
   "aefb74928bd5de6a": "Markera som klar",
   "4412f47232ce48f8": "Lämna över",
-  "079c938b15263152": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["shown"], " tråd med pull request"],
-        "other": [["shown"], " trådar med pull request"]
-      }
-    ]
-  ],
+  "5ca008b1629ffacb": ["Pull requests: ", ["count"]],
   "41c31c6ea26aba37": "Organisera",
   "cdba86ce40c29852": "Lämna över",
   "1957ad8996a70911": [
@@ -22981,430 +23581,241 @@
   "f706aecb14cff5d5": ["Indata: ", ["tokens"], ", ", ["cached"], " cachade"],
   "4dfea773d58f15a8": ["Indata: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Utdata: ", ["tokens"]],
-  "c3cdcb6e7754c7cf": "Inaktiva",
-  "0b6b3a107c95bbcc": "PowerShell",
-  "d3be92a7a1d1b55a": "Kommandotolken",
-  "2bb64cdbef09f810": "Terminal öppnad",
-  "5faa9174b6966bc1": "Det gick inte att öppna en terminal",
-  "ebeecfd5a6327b3f": ["Öppna ", ["shell"]],
-  "b0fa7077d63b1b71": "Öppna terminal",
-  "021e5086a0f8a67f": "Välj terminalskal",
-  "3118c4d8dae67aea": [
-    "Version mismatch. Try syncing the client and server to the same ",
-    ["appName"],
-    " version."
-  ],
-  "d63a625b3e43d16d": ["An agent investigates a ", ["appName"], " problem and helps file an issue"],
-  "33b25f112521743b": ["Use ", ["appName"], " in another app (MCP)"],
-  "3f71ae778484e29a": [["appName"], " could not open a new thread."],
-  "3c87504c8b93295f": ["Open ", ["appName"], " in the desktop app to use the in-app preview."],
-  "cfad0def0bd1b3f4": [["server"], " needs a sign-in in ", ["appName"]],
-  "0382861f045492b5": [
-    "Sent by ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "123fed418168e1f5": [
-    "Update this environment's ",
-    ["appName"],
-    " server to browse pull requests."
-  ],
-  "3753d21b801242a6": ["Update this environment's ", ["appName"], " server to browse issues."],
-  "9b2d21d48a5301c8": "Flywheel session",
-  "3da7e627a5481cdd": [
-    "The agent reads ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "'s logs and source here, and asks before it applies a fix or posts anything."
-  ],
-  "1b8d12f1c3904289": [["appName"], " home"],
-  "90ccec40604a0e75": "Godkänd",
-  "ab976ceff43cea22": "Inaktuell",
-  "4b89531d89775d1d": "Verifiering",
-  "370f2566e8c81682": "Huvudagentens kontroller, senaste först. Ändringar gör tidigare resultat inaktuella.",
-  "427798ecc8ffaa4c": "Inga kontroller har registrerats för det här målet.",
-  "298336e47701e42a": [["organization"], " hanterar uppdateringar av Flywheel."],
-  "13c5a03af9cacf99": [
-    ["organization"],
-    " hanterar uppdateringar av Flywheel. Bara stabila versioner kan installeras."
-  ],
-  "503a6b47e8aef6bb": "Ge Flywheel Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
-  "5385247767da79ad": [["target"], " är inte online i Flywheel."],
-  "cd4d5df2d83d93c7": "Starta Flywheel där och återanslut sedan för att länka utan parkopplingskod.",
-  "19b213600ca9ad5c": [
-    "Den här klienten kräver en nyare server. Uppdatera Flywheel på ",
-    ["host"],
-    " för att ansluta."
-  ],
-  "1845f6c8d25981d8": [["host"], " kör en äldre Flywheel"],
-  "34976fdb298dcb19": ["Flywheel på ", ["host"], " tog inte emot den här enhetens inloggning"],
-  "093b6c07de7406b4": ["Flywheel på ", ["host"], " avvisade den här enhetens inloggningsbevis"],
-  "6edc044c02e1d4d3": ["Tunneln fungerar, men Flywheel på ", ["host"], " svarade inte"],
-  "55563c60db878321": ["Flywheel på ", ["host"], " skickade ett oväntat svar"],
-  "6cdbd29501767ee3": ["Flywheel på ", ["host"], " godtog inte den här enheten"],
-  "fe85d40d895d8ccf": ["Flywheel på ", ["host"], " svarade inte"],
-  "975c8632715c5623": "Anslut den här enheten till internet. Flywheel återansluter av sig själv.",
-  "08bf1f0fb244975a": "Vänta en stund. Flywheel försöker igen av sig själv.",
-  "5afab4089214e81b": "Om den fortsätter att vänta, läs in igen eller starta om Flywheel på den här enheten.",
-  "18d267e7956601e0": ["Uppdatera Flywheel på ", ["host"], "."],
-  "55d5b483f251afed": "Vänta en minut. Flywheel försöker igen av sig själv.",
-  "76846f0dfe7c5265": "Vänta några minuter. Flywheel försöker igen av sig själv.",
-  "0b9bfb5a7e1d195f": ["Se till att ", ["host"], " är vaken och att Flywheel körs på den."],
-  "0e7a818ff012c650": ["Öppna eller starta om Flywheel på ", ["host"], "."],
-  "648918b84c9fa539": "Starta om Flywheel på den här enheten.",
-  "bb5b05ecf8565f8a": [
-    "Flywheel på ",
-    ["host"],
-    " godtog inte den här enhetens inloggning. Försök igen, eller logga ut från T3 Connect och logga in igen."
-  ],
-  "23f9b60f4e300228": ["Se till att Flywheel körs på ", ["host"], "."],
-  "43c45af8f155326a": ["Flywheel på ", ["host"]],
-  "3d025b6956612013": [
-    "Den här adressen kör nu en annan Flywheel-installation (",
-    ["actual"],
-    ", inte ",
-    ["expected"],
-    "). Ta bort anslutningen och lägg till den igen."
-  ],
-  "39ad4f2185253c5b": ["Flywheel på ", ["host"], " var för upptagen för att svara."],
-  "adb50c2b3cfaa3f3": "Uppdatera Flywheel i den här miljön för att parkoppla direkt.",
-  "bf4bc402e8c3ca4a": [
-    "Uppdatera Flywheel på ",
-    ["host"],
-    " manuellt; det kan inte uppdatera sig självt."
-  ],
-  "b8b9797ff74b05ad": [["host"], " kom inte tillbaka med en kompatibel version av Flywheel."],
-  "e90fbb01fddb5fd7": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta Flywheel på den datorn och uppdatera till den senaste versionen för att återansluta.",
-  "0d381864bfddac65": "De trådarna och eventuella arkiverade trådar tas bort från Flywheel. Leverantörssessioner behålls.",
-  "681d665753fe8244": "Eventuella arkiverade trådar tas bort från Flywheel. Leverantörssessioner behålls.",
-  "7cc3bb1a7f2f7234": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Flywheel igen.",
-  "107f3b1575ab47ea": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. Flywheel kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
-  "d43aabc8739613ae": [
-    "Den här prompten är längre än ",
-    ["maxLength"],
-    " tecken, så Flywheel öppnade den inte."
-  ],
-  "d1eb7e62913359d9": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. Flywheel öppnade den inte.",
-  "40d54e4519d20c20": "Den här länken pekar på en pull request som Flywheel inte kan läsa.",
-  "461b88fe22a4c0dc": "Den här länken pekar på ett repo som Flywheel inte kan läsa.",
-  "e5568053028709d5": [
-    "Flywheel kan inte installera reläklienten automatiskt på ",
-    ["platform"],
-    "-",
-    ["arch"],
-    "."
-  ],
-  "2f73263b2fac53fd": "Uppdatera den här miljöns Flywheel-server för att använda sidochattar.",
-  "bd26cc27e49fbfb6": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Ladda ned den tillgängliga uppdateringen för att byta till den inbyggda Apple Silicon-versionen.",
-  "25b5bae62506ed12": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Starta om för att installera den nedladdade Apple Silicon-versionen.",
-  "b4cd804909c2cbb9": "Den här Macen har Apple Silicon, men Flywheel kör fortfarande Intel-versionen under Rosetta. Nästa appuppdatering ersätter den med den inbyggda Apple Silicon-versionen.",
-  "477b82fecc581f22": "Flywheel-miljö",
-  "8737802b44eb9d31": "Det hjälper verkligen Flywheel att växa.",
-  "712604baa9f7d802": "Gillar du Flywheel?",
-  "34217e15eff69496": "Dina agenter körs på din dator. Starta Flywheel där först.",
-  "dafaa220079437f2": "Webbläsarförhandsvisningar finns bara i skrivbordsappen Flywheel.",
-  "a333ac8651ef4bd9": [
-    "Uppdatera Flywheel-skrivbordsapparna på ",
-    ["servers"],
-    "? De stängs och startas om på de datorerna."
-  ],
-  "45b6512a9b8473b6": [
-    "Uppdatera Flywheel-skrivbordsappen som kör ",
-    ["serverLabel"],
-    "? Den stängs och startas om på den datorn."
-  ],
-  "a2cbad28d0495ac1": [
-    ["label"],
-    " kör Flywheel ",
-    ["serverVersion"],
-    ", men den här skrivbordsappen är ",
-    ["appVersion"],
-    ", och servern kunde inte ta emot parkopplingen. Starta om T3-servern på ",
-    ["label"],
-    " så att den kör ",
-    ["appVersion"],
-    " och försök sedan igen."
-  ],
-  "59b17889f8d73539": "Förbättra prompten",
-  "9e7084bf4f07b896": "Flywheel kunde inte lägga till projektet.",
-  "6006219aaef791d0": [
-    "Hämta en från Använd Flywheel i en annan app (MCP), Inställningar → Delning och åtkomst eller",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3 auth pairing create"
-    },
-    " på den här datorn."
-  ],
-  "5208885b992cd8fe": ["Stäng av ", ["server"], " för agenter i Flywheel"],
-  "7568541637e3fe0f": [
-    "Rapporterat: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    ", Flywheel ",
-    {
-      "i": 3,
-      "v": "v"
-    }
-  ],
-  "99caed32c6f47640": "Flywheel förbereder den här miljön för säker åtkomst via T3 Connect.",
-  "f86d959dbde5c74e": "Flywheel behöver reläklienten för att göra den här miljön tillgänglig via T3 Connect.",
-  "97407218275d5026": "Håll Flywheel öppet medan reläklienten installeras.",
-  "28ef55912ad037f2": [
-    "Flywheel laddar ned och installerar version",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " lokalt."
-  ],
-  "3220175522fc614a": [
-    "Ange lösenordet eller verifieringskoden som krävs av",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    ". Flywheel skickar ditt svar till den lokala SSH-processen och behåller det i minnet för att återanvända det för den här värden. Flywheel skriver det inte till disk."
-  ],
-  "0f50bc5a531befe8": "Uppdatera Flywheel-servern i den här miljön för att bläddra bland ärenden.",
-  "6d8f8d1e93e42831": "Använd Flywheel i en annan app (MCP)",
-  "baa245bd7a6e50c2": ["Uppdatera Flywheel på ", ["environment"]],
-  "3bab37ff7abbc93c": [
-    "Starta om Flywheel på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "c5048b82fd130cfc": "Flywheel kunde inte bekräfta den här arbetsytan.",
-  "8c9d5cbed108b314": "Flywheel är en inofficiell fork av T3 Code. Den skickar ingen produktanvändningsdata.",
-  "d4f199e14e3d9431": [
-    "Flywheel kan läsa din sessionshistorik från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att hitta mapparna du arbetat i och deras git-remotes."
-  ],
-  "408815d1e8796a57": "Förhandsvisning finns bara i skrivbordsappen Flywheel.",
-  "281944322dac4d57": "Den här fliken är öppen i skrivbordsappen Flywheel.",
-  "1a074ab2a249f44f": "Den öppnas i Flywheel om du är ansluten till datorn den körs på.",
-  "7236d4ed9f2f6d66": [
+  "eaf3beb8101eccd9": "Inget valt",
+  "6a1d62b29c4562f0": "Labs-funktioner är inte stabila",
+  "d35a2f7b216acf35": "Allt i Labs är fortfarande under utveckling. Funktionerna här kan ändras, sluta fungera eller försvinna i vilken uppdatering som helst, och vissa påverkar dina trådar och datorer.",
+  "66825eec862c9c1c": "Slå bara på det du vill prova. Du kan stänga av dem här senare.",
+  "454bb336dd9f898e": "Tillbaka",
+  "0cba1f5dd57f69fe": "Jag förstår",
+  "7fb7ec3e37bcad13": "Det gick inte att spara. Försök igen.",
+  "a1cf50ddc345b7f3": "Sök arkiverade trådar",
+  "7396d44bd1e6a2d7": "Rensa sökning",
+  "17465962a6b31078": "Inga matchande arkiverade trådar",
+  "bf48d23c0e9359d6": "Prova en annan titel, ett annat projekt eller en annan miljö.",
+  "50423d47fe8e463f": "Den här kopian kan inte installera uppdateringar. Kör AppImage-filen direkt eller installera .deb-paketet på Ubuntu eller Debian.",
+  "c38ec1ad5100c82e": "Manuell uppdatering krävs",
+  "bfd4ecb7c3b3287e": "Öppna nedladdningssidan",
+  "280f5129804c69ed": [["label"], " (valfritt)"],
+  "025dcc42eb22e58a": "Öppna trådar vid ditt senaste meddelande",
+  "3b2d9ef9d4799c03": "Öppna trådar",
+  "a4b4399b75cd2179": "Visar ditt senaste meddelande överst med svaret under, i stället för att hoppa till slutet.",
+  "1b8cfc667adcf52e": "Återställ öppna trådar vid ditt senaste meddelande",
+  "e49e4b1059a2797c": "rulla position ankare hoppa botten slut senaste meddelande svar början läsa",
+  "f2e105ed82b1ed6f": "Läser in överhoppade objekt…",
+  "6b499328e2821246": "Läs in överhoppade objekt",
+  "8e13d7c081a05ceb": "Redigera grupp",
+  "4ee6b4e9f9d6e111": "Ändra gruppens namn, ikon och färg.",
+  "6e2bc642c17e5d14": "Ta bort ikon",
+  "69d1141bccec3edb": "Redigera grupp",
+  "59ca3b2b117d0f54": "Arbete",
+  "afbbef0baf3004c3": "Kod",
+  "24d6ed67b6dcbe09": "Filer",
+  "a3a314ba1c5a1eb1": "Status",
+  "ef680014dbe0b225": "Föremål",
+  "09836b4f20f745f2": "Platser",
+  "fa2be7d39b4fcad2": "Arbete och teknik",
+  "a20c235845dc6f7e": "Idéer och status",
+  "f98a3eced4876b0c": "Fritid och liv",
+  "99787fcc8906b220": "Emoji",
+  "9f218771174cc38d": "Monogram",
+  "d181b3bad4079daa": [
     [
       "count",
       "plural",
       {
-        "one": [
-          "Flywheel tog bort ",
-          ["count"],
-          " dolt tecken. Läs prompten innan du skickar den."
-        ],
-        "other": [
-          "Flywheel tog bort ",
-          ["count"],
-          " dolda tecken. Läs prompten innan du skickar den."
-        ]
+        "one": ["Skrev ", ["count"], " T3-feedbackrapport"],
+        "other": ["Skrev ", ["count"], " T3-feedbackrapporter"]
       }
     ]
   ],
-  "b5aa029c113d0919": "Skaffa Flywheel",
-  "e191f6185446cf10": "Flywheel kunde inte öppna en ny tråd.",
-  "a7f423c3a0579e93": "Den här datorn kan inte klona från en länk. Uppdatera Flywheel på den eller klona repot från kommandopaletten.",
-  "431d6bf28e8e5179": "Uppdatera dina Flywheel-servrar för att bläddra bland pull requests.",
-  "0e0425d4e0b71a03": "Åtkomst krävs fortfarande. Avsluta och öppna Flywheel igen om du precis tillät det, och försök sedan importera igen.",
-  "6765eed3db73141b": "Om åtkomsten inte uppdateras efter att du har tillåtit den, avsluta och öppna Flywheel igen och försök sedan importera igen.",
-  "1253968764f617f3": [
-    "Låt Flywheel läsa cookies från ",
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte skriva ", ["count"], " T3-feedbackrapport"],
+        "other": ["Försökte skriva ", ["count"], " T3-feedbackrapporter"]
+      }
+    ]
+  ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Skrev T3-feedback",
+        "declined": "Avböjde att skriva T3-feedback",
+        "failed": "Kunde inte skriva T3-feedback",
+        "inProgress": "Skriver T3-feedback",
+        "other": "Skriver T3-feedback",
+        "stopped": "Slutade skriva T3-feedback"
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Sökte bland T3-verktyg ", ["count"], " gång"],
+        "other": ["Sökte bland T3-verktyg ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte söka bland T3-verktyg ", ["count"], " gång"],
+        "other": ["Försökte söka bland T3-verktyg ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Sökte bland T3-verktyg",
+        "declined": "Avböjde att söka bland T3-verktyg",
+        "failed": "Kunde inte söka bland T3-verktyg",
+        "inProgress": "Söker bland T3-verktyg",
+        "other": "Söker bland T3-verktyg",
+        "stopped": "Slutade söka bland T3-verktyg"
+      }
+    ]
+  ],
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ställde in en hemskärmswidget ", ["count"], " gång"],
+        "other": ["Ställde in hemskärmswidgetar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte ställa in en hemskärmswidget ", ["count"], " gång"],
+        "other": ["Försökte ställa in hemskärmswidgetar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Listade hemskärmswidgetar ", ["count"], " gång"],
+        "other": ["Listade hemskärmswidgetar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte lista hemskärmswidgetar ", ["count"], " gång"],
+        "other": ["Försökte lista hemskärmswidgetar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tog bort en hemskärmswidget ", ["count"], " gång"],
+        "other": ["Tog bort hemskärmswidgetar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte ta bort en hemskärmswidget ", ["count"], " gång"],
+        "other": ["Försökte ta bort hemskärmswidgetar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "c9dfe145a351c5d0": "Hemskärmswidget",
+  "a0a40e4f3b7652dd": ["Poster i ", ["label"]],
+  "6bfbb7478e35f0f6": "ordlistan",
+  "08af79b31299d04c": [
     {
       "i": 1,
       "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
     }
   ],
-  "e48ce79591b4ba11": [
-    "För att importera cookies från ",
+  "1d39176684bf17b3": "Det gick inte att infoga färdighetens instruktioner. Välj en fullständig, läsbar lokal färdighetsfil.",
+  "c626556267b04869": "Dikteringen skickades inte. Spara nycklarna säkert eller ta bort dem från det ursprungliga utkastet och skicka igen.",
+  "215ec8bfe5df602c": "Infogar fortfarande färdighetens instruktioner i det här meddelandet.",
+  "3f03e263cdc77407": "Skicka igen när de visas i utkastet.",
+  "1774ab1bf4f8947d": "Delad panelbredd",
+  "0a29678f5952bd2d": "höger sida panel diff ändringar webbläsare ändra storlek storlek varje alla trådar",
+  "b782e83d7a9d58a7": "Använd samma bredd för högerpanelen i varje tråd. När avstängt behåller varje tråd sin egen bredd.",
+  "73002d07c97d5cdf": "Återställ delad panelbredd till standard",
+  "7617d40445b3d64c": "Använd samma bredd för högerpanelen i varje tråd",
+  "ecc1823f3b7b99dc": [["label"], "-konto för ", ["owner"], " på ", ["host"]],
+  "371d90deafc56de4": [["label"], "-konto för ", ["repository"], " på ", ["host"]],
+  "54603e12d94d2b7d": [["label"], "-konto · ", ["environment"]],
+  "d9d03bb9f1e156ab": [["label"], "-konto"],
+  "639231705b9eebf8": "Den valda inloggningen är inte längre inloggad, så standardkontot används.",
+  "cdea84304882e4b6": [
+    "Inloggningen som pull requests i ",
+    ["repository"],
+    " läses och skrivs som. Standard följer ägaren ",
+    ["owner"],
+    " i inställningarna för versionshantering."
+  ],
+  "a21254b9f28477f8": [["label"], "-konto för ", ["repository"]],
+  "ee6b90e6f14ca6b5": [
+    "Standard (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
+  "affaa9baf4210546": "Standard",
+  "9074ac3bf0bf490a": [
+    "Den här inloggningen är inte längre inloggad, så ",
     {
       "i": 1,
       "v": "v"
     },
-    " behöver Flywheel Full skivåtkomst. Aktivera det i Systeminställningar och kom sedan tillbaka för att slutföra importen. Du kan återkalla det igen när importen är klar."
+    " använder standardkontot."
   ],
-  "75a9dd7f97694091": "Starta om Flywheel för att slutföra anslutningen av ditt kortkommando.",
-  "549a90b4fa32389e": "Låt Flywheel läsa dina skrivbordsinställningar. Du granskar eventuella ändringar här innan de sparas.",
-  "8152dd100c47172e": "Flywheel läser också alla filer som den här filen inkluderar.",
-  "e6f164f5405caf37": [
-    "Stäng av inspelning i Flywheel för att stoppa den. Ta bort kortkommandot från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    "för att frigöra tangenterna."
+  "4e1b110c75783939": "Ta bort åsidosättning",
+  "8c55d525001ecbb6": "Ägare av repon",
+  "4e15e440ba9dc3f5": "Repon",
+  "3835b3c7433ed636": [
+    ["variable"],
+    " är satt på servern, så den åsidosätter det här valet tills den tas bort."
   ],
-  "f5a083f82a5346eb": "Kvalificerad användning i Flywheel använder ditt ChatGPT-abonnemang. Hantera din delade användning och eventuella kreditinställningar i ChatGPT.",
-  "e48b72cd20a05c8d": [
-    "En annan flywheel i ",
-    ["path"],
-    " körs först i en ny terminal. Ta bort den för att använda Flywheels."
-  ],
-  "ac697dc906add128": "Kör Flywheels CLI som `flywheel` från valfri terminal.",
-  "04068166850c3170": ["Hanteras av Flywheel · v", ["version"], "."],
-  "28a8d9d6b86ed996": "Hanteras av Flywheel.",
-  "88b3ab898c384296": "Flywheel laddar ned och hanterar Codex åt dig.",
-  "8c336db24f41d3da": "Vald av Flywheel.",
-  "6a99b5cfd2fe0001": "Om inloggningen inte återvänder till Flywheel, klistra in URL:en från den sista localhost-sidan.",
-  "00d4869a16c68a8b": "Kör bara WSL-backenden. Flywheel startar om när detta ändras.",
-  "d33a58b1bf4792e7": "Låt dina andra enheter ansluta till Flywheel via nätverket. Parkoppla enheter för att ge dem åtkomst. Flywheel startas om.",
-  "072ebe42103d3b5a": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som T3 Connect eller Tailscale HTTPS, fortsätter att fungera. Flywheel startas om.",
-  "9c7235a7b0ea163c": "Flywheel startar om med Windows-backenden. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen och blir tillgängliga igen när du aktiverar WSL igen.",
-  "4fdde4a2e1cefa26": "WSL-backenden stoppas. Trådar och projekt som öppnats mot WSL finns kvar säkert i distributionen, men de är inte tillgängliga i Flywheel förrän du aktiverar WSL igen.",
-  "1cbb8f6cc18ed840": "Flywheel startar om WSL-backenden på den nya distributionen. Sessioner som fortfarande körs på den nuvarande distributionen avbryts.",
-  "985dc60adac3d737": "Flywheel startar om och startar bara WSL-backenden. Dina projekt på Windows-sidan är inte åtkomliga förrän du stänger av det här igen.",
-  "c8b87b1af3d4dffa": "Flywheel startar om och startar Windows-backenden igen parallellt med WSL.",
-  "76bcae8f768019f5": "Flywheel startar om den lokala backenden utan Tailscale Serve.",
-  "a2231edd358a08ad": "Flywheel startar om den lokala backenden med Tailscale Serve aktiverat och ber Tailscale att vidarebefordra HTTPS-trafik till den här backenden.",
-  "6b81c109da204aab": ["Flywheel där startar om och är tillbaka om cirka ", ["minutes"], " min."],
-  "201051610c900905": ["Startar om Flywheel där. Det är offline i cirka ", ["minutes"], " min."],
-  "c0d2283dd622e5e1": [
-    "Flywheel på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " stoppar, bygger om sin databas och startar igen. Det är offline i cirka ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " min. Agenter som körs stoppas vid omstarten."
-  ],
-  "ad0372f1a8b4d575": "När du klickar på en länk till en pull request öppnas den i Flywheel. Stäng av för att öppna länkar till pull requests som vanliga länkar, hos din Git-värd.",
-  "34ddd011594a0c4c": "Återställ Öppna pull requests i Flywheel till standard",
-  "e7f9de7c0b223b58": "Öppna pull requests i Flywheel",
-  "b0f2f28c492cd42d": "Flywheel känner inte igen det här villkoret än. Det kan ändå sparas, men det kanske inte matchar om inte körmiljön tillhandahåller det.",
-  "0e6eba259874b342": "När du ber om det visar agenter en kort rapport om Flywheel och skickar den till T3-teamet om du godkänner den.",
-  "8310e04fe7eb7c2b": "Agenter rapporterar även problem med Flywheel som de själva stöter på, till exempel ett T3-verktyg som misslyckats.",
-  "214243dde888d942": "Agenter når HTTP MCP-servrar via Flywheel, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
-  "a160bc7292a76055": [
-    "Låt enhetspanelen hyra simulatorer och emulatorer från din egen",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Simlock"
-    },
-    "-",
-    "pool, tillagd under",
-    " ",
-    {
-      "t": "Link",
-      "i": 2,
-      "c": "Enheter"
-    },
-    ". En alfaversion som kan ändras eller sluta fungera. Flywheel installerar aldrig Simlock."
-  ],
-  "3ff02730ae5ed4c2": "Länka en annan dator som kör Flywheel, till exempel en VPS, så att agenter här kan starta och styra trådar där.",
-  "ccaee9247a1dcaac": [
-    "Återkalla ”Flywheel · …” under Delning och åtkomst på ",
-    ["label"],
-    " för att avsluta sessionen där också."
-  ],
-  "268e1d22b11d29a4": "Kör agenter på den här datorn. Stäng av för att bara använda Flywheel med fjärrmiljöer.",
-  "c4fc04be0213ce22": "Flywheel startar om utan att köra en server på den här datorn. Agenter och terminaler som körs här stoppas, och andra enheter kan inte längre ansluta till den här datorn. Dina projekt, din historik och dina fjärrmiljöer påverkas inte.",
-  "5ccffba35e03d2d1": "Flywheel startar om och börjar köra en server på den här datorn igen.",
-  "5dc12d8eab642f5d": ["Lägg till ", ["server"], " i Flywheel"],
-  "087f33d4170ba1db": "Hur Flywheel når den",
-  "dd271adbc90c1562": ["Flywheel behåller inte de här inställningarna: ", ["settings"], "."],
-  "dc7afd95503cea2f": "Alla agenter får den från Flywheel. Agentens egen konfiguration förblir som den är.",
-  "5798c3320802e8ba": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter Flywheel registrera en.",
-  "f4a49f5f2e5e590f": "Flywheel registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
-  "fb1c3e970efce7c3": "Flywheel har redan en server med det här namnet.",
-  "599bd9878b38a9be": [
-    "Vi rekommenderar inte att du hanterar flera ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "-konton i Flywheel.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Mer info"
-    }
-  ],
-  "f7d22909d4e9a3b4": "Systemaviseringar när en tråd blir klar, misslyckas eller behöver indata eller godkännande. Gäller den här enheten medan Flywheel är öppen.",
-  "a3c2a0df3e6d9fac": "Lämna tomt för att låta Flywheel starta servern vid behov.",
-  "4146ab3079fb1609": "Miljön stöder inte den här inställningen. Uppdatera Flywheel där.",
-  "9f13f037d00629a8": "Leverantören är installerad men inaktiverad för nya sessioner i Flywheel.",
-  "80966f0826f065f6": "Det här är Flywheel. Agentens svar är redo att läsas upp.",
-  "56020bc9e95b6a73": "Uppdatera Flywheel i den här miljön för att byta namn på den.",
-  "f9acf20e109d2055": "Kör `t3 connect link` på värden och starta sedan om Flywheel där.",
-  "0dc8510112f6563b": "Den här miljön kör en äldre version av Flywheel. Uppdatera den för att schemalägga en engångsuppgift, eller välj ett annat schema.",
-  "66ea97aed7b1f8ed": [
-    "Uppdatera Flywheel på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att hantera dess hemlighetsleverantörer."
-  ],
-  "518893f91e445430": ["Hämta ", ["version"]],
-  "e5b4fb9946efaa19": "Starta om och uppdatera",
-  "63a828f6f3edcda2": ["Flywheel ", ["version"], " är redo"],
-  "72e4830b33d609c7": ["Uppdatering tillgänglig · ", ["version"]],
-  "56797e3d37a036a9": "Flywheel skickar ingen produktanvändningsdata. Det här är T3 Codes policy för T3-tjänster som Flywheel kan använda, till exempel T3 Connect.",
-  "0e3ae3c13fdd8924": "Meddelanden för beroenden, resurser och valfria verktyg som Flywheel använder.",
-  "a99d6a1b175b7d94": ["Flywheel använder redan detta för ”", ["command"], "”."],
-  "0503166be4c52fdb": "Med GNOME-tillägget för Flywheel kan du fånga andra fönster och ta in dem i ditt utkast. Logga ut en gång efter installationen.",
-  "66492b2975cbb9e0": "Aktivera Flywheel SnapShots för att börja fånga fönster.",
-  "35e76fdab9036e6d": "Kontrollera Flywheel SnapShots i GNOME Extensions och försök sedan igen.",
-  "485d630601e42bc8": "Med Flywheels fångsthjälp kan du fånga andra appar och återgå till ditt utkast. Den ingår i Flywheel.",
-  "dde88df79aa77de2": "Ingår i Flywheel. Ingen nedladdning behövs.",
-  "5b10d9a01b7049bc": "Släpp .json-filer från Flywheel eller VS Code",
-  "6a4e0cd14adaa1db": ["Slå på ", ["server"], " igen för agenter i Flywheel"],
-  "4009e5408fc55e81": "Redan i Flywheel.",
-  "ed99468c3c63d285": "Använder SSE, som Flywheel inte stöder.",
-  "45d271c475be8966": "Avstängd i inställningarna. Flywheel har kvar inloggningen.",
-  "ce1e2269d8e34027": "Körs på den här datorn. Flywheel har kvar inloggningen.",
-  "7f865adde646f9b0": "Okrypterad HTTP till en annan dator; Flywheel skickar ingen inloggning dit. Flywheel har kvar inloggningen.",
-  "8a3b552f2279f849": "Okrypterad HTTP till en annan dator; Flywheel skickar ingen inloggning dit.",
-  "a4df8606631d06d8": "Agenterna slutar få den från Flywheel, och Flywheel loggar ut från den.",
-  "9d774b36bb91a24d": "Agenterna slutar få den från Flywheel.",
-  "12d514d1e798e0c1": "Servrar från dina agenters egna konfigurationer. När du lägger till en kopieras den till Flywheel utan att ändra deras filer.",
-  "a94c4fbefbfbc316": "Om Flywheel inte öppnas igen efter omstarten öppnar du det igen.",
-  "c93f0e7b12257eb6": "Flywheel kunde inte läsa mappens sökväg.",
-  "8a9127270af85d10": [
-    ["free"],
-    " kvar där Flywheel sparar sina data och worktrees. Agenterna misslyckas när det är fullt. Ta bort worktrees du inte längre behöver."
-  ],
-  "8c91bbcd6c6f71c6": "uppdatera Flywheel på den datorn",
-  "2bb4d7acc0d8c76f": [
-    "Flywheel har fortfarande ",
-    ["current"],
-    ". Installera ",
-    ["version"],
-    " igen med uppdateringsknappen."
-  ],
-  "ab6644202c4342d0": "Flywheel läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
-  "035269f0ef6e4f52": "Frågar Grok Build om kontots användning med API-nyckeln du gav Flywheel.",
-  "79af4a80517f33df": "Flywheel kan inte visa gränser för ChatGPT-anslutningar. Visa din användning i ChatGPT eller använd en prenumerationsinloggning i Codex CLI för att se gränserna här."
+  "aaa9c9ba42349d8f": ["Ta bort åsidosättning för ", ["name"]],
+  "a53fb5c2c4ea1862": "Standardkonto",
+  "db7510b9fd01d062": "Åsidosättningar",
+  "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
+  "1c62629150f90c20": "Alla repon som ägaren har",
+  "d474542c17ada902": "Lägg till åsidosättning"
 }

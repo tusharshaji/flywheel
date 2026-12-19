@@ -338,6 +338,18 @@ export class ExternalLauncherRevealTargetMissingError extends Schema.TaggedError
   }
 }
 
+export class ExternalLauncherNoDesktopSessionError extends Schema.TaggedError<ExternalLauncherNoDesktopSessionError>()(
+  "ExternalLauncherNoDesktopSessionError",
+  {
+    editor: EditorId,
+    target: Schema.String,
+  },
+) {
+  override get message(): string {
+    return "File Explorer cannot open because the T3 Code server runs outside the Windows desktop session";
+  }
+}
+
 const ExternalLauncherSpawnFields = {
   command: Schema.String,
   args: Schema.Array(Schema.String),
@@ -375,6 +387,7 @@ export const ExternalLauncherError = Schema.Union([
   ExternalLauncherCommandNotFoundError,
   ExternalLauncherUnsupportedTargetError,
   ExternalLauncherRevealTargetMissingError,
+  ExternalLauncherNoDesktopSessionError,
   ExternalLauncherBrowserSpawnError,
   ExternalLauncherEditorSpawnError,
 ]);

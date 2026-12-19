@@ -2,9 +2,9 @@
 
 Upstream repository: https://github.com/pingdotgg/t3code.git (git remote `upstream`)
 
-Base version: v0.1.15 (synced to v0.1.16)
+Base version: v0.1.15 (synced to v0.1.17)
 
-Last synced: 64fe9a63cd58b36bf61ef950796c1a2f7fcfcbff
+Last synced: 7d83e0cad934e53da313b1e4e410695d9706669d
 
 ## Overview
 

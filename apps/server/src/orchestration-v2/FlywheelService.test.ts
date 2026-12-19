@@ -26,12 +26,12 @@ import { ServerConfig } from "../config.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 import { makeFlywheelDelegationGuard } from "../mcp/FlywheelDelegation.ts";
@@ -51,10 +51,10 @@ const instanceId = ProviderInstanceId.make("codex");
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for metadata commands"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as ProviderAdapter.ProviderAdapter["Service"];
 const gemini = ProviderInstanceId.make("antigravity");
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
@@ -81,11 +81,11 @@ const dependencies = Layer.mergeAll(
   layerTest,
   Projects.layer.pipe(Layer.provide(layerDatabase)),
   Providers.layerEmpty,
-  Layer.succeed(UsageLimitSources, {
+  // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- these sessions run with no usage sources configured.
+  Layer.mock(UsageLimitSources)({
     current: Effect.succeed([]),
     refresh: Effect.void,
     streamChanges: Stream.empty,
-    consumeResetCredit: () => Effect.die("No usage hub"),
   }),
   Process.layer.pipe(Layer.provide(NodeServices.layer)),
 );
