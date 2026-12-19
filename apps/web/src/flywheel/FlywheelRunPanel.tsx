@@ -91,6 +91,11 @@ function formatMinutes(ms: number) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+function formatReset(ms: number) {
+  const hours = Math.floor(ms / 3_600_000);
+  return hours < 24 ? formatMinutes(ms) : `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
 function formatRunTime(run: FlywheelRun, now: number) {
   if (run.status === "ended") {
     const ended = { ...run, endedAt: run.endedAt ?? run.events[0]?.at ?? now };
@@ -609,19 +614,19 @@ function UsageBars(props: {
           <div key={window.id} className="grid grid-cols-1 gap-1">
             <div className="flex min-w-0 items-baseline gap-2">
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{window.label}</span>
+              {Number.isFinite(resetsAt) && resetsAt > props.now ? (
+                <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+                  {formatReset(resetsAt - props.now)}
+                </span>
+              ) : null}
               <span
                 className={cn(
-                  "shrink-0 font-medium tabular-nums",
+                  "w-9 shrink-0 text-right font-medium tabular-nums",
                   low ? "text-warning-foreground" : "text-foreground",
                 )}
               >
                 {left}%
               </span>
-              {Number.isFinite(resetsAt) && resetsAt > props.now ? (
-                <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                  {formatMinutes(resetsAt - props.now)}
-                </span>
-              ) : null}
             </div>
             <div className="relative h-1.5 overflow-hidden rounded-full bg-muted">
               <div
@@ -773,11 +778,6 @@ export function FlywheelRunPanel(props: {
   const collapsed = run.detailsCollapsed === true;
   const pauseSwitch = () => void sendAction(run, { type: "decline" });
   const leadReading = readQuota(run.lead, providers, sources, now);
-  // Which strengths' first pick runs on a provider, shown as a pill on its usage row.
-  const strengthsOn = (instanceId: string) =>
-    STRENGTHS.filter(
-      (strength) => run.subagentModels?.[strength][0]?.selection.instanceId === instanceId,
-    );
   const usage = [
     ...new Set([
       run.lead.instanceId,
@@ -1103,10 +1103,6 @@ export function FlywheelRunPanel(props: {
                       <span className="rounded-sm bg-muted px-1 text-2xs text-muted-foreground">
                         {gt`Paused`} → 100%
                       </span>
-                    ) : strengthsOn(entry.instanceId).length > 0 ? (
-                      <span className="rounded-sm bg-primary/10 px-1 text-2xs text-primary capitalize">
-                        {strengthsOn(entry.instanceId).join(" · ")}
-                      </span>
                     ) : null}
                   </span>
                   {account ? (
@@ -1125,6 +1121,24 @@ export function FlywheelRunPanel(props: {
                 </section>
               ))}
             </Collapsible>
+            {children.length > 0 ? (
+              <Collapsible title="Subagents" count={children.length} defaultOpen>
+                {children.map((child) => {
+                  const [role, ...rest] = child.title.split(":");
+                  const named = rest.length > 0 && (role?.length ?? 0) <= 28;
+                  return (
+                    <div key={child.id} className="flex min-w-0 gap-1.5 px-2.5 py-0.5">
+                      <span className="shrink-0 font-medium">
+                        {named ? (role ?? "").trim() : "Subagent"}
+                      </span>
+                      <span className="min-w-0 truncate text-muted-foreground">
+                        {named ? rest.join(":").trim() : child.title}
+                      </span>
+                    </div>
+                  );
+                })}
+              </Collapsible>
+            ) : null}
           </>
         )}
       </div>

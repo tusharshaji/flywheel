@@ -79,6 +79,7 @@ export const FlywheelSession = S.Struct({
   reserveHolds: S.optionalKey(S.Array(ModelSelection)),
   reserveRunId: S.optionalKey(S.NullOr(S.String)),
   limitedProviders: S.optionalKey(S.Record(S.String, S.NullOr(S.Number))),
+  quotaWait: S.optionalKey(S.Boolean),
   gateFailures: S.optionalKey(NonNegativeInt),
   threadKey: S.String,
   environmentId: EnvironmentId,

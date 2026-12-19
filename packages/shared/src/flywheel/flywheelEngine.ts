@@ -18,6 +18,7 @@ import {
   modeChangeNote,
   iterationMessages,
   nearReserve,
+  belowReserve,
   decideReserveRoute,
   LEAD_BALANCE_GAIN,
   LEAD_SWITCH_COOLDOWN,
@@ -81,6 +82,39 @@ function reserveCandidates(
     role.enabled && role.model && runnable(role.model) ? [role.model] : [],
   );
   return [...roleModels, ...similarTierCandidates(entries, lead)];
+}
+
+/** Whether a session paused for quota now has a model with room, judged as the next turn would route. */
+export function quotaRecovered(
+  run: FlywheelRun,
+  available: readonly ProviderInstanceEntry[],
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+  quota = readQuota,
+  now = DateTime.toEpochMillis(DateTime.nowUnsafe()),
+) {
+  const config = run.config ?? DEFAULT_FLYWHEEL_CONFIG;
+  const read = (selection: ModelSelection) => quota(selection, providers, sources, now);
+  const holds = reserveHolds(run.reserveHolds ?? [], [], config.reserves.sessionPercent, read);
+  const ready = (selection: ModelSelection) => {
+    // A limit with no reported reset stays until the user resumes; stale meters can't clear it.
+    const reset = run.limitedProviders?.[selection.instanceId];
+    const reading = read(selection);
+    return (
+      !(reset !== undefined && (reset === null || reset > now)) &&
+      !providerHeld(holds, selection.instanceId, providers) &&
+      !reading.unknown &&
+      belowReserve(reading, config.reserves) === null
+    );
+  };
+  if (ready(run.lead)) return true;
+  const leadTier = selectionTier(available, run.lead);
+  return reserveCandidates(config, available, run.lead).some(
+    (candidate) =>
+      candidate.instanceId !== run.lead.instanceId &&
+      selectionTier(available, candidate) === leadTier &&
+      ready(candidate),
+  );
 }
 
 /** Models the lead may hand off to for balance: approved fallbacks, else the lead's tier elsewhere. */
@@ -398,9 +432,10 @@ export function advanceFlywheel(
     allowUnknown: limited || atReserve || config.fallbacks.length > 0,
   });
   if (route.kind === "pause") {
+    const quotaWait = config.reserves.onReserve !== "pause";
     return update(() =>
       withEvent(
-        withStatus({ ...next, statusDetail: route.reason }, "paused"),
+        withStatus({ ...next, statusDetail: route.reason, quotaWait }, "paused"),
         "Paused at reserve",
         route.reason,
       ),

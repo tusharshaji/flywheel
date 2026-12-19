@@ -29,6 +29,8 @@ export interface FlywheelRun {
   readonly reserveHolds?: readonly ModelSelection[];
   readonly reserveRunId?: string | null;
   readonly limitedProviders?: Readonly<Record<string, number | null>>;
+  /** Paused only because no approved model had quota; the server resumes it once one does. */
+  readonly quotaWait?: boolean;
   readonly gateFailures?: number;
   readonly threadKey: string;
   readonly environmentId: EnvironmentId;
@@ -256,6 +258,7 @@ export function resumeRunForWork(
       statusDetail: null,
       resumeRequested: true,
       gateFailures: 0,
+      quotaWait: false,
       limitedProviders: Object.fromEntries(
         Object.entries(run.limitedProviders ?? {}).filter(([, reset]) => reset !== null),
       ),

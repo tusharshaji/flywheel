@@ -22,13 +22,22 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { advanceFlywheel, rollbackIteration } from "@t3tools/shared/flywheel/flywheelEngine";
+import {
+  advanceFlywheel,
+  quotaRecovered,
+  rollbackIteration,
+} from "@t3tools/shared/flywheel/flywheelEngine";
 import { applyAction } from "@t3tools/shared/flywheel/actions";
 import { sampleUsage } from "@t3tools/shared/flywheel/summary";
 import { routingEntries } from "@t3tools/shared/flywheel/providers";
 import { readQuota, reserveHolds, providerHeld } from "@t3tools/shared/flywheel/flywheelQuota";
 import { decodeFlywheelConfig } from "@t3tools/shared/flywheel/flywheelModel";
-import { withEvent, withStatus, type FlywheelRun } from "@t3tools/shared/flywheel/run";
+import {
+  resumeRunForWork,
+  withEvent,
+  withStatus,
+  type FlywheelRun,
+} from "@t3tools/shared/flywheel/run";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ThreadManagementService } from "./ThreadManagementService.ts";
 import { OrchestratorV2 } from "./Orchestrator.ts";
@@ -442,6 +451,50 @@ export const make = Effect.gen(function* () {
       { concurrency: 8, discard: true },
     );
   });
+  // An overnight session that ran every approved model down to its reserve resumes once one refills.
+  const woken = new Map<ThreadId, number>();
+  const wake = Effect.fn("Flywheel.wake")(function* () {
+    const rows = yield* sql<{
+      thread_id: ThreadId;
+      state: string;
+    }>`SELECT thread_id,state FROM flywheel_runs WHERE status='paused'`;
+    const waiting = rows.filter((row) => decode(row.state).quotaWait === true);
+    if (!waiting.length) return;
+    yield* refreshUsage;
+    yield* Effect.forEach(
+      waiting,
+      (row) =>
+        locks.withLock(
+          row.thread_id,
+          Effect.gen(function* () {
+            const run = yield* read(row.thread_id);
+            const shell = yield* threads.getThreadShell(row.thread_id);
+            if (!run || run.status !== "paused" || !run.quotaWait || !shell) return;
+            const snapshots = yield* Effect.filter(yield* providers.getProviders, (provider) =>
+              threads.isProviderInstanceEnabledForProject({
+                projectId: shell.projectId,
+                instanceId: provider.instanceId,
+              }),
+            );
+            if (!quotaRecovered(run, routingEntries(snapshots), snapshots, yield* limits.current))
+              return;
+            const now = yield* Clock.currentTimeMillis;
+            if ((woken.get(row.thread_id) ?? 0) > now - 10 * 60_000) return;
+            woken.set(row.thread_id, now);
+            const resumed = resumeRunForWork(run, now);
+            yield* save(
+              withEvent(
+                { ...resumed, limitedProviders: run.limitedProviders ?? {} },
+                "Quota available",
+                "Resuming automatically.",
+              ),
+            );
+            dirty.add(row.thread_id);
+          }),
+        ),
+      { discard: true },
+    );
+  });
   const subscribe = (threadId?: ThreadId) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -473,9 +526,17 @@ export const make = Effect.gen(function* () {
       "flywheel",
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
-        if (active.size && now >= nextSample) {
+        if (now >= nextSample) {
           for (const id of active) dirty.add(id);
           nextSample = now + 30000;
+          yield* Effect.forkIn(
+            wake().pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Flywheel quota resume failed", { cause }),
+              ),
+            ),
+            scope,
+          );
         }
         if (dirty.size) yield* Effect.forkIn(sweep(), scope);
       }),
@@ -498,6 +559,7 @@ export const make = Effect.gen(function* () {
     subscribe,
     sweep,
     tick,
+    wake,
     start,
     ownsRecovery,
     handlers,
