@@ -56,7 +56,7 @@ export function effectiveFlywheelPresets(entry: EnvironmentFlywheelPreferences |
   return entry?.draft?.presets ?? entry?.server?.presets ?? EMPTY_PRESETS;
 }
 
-export function sameSavedPreferences(
+function sameSavedPreferences(
   a: FlywheelPreferencesDraft,
   b: Pick<FlywheelPreferences, "config" | "presets">,
 ) {

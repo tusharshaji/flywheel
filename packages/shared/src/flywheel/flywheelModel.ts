@@ -857,7 +857,7 @@ const CI_REMINDER: Record<Exclude<FlywheelCiLevel, "manual">, string> = {
 };
 
 /** The Build-mode commit rule, or null when commits are left to the user. */
-export function commitCadenceLine(config: FlywheelConfig): string | null {
+function commitCadenceLine(config: FlywheelConfig): string | null {
   const level = config.ciLevel ?? "manual";
   if (level === "manual" || config.autonomy === "consult") return null;
   const branches = config.branchPerSubagent && config.subagents.mode !== "none";
