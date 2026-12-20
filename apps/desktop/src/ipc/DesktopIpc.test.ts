@@ -55,6 +55,14 @@ it.effect("limits widget IPC to its top frame and explicitly allowed methods", (
       channel: IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL,
       handler: () => Effect.succeed("local"),
     });
+    const wheelOnly = [
+      IpcChannels.FLYWHEEL_WIDGET_SHOW_CONTEXT_MENU_CHANNEL,
+      IpcChannels.FLYWHEEL_WIDGET_BEGIN_DRAG_CHANNEL,
+      IpcChannels.FLYWHEEL_WIDGET_END_DRAG_CHANNEL,
+    ];
+    for (const channel of wheelOnly) {
+      yield* ipc.handle({ channel, handler: () => Effect.succeed("allowed") });
+    }
     yield* ipc.handleSync({
       channel: IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL,
       handler: () => Effect.succeed("bootstrap"),
@@ -77,6 +85,13 @@ it.effect("limits widget IPC to its top frame and explicitly allowed methods", (
         Effect.promise(() =>
           Promise.resolve(invoke.get(channel)!(sender, undefined)).catch(() => "rejected"),
         );
+      for (const channel of wheelOnly) {
+        assert.equal(
+          yield* call(channel),
+          name === "widget" ? "allowed" : "rejected",
+          name + " " + channel,
+        );
+      }
       results[name] = [
         yield* call(IpcChannels.SET_SERVER_EXPOSURE_MODE_CHANNEL),
         event.returnValue,

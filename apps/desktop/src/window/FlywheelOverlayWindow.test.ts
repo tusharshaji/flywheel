@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
@@ -58,6 +59,9 @@ function makeFakeWindow(options: Electron.BrowserWindowConstructorOptions) {
   let onClosed: (() => void) | undefined;
   const mainFrame = { url: "" };
   const window = {
+    setPosition: vi.fn((x: number, y: number) => {
+      bounds = { ...bounds, x, y };
+    }),
     setBounds: vi.fn((next: typeof bounds) => {
       bounds = next;
     }),
@@ -92,7 +96,7 @@ function layerTest(input: {
     source: undefined as DesktopCustomFrontend.CustomFrontendSource | undefined,
     changed: () => {},
   };
-  const display = { area: WORK_AREA };
+  const display = { area: WORK_AREA, scale: 1, cursor: { x: 0, y: 0 } };
   const created: Array<{
     readonly options: Electron.BrowserWindowConstructorOptions;
     readonly behavior: Parameters<ElectronWindow.ElectronWindow["Service"]["create"]>[1];
@@ -137,6 +141,8 @@ function layerTest(input: {
           syncAllAppearance: () => Effect.void,
         }),
         Layer.succeed(ElectronScreen.ElectronScreen, {
+          cursor: Effect.sync(() => display.cursor),
+          scaleFactor: () => display.scale,
           workAreaMatching: () => Effect.succeed(display.area),
           primaryWorkArea: Effect.succeed(WORK_AREA),
           onDisplaysChanged: (listener) =>
@@ -152,6 +158,7 @@ function layerTest(input: {
         DesktopState.layer,
         Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
           displayName: "Flywheel",
+          platform: "win32",
           preloadPath: "/app/preload.cjs",
           isDevelopment: false,
         } as DesktopEnvironment.DesktopEnvironment["Service"]),
@@ -169,23 +176,35 @@ describe("FlywheelOverlayWindow geometry", () => {
     });
   });
 
-  it("snaps to an edge only when released within reach of it", () => {
+  it("snaps to the nearest inset edge, with extra reach at corners", () => {
     assert.deepEqual(FlywheelOverlayWindow.snapToEdges({ x: 1540, y: 500 }, WORK_AREA), {
-      x: 1600 - FlywheelOverlayWindow.WHEEL_WINDOW_SIZE,
+      x: 1600 - FlywheelOverlayWindow.WHEEL_WINDOW_SIZE - 16,
       y: 500,
     });
     assert.deepEqual(FlywheelOverlayWindow.snapToEdges({ x: 700, y: 500 }, WORK_AREA), {
       x: 700,
-      y: 500,
+      y: 920,
     });
+    assert.deepEqual(FlywheelOverlayWindow.snapToEdges({ x: 88, y: 52 }, WORK_AREA), {
+      x: 16,
+      y: 16,
+    });
+    assert.deepEqual(
+      FlywheelOverlayWindow.snapToEdges(
+        { x: -600, y: 400 },
+        { ...WORK_AREA, x: -1600 },
+        { x: -8000, y: 4200 },
+      ),
+      { x: -1584, y: 920 },
+    );
   });
 
   it("opens the card inward and upward from a wheel parked bottom-right", () => {
-    const wheel = { x: 1552, y: 880 };
+    const wheel = { x: 1600 - FlywheelOverlayWindow.WHEEL_WINDOW_SIZE, y: 880 };
     const { bounds, placement } = FlywheelOverlayWindow.expandedLayout(wheel, WORK_AREA);
     const { width, height } = FlywheelOverlayWindow.EXPANDED_WINDOW_SIZE;
     const size = FlywheelOverlayWindow.WHEEL_WINDOW_SIZE;
-    assert.deepEqual(bounds, { x: 1552 + size - width, y: 880 + size - height, width, height });
+    assert.deepEqual(bounds, { x: wheel.x + size - width, y: 880 + size - height, width, height });
     assert.deepEqual(placement, {
       horizontal: "right",
       vertical: "bottom",
@@ -290,6 +309,118 @@ describe("FlywheelOverlayWindow", () => {
       assert.equal(created.length, 1);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect(
+    "tracks the native cursor, resizes only on scale changes and cancels a throw on re-grab",
+    () => {
+      const { created, layer, display } = layerTest({
+        settings: { flywheelWidgetPosition: { x: 500, y: 500 } },
+      });
+      return Effect.gen(function* () {
+        const overlay = yield* FlywheelOverlayWindow.FlywheelOverlayWindow;
+        yield* overlay.sync(ACTIVE);
+        const { window } = single(created);
+        yield* overlay.beginDrag;
+        display.cursor = { x: 120, y: -90 };
+        yield* TestClock.adjust(24);
+        assert.deepEqual(window.setPosition.mock.lastCall, [620, 410]);
+        assert.equal(window.setBounds.mock.calls.length, 0);
+        display.scale = 1.5;
+        display.cursor = { x: 240, y: -180 };
+        yield* TestClock.adjust(24);
+        assert.equal(window.setBounds.mock.calls.length, 1);
+        const settling = yield* overlay.endDrag(false).pipe(Effect.forkChild);
+        yield* TestClock.adjust(48);
+        const grabbed = window.getBounds();
+        assert.isAbove(grabbed.x, 740);
+        assert.isBelow(grabbed.x, 1520);
+        assert.isAbove(window.setBounds.mock.calls.length, 1);
+        assert.deepEqual(window.setPosition.mock.lastCall, [620, 410]);
+        yield* overlay.beginDrag;
+        yield* TestClock.adjust(100);
+        assert.equal(yield* Fiber.join(settling), "cancelled");
+        assert.deepEqual(window.getBounds(), grabbed);
+        assert.equal(yield* overlay.endDrag(true), "click");
+        yield* overlay.beginDrag;
+        display.cursor = { x: 250, y: -160 };
+        yield* TestClock.adjust(100);
+        assert.equal(yield* overlay.endDrag(true), "landed");
+        assert.equal(window.getBounds().y, 16);
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.effect("settles and saves the projected corner, but expanding freezes a new flight", () => {
+    const { created, layer, display } = layerTest({
+      settings: { flywheelWidgetPosition: { x: 500, y: 500 } },
+    });
+    return Effect.gen(function* () {
+      const overlay = yield* FlywheelOverlayWindow.FlywheelOverlayWindow;
+      yield* overlay.sync(ACTIVE);
+      const { window } = single(created);
+      yield* overlay.beginDrag;
+      display.cursor = { x: 320, y: -180 };
+      yield* TestClock.adjust(48);
+      const flight = yield* overlay.endDrag(false).pipe(Effect.forkChild);
+      yield* TestClock.adjust(700);
+      assert.equal(yield* Fiber.join(flight), "landed");
+      assert.include(window.getBounds(), { x: 1520, y: 16 });
+      assert.isAbove(window.setPosition.mock.calls.length, 4);
+      yield* overlay.setEnabled(false);
+      yield* overlay.setEnabled(true);
+      const reopened = created[1]!.window;
+      assert.include(reopened.getBounds(), { x: 1520, y: 16 });
+      yield* overlay.beginDrag;
+      display.cursor = { x: 40, y: 100 };
+      yield* TestClock.adjust(48);
+      const interrupted = yield* overlay.endDrag(false).pipe(Effect.forkChild);
+      yield* TestClock.adjust(36);
+      const at = reopened.getBounds();
+      yield* overlay.place;
+      yield* overlay.setExpanded(true);
+      yield* TestClock.adjust(700);
+      assert.equal(yield* Fiber.join(interrupted), "cancelled");
+      assert.deepEqual(
+        reopened.getBounds(),
+        FlywheelOverlayWindow.expandedLayout(at, WORK_AREA).bounds,
+      );
+      yield* overlay.setExpanded(false);
+      assert.deepEqual(reopened.getBounds(), at);
+      yield* overlay.setEnabled(false);
+      yield* overlay.setEnabled(true);
+      assert.deepEqual(created[2]!.window.getBounds(), at);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect(
+    "stops tracking and keeps the clamped position when a display changes during a drag",
+    () => {
+      const { created, layer, displays, display } = layerTest({
+        settings: { flywheelWidgetPosition: { x: 600, y: 450 } },
+      });
+      return Effect.gen(function* () {
+        const overlay = yield* FlywheelOverlayWindow.FlywheelOverlayWindow;
+        yield* overlay.sync(ACTIVE);
+        const { window } = single(created);
+        yield* overlay.beginDrag;
+        display.cursor = { x: 400, y: 80 };
+        yield* TestClock.adjust(24);
+        display.area = { ...WORK_AREA, width: 900 };
+        single([...displays])();
+        display.cursor = { x: 60, y: 40 };
+        yield* TestClock.adjust(60);
+        assert.equal(yield* overlay.endDrag(false), "cancelled");
+        assert.include(window.getBounds(), {
+          x: 900 - FlywheelOverlayWindow.WHEEL_WINDOW_SIZE,
+          y: 530,
+        });
+        display.area = WORK_AREA;
+        yield* overlay.setEnabled(false);
+        yield* overlay.setEnabled(true);
+        assert.deepEqual(created[1]!.window.getBounds(), window.getBounds());
+      }).pipe(Effect.provide(layer));
+    },
+  );
 
   it.effect("restores a clamped position and resizes once per expand and collapse", () => {
     const { created, layer, displays, display } = layerTest({

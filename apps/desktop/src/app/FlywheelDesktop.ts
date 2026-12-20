@@ -145,6 +145,18 @@ const make = Effect.gen(function* () {
     }
   });
 
+  const openAppItem = () => ({ label: m(msg("Open Flywheel")), click: () => runFork(openApp) });
+  const pauseAllItem = () => ({
+    label: m(msg("Pause all sessions")),
+    click: () => runFork(pauseAll),
+  });
+  const setWidgetEnabled = (enabled: boolean): Effect.Effect<void> =>
+    overlay.setEnabled(enabled).pipe(Effect.andThen(syncTray));
+  const widgetVisibilityItem = (visible: boolean) => ({
+    label: visible ? m(msg("Hide floating wheel")) : m(msg("Show floating wheel")),
+    click: () => runFork(setWidgetEnabled(!visible)),
+  });
+
   let trayPausable: boolean | undefined;
   const syncTray = Effect.gen(function* () {
     trayPausable = Option.isSome(yield* pauseAllTarget);
@@ -163,14 +175,9 @@ const make = Effect.gen(function* () {
     const anyRunning = marker.sessions.some((session) => session.status === "running");
     const canPause = anyRunning && Option.isSome(yield* pauseAllTarget);
     const menu: Electron.MenuItemConstructorOptions[] = [
-      { label: m(msg("Open Flywheel")), click: () => runFork(openApp) },
-      {
-        label: widgetEnabled ? m(msg("Hide floating wheel")) : m(msg("Show floating wheel")),
-        click: () => runFork(overlay.setEnabled(!widgetEnabled).pipe(Effect.andThen(syncTray))),
-      },
-      ...(canPause
-        ? [{ label: m(msg("Pause all sessions")), click: () => runFork(pauseAll) }]
-        : []),
+      openAppItem(),
+      widgetVisibilityItem(widgetEnabled),
+      ...(canPause ? [pauseAllItem()] : []),
       { type: "separator" },
       { label: m(msg("Quit Flywheel")), click: () => runFork(electronApp.quit) },
     ];
@@ -262,7 +269,7 @@ const make = Effect.gen(function* () {
       channel: IpcChannels.FLYWHEEL_WIDGET_SET_ENABLED_CHANNEL,
       payload: Schema.Boolean,
       result: Schema.Void,
-      handler: (enabled) => overlay.setEnabled(enabled).pipe(Effect.andThen(syncTray)),
+      handler: setWidgetEnabled,
     }),
   );
   yield* ipc.handle(
@@ -294,18 +301,23 @@ const make = Effect.gen(function* () {
   );
   yield* ipc.handle(
     DesktopIpc.makeIpcMethod({
-      channel: IpcChannels.FLYWHEEL_WIDGET_MOVE_CHANNEL,
-      payload: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+      channel: IpcChannels.FLYWHEEL_WIDGET_BEGIN_DRAG_CHANNEL,
+      payload: Schema.Void,
       result: Schema.Void,
-      handler: widgetOnly(overlay.moveTo),
+      handler: widgetOnly(() => overlay.beginDrag),
     }),
   );
   yield* ipc.handle(
     DesktopIpc.makeIpcMethod({
       channel: IpcChannels.FLYWHEEL_WIDGET_END_DRAG_CHANNEL,
-      payload: Schema.Void,
-      result: Schema.Void,
-      handler: widgetOnly(() => overlay.endDrag),
+      payload: Schema.Boolean,
+      result: Schema.Literals(["click", "landed", "cancelled"]),
+      handler: (reducedMotion, event) =>
+        isWidgetSender(event).pipe(
+          Effect.flatMap((allowed) =>
+            allowed ? overlay.endDrag(reducedMotion) : Effect.succeed("cancelled" as const),
+          ),
+        ),
     }),
   );
   yield* ipc.handle(
@@ -322,6 +334,25 @@ const make = Effect.gen(function* () {
       payload: Schema.Void,
       result: Schema.Void,
       handler: widgetOnly(() => openApp),
+    }),
+  );
+  yield* ipc.handle(
+    DesktopIpc.makeIpcMethod({
+      channel: IpcChannels.FLYWHEEL_WIDGET_SHOW_CONTEXT_MENU_CHANNEL,
+      payload: Schema.Void,
+      result: Schema.Void,
+      handler: Effect.fn("FlywheelDesktop.showContextMenu")(function* (_, event) {
+        const wheel = yield* overlay.window;
+        if (Option.isNone(wheel) || wheel.value.webContents.id !== event?.sender.id) return;
+        const marker = yield* Ref.get(markerRef);
+        const anyRunning = marker.sessions.some((session) => session.status === "running");
+        Electron.Menu.buildFromTemplate([
+          openAppItem(),
+          ...(anyRunning ? [pauseAllItem()] : []),
+          { type: "separator" },
+          widgetVisibilityItem(true),
+        ]).popup({ window: wheel.value, sourceType: "mouse" });
+      }),
     }),
   );
 

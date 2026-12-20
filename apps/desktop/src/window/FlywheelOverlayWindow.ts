@@ -1,4 +1,5 @@
 import type { DesktopFlywheelWidgetPlacement } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -23,11 +24,13 @@ import {
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 
 /** The wheel's window; the 44px pill sits inside it with room for its ring. */
-export const WHEEL_WINDOW_SIZE = 48;
+export const WHEEL_WINDOW_SIZE = 64;
 export const EXPANDED_WINDOW_SIZE = { width: 304, height: 392 } as const;
 const FLYWHEEL_WIDGET_PATH = "/flywheel-widget";
-const SNAP_DISTANCE = 24;
-const DEFAULT_EDGE_MARGIN = 24;
+const EDGE_INSET = 16;
+const CORNER_REACH = 80;
+const FRAME_MS = 12;
+const VELOCITY_WINDOW_MS = 75;
 // Long enough to read the green check before the wheel goes away.
 const COMPLETION_HOLD = "1500 millis";
 
@@ -48,30 +51,54 @@ export function clampToWorkArea(position: Point, workArea: Rect): Point {
   };
 }
 
-/** Pulls the wheel flush to any work-area edge it was released near, then keeps it inside. */
-export function snapToEdges(position: Point, workArea: Rect): Point {
-  const right = workArea.x + workArea.width - WHEEL_WINDOW_SIZE;
-  const bottom = workArea.y + workArea.height - WHEEL_WINDOW_SIZE;
-  const x =
-    position.x - workArea.x <= SNAP_DISTANCE
-      ? workArea.x
-      : right - position.x <= SNAP_DISTANCE
-        ? right
-        : position.x;
-  const y =
-    position.y - workArea.y <= SNAP_DISTANCE
-      ? workArea.y
-      : bottom - position.y <= SNAP_DISTANCE
-        ? bottom
-        : position.y;
-  return clampToWorkArea({ x, y }, workArea);
+export function snapToEdges(
+  position: Point,
+  workArea: Rect,
+  velocity: Point = { x: 0, y: 0 },
+): Point {
+  const width = Math.max(0, workArea.width - WHEEL_WINDOW_SIZE);
+  const height = Math.max(0, workArea.height - WHEEL_WINDOW_SIZE);
+  const left = workArea.x + Math.min(EDGE_INSET, Math.floor(width / 2));
+  const top = workArea.y + Math.min(EDGE_INSET, Math.floor(height / 2));
+  const right = workArea.x + width - (left - workArea.x);
+  const bottom = workArea.y + height - (top - workArea.y);
+  const x = clamp(position.x + velocity.x * 0.14, left, right);
+  const y = clamp(position.y + velocity.y * 0.14, top, bottom);
+  const edgeX = x - left < right - x ? left : right;
+  const edgeY = y - top < bottom - y ? top : bottom;
+  const dx = Math.abs(x - edgeX);
+  const dy = Math.abs(y - edgeY);
+  return {
+    x: dx <= dy || dx <= CORNER_REACH ? edgeX : x,
+    y: dy < dx || dy <= CORNER_REACH ? edgeY : y,
+  };
 }
+
+// Closed-form critically damped spring. A delayed frame changes the elapsed time, not the trajectory.
+function springAxis(from: number, to: number, speed: number, seconds: number) {
+  const omega = 24;
+  const delta = from - to;
+  const initial =
+    Math.sign(to - from) *
+    Math.min(Math.abs(delta) * omega, Math.max(0, Math.sign(to - from) * speed));
+  return Math.round(
+    to + (delta + (initial + omega * delta) * seconds) * Math.exp(-omega * seconds),
+  );
+}
+
+type Sample = Point & { readonly time: number };
+type Drag = {
+  readonly origin: Point;
+  readonly cursor: Point;
+  readonly samples: Sample[];
+  moved: boolean;
+};
 
 function defaultWheelPosition(workArea: Rect): Point {
   return clampToWorkArea(
     {
-      x: workArea.x + workArea.width - WHEEL_WINDOW_SIZE - DEFAULT_EDGE_MARGIN,
-      y: workArea.y + workArea.height - WHEEL_WINDOW_SIZE - DEFAULT_EDGE_MARGIN * 3,
+      x: workArea.x + workArea.width - WHEEL_WINDOW_SIZE - EDGE_INSET,
+      y: workArea.y + workArea.height - WHEEL_WINDOW_SIZE - EDGE_INSET * 5,
     },
     workArea,
   );
@@ -144,8 +171,8 @@ export class FlywheelOverlayWindow extends Context.Service<
     readonly place: Effect.Effect<DesktopFlywheelWidgetPlacement>;
     /** One `setBounds` per call; the renderer animates the card itself. */
     readonly setExpanded: (expanded: boolean) => Effect.Effect<void>;
-    readonly moveTo: (position: Point) => Effect.Effect<void>;
-    readonly endDrag: Effect.Effect<void>;
+    readonly beginDrag: Effect.Effect<void>;
+    readonly endDrag: (reducedMotion: boolean) => Effect.Effect<"click" | "landed" | "cancelled">;
   }
 >()("@t3tools/desktop/window/FlywheelOverlayWindow") {}
 
@@ -179,11 +206,64 @@ export const make = Effect.gen(function* () {
 
   const live = () => (overlay !== null && !overlay.isDestroyed() ? overlay : null);
 
+  let drag: Drag | null = null;
+  let flight: object | null = null;
+  let scale = 1;
+  let positionChanged = false;
+  const savePosition = Effect.gen(function* () {
+    if (!positionChanged || !position) return;
+    positionChanged = false;
+    yield* desktopSettings
+      .setFlywheelWidgetPosition(position)
+      .pipe(
+        Effect.catch((error) =>
+          logWarning("could not save the flywheel wheel position", { error }),
+        ),
+      );
+  });
+  const stopMotion = () => {
+    drag = null;
+    flight = null;
+  };
+
+  const move = (window: Electron.BrowserWindow, at: Point) => {
+    if (window !== live()) {
+      if (window === overlay) stopMotion();
+      return;
+    }
+    if (position?.x === at.x && position.y === at.y) return;
+    const nextScale = screen.scaleFactor(wheelBounds(at));
+    // On fractional Windows DPI, Electron's setPosition rounds the previous bounds
+    // outwards on every move, growing the renderer by pixels throughout a throw.
+    if (nextScale !== scale || (environment.platform === "win32" && !Number.isInteger(nextScale))) {
+      window.setBounds(wheelBounds(at));
+    } else {
+      window.setPosition(at.x, at.y);
+    }
+    scale = nextScale;
+    position = at;
+    positionChanged = true;
+  };
+
+  const sample = Effect.fnUntraced(function* (window: Electron.BrowserWindow, current: Drag) {
+    const cursor = yield* screen.cursor;
+    const time = yield* Clock.currentTimeMillis;
+    const dx = cursor.x - current.cursor.x;
+    const dy = cursor.y - current.cursor.y;
+    if (!current.moved && Math.hypot(dx, dy) >= 4) current.moved = true;
+    const at = { x: current.origin.x + dx, y: current.origin.y + dy };
+    if (current.moved) move(window, at);
+    const samples = current.samples;
+    samples.push({ ...at, time });
+    while (samples.length > 1 && samples[0]!.time < time - VELOCITY_WINDOW_MS) samples.shift();
+  });
+
   const cancelRetire = Ref.getAndSet(retireFiber, Option.none()).pipe(
     Effect.flatMap(Option.match({ onNone: () => Effect.void, onSome: Fiber.interrupt })),
   );
 
   const destroy = Effect.gen(function* () {
+    stopMotion();
     yield* cancelRetire;
     const window = live();
     overlay = null;
@@ -200,11 +280,13 @@ export const make = Effect.gen(function* () {
   const reclamp = Effect.gen(function* () {
     const window = live();
     if (window === null || position === null) return;
+    stopMotion();
     const area = yield* workAreaFor(position);
     const at = clampToWorkArea(position, area);
     position = at;
     if (!expanded) {
       collapseTo(window, at);
+      yield* savePosition;
       return;
     }
     const layout = expandedLayout(at, area);
@@ -214,6 +296,7 @@ export const make = Effect.gen(function* () {
 
   const create = Effect.gen(function* () {
     const at = yield* restorePosition;
+    positionChanged = false;
     position = at;
     const window = yield* electronWindow.create(
       {
@@ -247,6 +330,7 @@ export const make = Effect.gen(function* () {
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event) => event.preventDefault());
     window.webContents.on("will-redirect", (event) => event.preventDefault());
+    window.webContents.on("did-start-loading", stopMotion);
     window.webContents.on("render-process-gone", () => {
       if (!window.isDestroyed()) window.destroy();
     });
@@ -258,7 +342,10 @@ export const make = Effect.gen(function* () {
     });
     window.once("closed", () => {
       detachDisplays();
-      if (overlay === window) overlay = null;
+      if (overlay === window) {
+        stopMotion();
+        overlay = null;
+      }
     });
     void window.loadURL(widgetUrl).then(
       () => runFork(logInfo("flywheel wheel shown")),
@@ -334,6 +421,8 @@ export const make = Effect.gen(function* () {
         : Option.none();
     }),
     place: Effect.gen(function* () {
+      stopMotion();
+      yield* savePosition;
       const at = position ?? { x: 0, y: 0 };
       return expandedLayout(at, yield* workAreaFor(at)).placement;
     }).pipe(Effect.withSpan("FlywheelOverlayWindow.place")),
@@ -341,6 +430,7 @@ export const make = Effect.gen(function* () {
       const window = live();
       const at = position;
       if (window === null || at === null || next === expanded) return;
+      stopMotion();
       if (!next) {
         collapseTo(window, at);
         return;
@@ -348,32 +438,62 @@ export const make = Effect.gen(function* () {
       window.setBounds(expandedLayout(at, yield* workAreaFor(at)).bounds);
       expanded = true;
       window.focus();
+      yield* savePosition;
     }),
-    // Untraced: a drag moves the wheel on every pointer move.
-    moveTo: Effect.fnUntraced(function* (next) {
+    beginDrag: Effect.gen(function* () {
       const window = live();
-      if (window === null || expanded) return;
-      // setBounds, not setPosition: a frameless window crossing displays of different scale
-      // can otherwise come out resized.
-      yield* Effect.sync(() =>
-        window.setBounds(wheelBounds({ x: Math.round(next.x), y: Math.round(next.y) })),
-      );
+      if (!window || expanded || !position) return;
+      stopMotion();
+      const cursor = yield* screen.cursor;
+      scale = screen.scaleFactor(wheelBounds(position));
+      const current: Drag = {
+        cursor,
+        origin: position,
+        moved: false,
+        samples: [{ ...position, time: yield* Clock.currentTimeMillis }],
+      };
+      drag = current;
+      yield* Effect.gen(function* () {
+        while (drag === current) {
+          yield* Effect.sleep(FRAME_MS);
+          if (drag === current) yield* sample(window, current);
+        }
+      }).pipe(Effect.forkIn(scope));
     }),
-    endDrag: Effect.gen(function* () {
+    endDrag: Effect.fn("FlywheelOverlayWindow.endDrag")(function* (reducedMotion) {
       const window = live();
-      if (window === null || expanded) return;
-      const { x, y } = window.getBounds();
-      const snapped = snapToEdges({ x, y }, yield* workAreaFor({ x, y }));
-      position = snapped;
-      if (snapped.x !== x || snapped.y !== y) window.setBounds(wheelBounds(snapped));
-      yield* desktopSettings
-        .setFlywheelWidgetPosition(snapped)
-        .pipe(
-          Effect.catch((error) =>
-            logWarning("could not save the flywheel wheel position", { error }),
-          ),
-        );
-    }).pipe(Effect.withSpan("FlywheelOverlayWindow.endDrag")),
+      const current = drag;
+      if (!window || !current || expanded) return "cancelled" as const;
+      drag = null;
+      yield* sample(window, current);
+      if (!current.moved) {
+        yield* savePosition;
+        return "click" as const;
+      }
+      const start = current.samples[0]!;
+      const from = current.samples.at(-1)!;
+      const elapsed = Math.max(12, from.time - start.time) / 1000;
+      const velocity = { x: (from.x - start.x) / elapsed, y: (from.y - start.y) / elapsed };
+      const token = {};
+      flight = token;
+      const target = snapToEdges(from, yield* workAreaFor(from), velocity);
+      if (!reducedMotion) {
+        while (flight === token) {
+          yield* Effect.sleep(FRAME_MS);
+          if (flight !== token) return "cancelled" as const;
+          const seconds = ((yield* Clock.currentTimeMillis) - from.time) / 1000;
+          const x = springAxis(from.x, target.x, velocity.x, seconds);
+          const y = springAxis(from.y, target.y, velocity.y, seconds);
+          if ((x === target.x && y === target.y) || seconds >= 0.6) break;
+          move(window, { x, y });
+        }
+      }
+      if (flight !== token) return "cancelled" as const;
+      flight = null;
+      move(window, target);
+      yield* savePosition;
+      return "landed" as const;
+    }),
   });
 });
 

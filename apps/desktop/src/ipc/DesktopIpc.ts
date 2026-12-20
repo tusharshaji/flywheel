@@ -194,9 +194,13 @@ const widgetChannels = new Set<string>([
   IpcChannels.GET_HOST_ENVIRONMENT_ID_CHANNEL,
   IpcChannels.GET_PREFERRED_SYSTEM_LANGUAGES_CHANNEL,
   IpcChannels.FLYWHEEL_WIDGET_SET_ENABLED_CHANNEL,
+]);
+
+const widgetOnlyChannels = new Set<string>([
+  IpcChannels.FLYWHEEL_WIDGET_SHOW_CONTEXT_MENU_CHANNEL,
   IpcChannels.FLYWHEEL_WIDGET_PLACE_CHANNEL,
   IpcChannels.FLYWHEEL_WIDGET_SET_EXPANDED_CHANNEL,
-  IpcChannels.FLYWHEEL_WIDGET_MOVE_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_BEGIN_DRAG_CHANNEL,
   IpcChannels.FLYWHEEL_WIDGET_END_DRAG_CHANNEL,
   IpcChannels.FLYWHEEL_WIDGET_OPEN_THREAD_CHANNEL,
   IpcChannels.FLYWHEEL_WIDGET_OPEN_APP_CHANNEL,
@@ -213,6 +217,9 @@ export const layer = (ipcMain: DesktopIpcMain) =>
           const matches = (window: Electron.BrowserWindow) =>
             window.webContents.id === event.sender.id &&
             window.webContents.mainFrame === event.senderFrame;
+          if (widgetOnlyChannels.has(channel)) {
+            return Option.exists(yield* overlay.window, matches);
+          }
           if (Option.exists(yield* electronWindow.main, matches)) return true;
           return widgetChannels.has(channel) && Option.exists(yield* overlay.window, matches);
         }),

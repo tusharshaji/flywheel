@@ -168,10 +168,12 @@ export const FLYWHEEL_WIDGET_GET_ENABLED_CHANNEL = "desktop:flywheel-widget-get-
 export const FLYWHEEL_WIDGET_SET_ENABLED_CHANNEL = "desktop:flywheel-widget-set-enabled";
 export const FLYWHEEL_WIDGET_PLACE_CHANNEL = "desktop:flywheel-widget-place";
 export const FLYWHEEL_WIDGET_SET_EXPANDED_CHANNEL = "desktop:flywheel-widget-set-expanded";
-export const FLYWHEEL_WIDGET_MOVE_CHANNEL = "desktop:flywheel-widget-move";
+export const FLYWHEEL_WIDGET_BEGIN_DRAG_CHANNEL = "desktop:flywheel-widget-begin-drag";
 export const FLYWHEEL_WIDGET_END_DRAG_CHANNEL = "desktop:flywheel-widget-end-drag";
 export const FLYWHEEL_WIDGET_OPEN_THREAD_CHANNEL = "desktop:flywheel-widget-open-thread";
 export const FLYWHEEL_WIDGET_OPEN_APP_CHANNEL = "desktop:flywheel-widget-open-app";
+export const FLYWHEEL_WIDGET_SHOW_CONTEXT_MENU_CHANNEL =
+  "desktop:flywheel-widget-show-context-menu";
 export const FLYWHEEL_WIDGET_COMPLETED_CHANNEL = "desktop:flywheel-widget-completed";
 export const FLYWHEEL_WIDGET_PLACEMENT_CHANNEL = "desktop:flywheel-widget-placement";
 export const FLYWHEEL_PAUSE_ALL_CHANNEL = "desktop:flywheel-pause-all";

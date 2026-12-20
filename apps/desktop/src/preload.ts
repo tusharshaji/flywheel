@@ -438,18 +438,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     },
     setExpanded: (expanded) =>
       ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_SET_EXPANDED_CHANNEL, expanded),
-    moveTo: (position) =>
-      ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_MOVE_CHANNEL, {
-        x: position.x,
-        y: position.y,
-      }),
-    endDrag: () => ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_END_DRAG_CHANNEL),
+    beginDrag: () => ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_BEGIN_DRAG_CHANNEL),
+    endDrag: (reducedMotion) =>
+      ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_END_DRAG_CHANNEL, reducedMotion),
     openThread: (environmentId, threadId) =>
       ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_OPEN_THREAD_CHANNEL, {
         environmentId,
         threadId,
       }),
     openApp: () => ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_OPEN_APP_CHANNEL),
+    showContextMenu: () =>
+      isWidget
+        ? ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_SHOW_CONTEXT_MENU_CHANNEL)
+        : Promise.resolve(),
     onCompleted: (listener) => {
       const handler = () => listener();
       ipcRenderer.on(IpcChannels.FLYWHEEL_WIDGET_COMPLETED_CHANNEL, handler);

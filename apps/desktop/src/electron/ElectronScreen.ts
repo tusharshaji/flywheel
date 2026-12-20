@@ -10,6 +10,8 @@ export type ElectronScreenRect = Pick<Electron.Rectangle, "x" | "y" | "width" | 
 export class ElectronScreen extends Context.Service<
   ElectronScreen,
   {
+    readonly cursor: Effect.Effect<Electron.Point>;
+    readonly scaleFactor: (rect: ElectronScreenRect) => number;
     readonly workAreaMatching: (rect: ElectronScreenRect) => Effect.Effect<ElectronScreenRect>;
     readonly primaryWorkArea: Effect.Effect<ElectronScreenRect>;
     /** Calls `listener` whenever a display is added, removed or rescaled; returns the detach. */
@@ -22,6 +24,8 @@ const primaryWorkArea = Effect.sync(() => Electron.screen.getPrimaryDisplay().wo
 export const layer = Layer.succeed(
   ElectronScreen,
   ElectronScreen.of({
+    cursor: Effect.sync(() => Electron.screen.getCursorScreenPoint()),
+    scaleFactor: (rect) => Electron.screen.getDisplayMatching(rect).scaleFactor,
     workAreaMatching: Effect.fn("ElectronScreen.workAreaMatching")(function* (rect) {
       return yield* Effect.sync(() => Electron.screen.getDisplayMatching(rect).workArea).pipe(
         // A rect off every display still needs somewhere to land.

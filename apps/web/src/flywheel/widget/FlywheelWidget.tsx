@@ -36,13 +36,13 @@ import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { FlywheelIcon } from "../FlywheelIcon";
 import { mutateFlywheelSession, pauseFlywheelSessions } from "./flywheelWidgetActions";
+import { wheelStateOf, type Category } from "./wheelState";
 import "./flywheelWidget.css";
 
-const WHEEL_SIZE = 48;
-const CARD_GAP = 6;
+const WHEEL_SIZE = 64;
 // Matches the card's transition; reduced motion skips it, so collapse never waits on transitionend.
-const CARD_TRANSITION_MS = 160;
-const DRAG_THRESHOLD_PX = 4;
+const CARD_TRANSITION_MS = 200;
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MAX_QUOTA_ROWS = 4;
 // Waiting for quota: slower than the default pulse, so it reads as idle rather than busy.
 const PULSE_STYLE = { animationDuration: "3.2s" };
@@ -54,8 +54,6 @@ const DEFAULT_PLACEMENT: DesktopFlywheelWidgetPlacement = {
 };
 
 type Phase = "collapsed" | "opening" | "open" | "closing";
-type Category = "needsApproval" | "needsYou" | "acceptance" | "working" | "quota" | "paused";
-type WheelState = "attention" | "working" | "quota" | "done" | "idle";
 
 const CATEGORY_ORDER: Readonly<Record<Category, number>> = {
   needsApproval: 0,
@@ -67,7 +65,7 @@ const CATEGORY_ORDER: Readonly<Record<Category, number>> = {
 };
 
 /** Every live session in every connected environment; `loaded` once each has answered. */
-const widgetSessionsAtom = Atom.make((get) => {
+export const widgetSessionsAtom = Atom.make((get) => {
   const configs = get(environmentPresentations.serverConfigsAtom);
   const sessions: FlywheelSession[] = [];
   let loaded = configs.size > 0;
@@ -87,18 +85,6 @@ function categoryOf(session: FlywheelSession): Category {
   if (session.status === "running") return "working";
   if (session.quotaWait === true) return "quota";
   return "paused";
-}
-
-function wheelStateOf(categories: ReadonlyArray<Category>, done: boolean): WheelState {
-  if (done) return "done";
-  if (categories.some((category) => CATEGORY_ORDER[category] < CATEGORY_ORDER.working)) {
-    return "attention";
-  }
-  // A pause the user made also waits on them; only a quota wait waits on its own.
-  if (categories.includes("paused")) return "attention";
-  if (categories.includes("working")) return "working";
-  if (categories.includes("quota")) return "quota";
-  return "idle";
 }
 
 function formatMinutes(ms: number) {
@@ -131,14 +117,11 @@ export function FlywheelWidget() {
     null,
   );
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
-  const drag = useRef<{
-    readonly startX: number;
-    readonly startY: number;
-    readonly offsetX: number;
-    readonly offsetY: number;
-    moved: boolean;
-    frame: number;
-  } | null>(null);
+  const pendingOpen = useRef<object | null>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number; time: number; reset: number } | null>(
+    null,
+  );
   const now = useMinuteClock(phase !== "collapsed");
 
   const rows = sessions
@@ -148,7 +131,7 @@ export function FlywheelWidget() {
         CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category] ||
         b.session.startedAt - a.session.startedAt,
     );
-  const wheelState = wheelStateOf(
+  const { done, isWorking, needsAttention, isQuotaOnly } = wheelStateOf(
     rows.map((row) => row.category),
     completedSessions === sessions || (loaded && rows.length === 0),
   );
@@ -190,26 +173,137 @@ export function FlywheelWidget() {
     .slice(0, MAX_QUOTA_ROWS);
 
   const expand = async () => {
-    if (!bridge || phase !== "collapsed") return;
-    const next = await bridge.place();
+    if (!bridge || phase !== "collapsed" || pendingOpen.current) return;
+    const request = {};
+    pendingOpen.current = request;
+    const next = await bridge.place().catch(() => null);
+    if (pendingOpen.current !== request) return;
+    pendingOpen.current = null;
+    if (!next) return;
     // The wheel takes its corner before the window grows, so it does not jump.
     flushSync(() => {
       setPlacement(next);
       setPhase("opening");
     });
-    await bridge.setExpanded(true);
-    requestAnimationFrame(() => setPhase("open"));
+    try {
+      await bridge.setExpanded(true);
+    } catch {
+      setPhase("collapsed");
+      return;
+    }
+    requestAnimationFrame(() => setPhase((current) => (current === "opening" ? "open" : current)));
   };
 
   const collapse = () => {
+    pendingOpen.current = null;
     if (!bridge || (phase !== "open" && phase !== "opening")) return;
     setPhase("closing");
-    window.setTimeout(() => {
-      void bridge.setExpanded(false).then(() => setPhase("collapsed"));
-    }, CARD_TRANSITION_MS);
+    window.setTimeout(
+      () => {
+        void bridge.setExpanded(false).then(
+          () => setPhase("collapsed"),
+          () => setPhase("open"),
+        );
+      },
+      reducedMotion() ? 0 : CARD_TRANSITION_MS,
+    );
   };
 
-  const onEscapeOrBlur = useEffectEvent(collapse);
+  const toggle = () => {
+    if (phase === "collapsed") void expand();
+    else collapse();
+  };
+
+  const onWheelPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (
+      event.button !== 0 ||
+      !event.isPrimary ||
+      drag.current ||
+      !bridge ||
+      pendingOpen.current ||
+      phase === "opening" ||
+      phase === "closing"
+    )
+      return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const gesture = {
+      id: event.pointerId,
+      x: event.screenX,
+      y: event.screenY,
+      time: event.timeStamp,
+      reset: 0,
+    };
+    drag.current = gesture;
+    if (phase === "collapsed") {
+      void bridge.beginDrag().catch(() => {
+        if (drag.current === gesture) drag.current = null;
+      });
+    }
+  };
+
+  // Only the deformation uses renderer coordinates. The native cursor drives all window movement.
+  const onWheelPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    const state = drag.current;
+    const element = pill.current;
+    if (
+      !element ||
+      !state ||
+      state.id !== event.pointerId ||
+      phase !== "collapsed" ||
+      reducedMotion()
+    )
+      return;
+    const dx = event.screenX - state.x;
+    const dy = event.screenY - state.y;
+    const distance = Math.hypot(dx, dy);
+    if (!distance) return;
+    const stretch = Math.min(0.07, (distance / Math.max(4, event.timeStamp - state.time)) * 0.035);
+    state.x = event.screenX;
+    state.y = event.screenY;
+    state.time = event.timeStamp;
+    const x = dx / distance;
+    const y = dy / distance;
+    const shear = 1.5 * stretch * x * y;
+    const sx = 1 + stretch * (1.5 * x * x - 0.5);
+    const sy = 1 + stretch * (1.5 * y * y - 0.5);
+    element.style.transform = `matrix(${sx}, ${shear}, ${shear}, ${sy}, 0, 0) rotate(${x * stretch * 35}deg)`;
+    window.clearTimeout(state.reset);
+    state.reset = window.setTimeout(() => {
+      element.style.transform = "";
+    }, 65);
+  };
+
+  const finishDrag = async (pointerId: number, cancelled: boolean) => {
+    const state = drag.current;
+    if (!state || pointerId !== state.id) return;
+    drag.current = null;
+    window.clearTimeout(state.reset);
+    const element = pill.current;
+    if (element) element.style.transform = "";
+    if (phase !== "collapsed") {
+      if (!cancelled) collapse();
+      return;
+    }
+    const result = await bridge?.endDrag(reducedMotion()).catch(() => "cancelled");
+    if (cancelled || drag.current || !element?.isConnected) return;
+    if (result === "click") toggle();
+    if (result === "landed" && !reducedMotion()) {
+      element.animate(
+        [
+          { transform: "scale(1)" },
+          { transform: "scale(0.92, 1.07)", offset: 0.22 },
+          { transform: "scale(1.04, 0.97)", offset: 0.55 },
+          { transform: "scale(1)" },
+        ],
+        { duration: 260, easing: "ease-out" },
+      );
+    }
+  };
+
+  const onEscapeOrBlur = useEffectEvent(() => {
+    if (drag.current) void finishDrag(drag.current.id, true);
+    collapse();
+  });
   const onCompleted = useEffectEvent(() => {
     // A new live snapshot supersedes the check even if the desktop cancels retirement.
     setCompletedSessions(sessions);
@@ -230,56 +324,19 @@ export function FlywheelWidget() {
     const stopPlacement = bridge?.onPlacementChanged(setPlacement);
     const stopPauseAll = bridge?.onPauseAll(() => onPauseAll());
     return () => {
+      pendingOpen.current = null;
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("blur", onBlur);
+      if (drag.current) {
+        window.clearTimeout(drag.current.reset);
+        drag.current = null;
+        void bridge?.endDrag(true).catch(() => {});
+      }
       stopCompleted?.();
       stopPlacement?.();
       stopPauseAll?.();
     };
   }, [bridge]);
-
-  const toggle = () => {
-    if (phase === "collapsed") void expand();
-    else collapse();
-  };
-
-  const onWheelPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = {
-      startX: event.screenX,
-      startY: event.screenY,
-      offsetX: event.screenX - window.screenX,
-      offsetY: event.screenY - window.screenY,
-      moved: false,
-      frame: 0,
-    };
-  };
-
-  const onWheelPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    const state = drag.current;
-    if (state === null || phase !== "collapsed" || !bridge) return;
-    const distance = Math.hypot(event.screenX - state.startX, event.screenY - state.startY);
-    if (!state.moved && distance < DRAG_THRESHOLD_PX) return;
-    state.moved = true;
-    const position = { x: event.screenX - state.offsetX, y: event.screenY - state.offsetY };
-    cancelAnimationFrame(state.frame);
-    state.frame = requestAnimationFrame(() => void bridge.moveTo(position));
-  };
-
-  const onWheelPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
-    const state = drag.current;
-    drag.current = null;
-    if (state === null) return;
-    event.currentTarget.releasePointerCapture(event.pointerId);
-    if (!state.moved) {
-      toggle();
-      return;
-    }
-    cancelAnimationFrame(state.frame);
-    const position = { x: event.screenX - state.offsetX, y: event.screenY - state.offsetY };
-    void bridge?.moveTo(position).then(() => bridge.endDrag());
-  };
 
   const onWheelKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -322,20 +379,14 @@ export function FlywheelWidget() {
       {expanded ? (
         <div
           data-state={phase === "open" ? "open" : "closed"}
-          className={cn(
-            "surface-glass absolute flex flex-col overflow-hidden rounded-xl border border-border/70 text-sm shadow-lg/10",
-            "transition-[opacity,transform] duration-160 ease-out motion-reduce:transition-none",
-            "data-[state=closed]:scale-[0.96] data-[state=closed]:opacity-0",
-            vertical === "bottom"
-              ? "data-[state=closed]:translate-y-1.5"
-              : "data-[state=closed]:-translate-y-1.5",
-          )}
+          data-wheel-card=""
+          className="surface-glass absolute flex flex-col overflow-hidden rounded-xl border border-border/70 text-sm shadow-lg/10"
           style={{
             [horizontal]: offsetX,
             [otherHorizontal]: 0,
-            [vertical]: offsetY + WHEEL_SIZE + CARD_GAP,
-            maxHeight: `calc(100% - ${offsetY + WHEEL_SIZE + CARD_GAP}px)`,
-            transformOrigin: `${vertical} ${horizontal}`,
+            [vertical]: offsetY + WHEEL_SIZE,
+            maxHeight: `calc(100% - ${offsetY + WHEEL_SIZE}px)`,
+            transformOrigin: `${horizontal === "left" ? "32px" : "calc(100% - 32px)"} ${vertical === "top" ? "-32px" : "calc(100% + 32px)"}`,
           }}
         >
           <ul className="min-h-0 flex-1 overflow-y-auto p-1">
@@ -454,7 +505,13 @@ export function FlywheelWidget() {
         type="button"
         aria-label={gt`Flywheel`}
         aria-expanded={expanded}
-        className="absolute flex touch-none items-center justify-center outline-none"
+        data-wheel-button=""
+        aria-description={
+          done
+            ? undefined
+            : [...new Set(rows.map((row) => categoryMeta[row.category].label))].join(", ")
+        }
+        className="absolute flex touch-none items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         style={{
           [horizontal]: offsetX,
           [vertical]: offsetY,
@@ -463,22 +520,27 @@ export function FlywheelWidget() {
         }}
         onPointerDown={onWheelPointerDown}
         onPointerMove={onWheelPointerMove}
-        onPointerUp={onWheelPointerUp}
-        onPointerCancel={() => {
-          drag.current = null;
+        onPointerUp={(event) => void finishDrag(event.pointerId, false)}
+        onPointerCancel={(event) => void finishDrag(event.pointerId, true)}
+        onLostPointerCapture={(event) => void finishDrag(event.pointerId, true)}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          void bridge?.showContextMenu().catch(() => {});
         }}
         onKeyDown={onWheelKeyDown}
       >
         <span
+          ref={pill}
+          data-wheel-pill=""
           className={cn(
             "surface-glass relative flex size-11 items-center justify-center rounded-full border border-border/70 shadow-md/10",
-            wheelState === "attention" && "border-warning ring-2 ring-warning/60",
-            wheelState === "done" && "border-success ring-2 ring-success/50",
+            needsAttention && "border-warning ring-2 ring-warning/75",
+            done && "border-success ring-2 ring-success/50",
           )}
         >
-          {wheelState === "done" ? (
+          {done ? (
             <CheckIcon className="size-5 text-success" />
-          ) : wheelState === "quota" ? (
+          ) : isQuotaOnly ? (
             <span
               ref={observeVisibleAnimation}
               style={PULSE_STYLE}
@@ -488,13 +550,22 @@ export function FlywheelWidget() {
             </span>
           ) : (
             <FlywheelIcon
-              className={cn("size-6", wheelState === "attention" && "text-warning-foreground")}
-              spinning={wheelState === "working"}
+              className={cn("size-6", needsAttention && "text-warning-foreground")}
+              spinning={isWorking}
             />
           )}
-          {activeCount > 1 && wheelState !== "done" ? (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-3xs leading-none font-semibold text-primary-foreground tabular-nums">
-              {activeCount}
+          {!done && (needsAttention || activeCount > 1) ? (
+            <span
+              ref={needsAttention ? observeVisibleAnimation : undefined}
+              className={cn(
+                "absolute -top-0.5 -right-0.5 flex items-center justify-center rounded-full text-3xs leading-none font-semibold tabular-nums",
+                activeCount > 1 ? "h-4 min-w-4 px-1" : "size-3",
+                needsAttention
+                  ? "bg-warning text-black ring-1 ring-foreground/25 motion-safe:visible-animate-pulse"
+                  : "bg-primary text-primary-foreground",
+              )}
+            >
+              {activeCount > 1 ? activeCount : null}
             </span>
           ) : null}
         </span>

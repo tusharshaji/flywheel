@@ -1152,10 +1152,11 @@ export interface DesktopFlywheelWidgetBridge {
   place: () => Promise<DesktopFlywheelWidgetPlacement>;
   onPlacementChanged: (listener: (placement: DesktopFlywheelWidgetPlacement) => void) => () => void;
   setExpanded: (expanded: boolean) => Promise<void>;
-  moveTo: (position: { readonly x: number; readonly y: number }) => Promise<void>;
-  endDrag: () => Promise<void>;
+  beginDrag: () => Promise<void>;
+  endDrag: (reducedMotion: boolean) => Promise<"click" | "landed" | "cancelled">;
   openThread: (environmentId: string, threadId: string) => Promise<void>;
   openApp: () => Promise<void>;
+  showContextMenu: () => Promise<void>;
   /** The last session ended; the wheel shows its check before the desktop closes it. */
   onCompleted: (listener: () => void) => () => void;
 }
