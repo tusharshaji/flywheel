@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as GuestRouteImport } from './routes/guest'
+import { Route as FlywheelWidgetRouteImport } from './routes/flywheel-widget'
 import { Route as ConnectAgentRouteImport } from './routes/connect-agent'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ApproveAgentRouteImport } from './routes/approve-agent'
@@ -71,6 +72,11 @@ const PairRoute = PairRouteImport.update({
 const GuestRoute = GuestRouteImport.update({
   id: '/guest',
   path: '/guest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FlywheelWidgetRoute = FlywheelWidgetRouteImport.update({
+  id: '/flywheel-widget',
+  path: '/flywheel-widget',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnectAgentRoute = ConnectAgentRouteImport.update({
@@ -312,6 +318,7 @@ export interface FileRoutesByFullPath {
   '/approve-agent': typeof ApproveAgentRoute
   '/connect': typeof ConnectRoute
   '/connect-agent': typeof ConnectAgentRoute
+  '/flywheel-widget': typeof FlywheelWidgetRoute
   '/guest': typeof GuestRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
@@ -360,6 +367,7 @@ export interface FileRoutesByTo {
   '/approve-agent': typeof ApproveAgentRoute
   '/connect': typeof ConnectRoute
   '/connect-agent': typeof ConnectAgentRoute
+  '/flywheel-widget': typeof FlywheelWidgetRoute
   '/guest': typeof GuestRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
@@ -411,6 +419,7 @@ export interface FileRoutesById {
   '/approve-agent': typeof ApproveAgentRoute
   '/connect': typeof ConnectRoute
   '/connect-agent': typeof ConnectAgentRoute
+  '/flywheel-widget': typeof FlywheelWidgetRoute
   '/guest': typeof GuestRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
@@ -463,6 +472,7 @@ export interface FileRouteTypes {
     | '/approve-agent'
     | '/connect'
     | '/connect-agent'
+    | '/flywheel-widget'
     | '/guest'
     | '/pair'
     | '/welcome'
@@ -511,6 +521,7 @@ export interface FileRouteTypes {
     | '/approve-agent'
     | '/connect'
     | '/connect-agent'
+    | '/flywheel-widget'
     | '/guest'
     | '/pair'
     | '/welcome'
@@ -561,6 +572,7 @@ export interface FileRouteTypes {
     | '/approve-agent'
     | '/connect'
     | '/connect-agent'
+    | '/flywheel-widget'
     | '/guest'
     | '/pair'
     | '/welcome'
@@ -612,6 +624,7 @@ export interface RootRouteChildren {
   ApproveAgentRoute: typeof ApproveAgentRoute
   ConnectRoute: typeof ConnectRoute
   ConnectAgentRoute: typeof ConnectAgentRoute
+  FlywheelWidgetRoute: typeof FlywheelWidgetRoute
   GuestRoute: typeof GuestRoute
   PairRoute: typeof PairRoute
   WelcomeRoute: typeof WelcomeRoute
@@ -640,6 +653,13 @@ declare module '@tanstack/react-router' {
       path: '/guest'
       fullPath: '/guest'
       preLoaderRoute: typeof GuestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/flywheel-widget': {
+      id: '/flywheel-widget'
+      path: '/flywheel-widget'
+      fullPath: '/flywheel-widget'
+      preLoaderRoute: typeof FlywheelWidgetRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connect-agent': {
@@ -1062,6 +1082,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApproveAgentRoute: ApproveAgentRoute,
   ConnectRoute: ConnectRoute,
   ConnectAgentRoute: ConnectAgentRoute,
+  FlywheelWidgetRoute: FlywheelWidgetRoute,
   GuestRoute: GuestRoute,
   PairRoute: PairRoute,
   WelcomeRoute: WelcomeRoute,

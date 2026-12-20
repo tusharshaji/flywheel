@@ -3,10 +3,14 @@ import * as Process from "../processRunner.ts";
 import { verifyWorkspace } from "./FlywheelVerification.ts";
 import { assert, it } from "@effect/vitest";
 import {
+  CheckpointId,
+  CheckpointRef,
+  CheckpointScopeId,
   CommandId,
   EventId,
   TurnItemId,
   MessageId,
+  NodeId,
   FlywheelRpcGroup,
   WS_METHODS,
   EnvironmentId,
@@ -15,6 +19,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderThreadId,
   ThreadId,
 } from "@t3tools/contracts";
 
@@ -22,6 +27,7 @@ import * as RpcTest from "effect/rpc/RpcTest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 import { ServerConfig } from "../config.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
@@ -36,15 +42,18 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 
 import { makeFlywheelDelegationGuard } from "../mcp/FlywheelDelegation.ts";
 import * as Flywheel from "./FlywheelService.ts";
+import { ThreadManagementService } from "./ThreadManagementService.ts";
 import * as Projects from "./ProjectStore.ts";
 import * as Providers from "../provider/ProviderRegistry.ts";
 import { UsageLimitSources } from "../usage/UsageLimitSources.ts";
 
 import { EventSinkV2 } from "./EventSink.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
 import * as DateTime from "effect/DateTime";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import { DEFAULT_FLYWHEEL_CONFIG } from "@t3tools/shared/flywheel/flywheelModel";
+import { parseFlywheelDesktopMarker } from "@t3tools/shared/flywheel/desktopMarker";
 import { resolveInteractionMode, resolveRuntimeMode } from "../mcp/delegatedTaskModes.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
@@ -355,13 +364,18 @@ function meteredProviders(left: number | null): ServerProvider[] {
 }
 
 it.effect(
-  "keeps desktop alive through a quota wait and restart, but not a manual pause, stop or clear",
+  "keeps desktop alive through quota waits and briefly reports how each session ended",
   () =>
     Effect.gen(function* () {
       const { threadId, run } = yield* prepare;
       const fs = yield* FileSystem.FileSystem;
       const config = yield* ServerConfig;
       const file = config.stateDir + "/flywheel.active";
+      // Null once no session is live and the marker is gone.
+      const keepAlive = Effect.gen(function* () {
+        if (!(yield* fs.exists(file))) return null;
+        return parseFlywheelDesktopMarker(yield* fs.readFileString(file))?.keepAlive;
+      });
       const registry = yield* Providers.ProviderRegistry;
       let left = 10;
       const create = Flywheel.make.pipe(
@@ -377,29 +391,52 @@ it.effect(
         ...identity,
         action: { type: "start", run: { ...run, reserveHolds: [run.lead], resumeRequested: true } },
       });
-      assert.isTrue(yield* fs.exists(file));
+      assert.isTrue(yield* keepAlive);
       yield* service.tick(threadId);
       const [paused] = yield* service.list(threadId);
       assert.equal(paused?.status, "paused");
       assert.isTrue(paused?.quotaWait);
-      assert.isTrue(yield* fs.exists(file));
+      assert.isTrue(yield* keepAlive);
       yield* fs.remove(file);
       const restarted = yield* create;
-      assert.isTrue(yield* fs.exists(file));
+      const marker = parseFlywheelDesktopMarker(yield* fs.readFileString(file));
+      assert.deepInclude(marker?.sessions[0], { threadId, status: "paused", quotaWait: true });
       const stopped = yield* restarted.mutate({ ...identity, action: { type: "stop" } });
       assert.isFalse(stopped?.quotaWait);
-      assert.isFalse(yield* fs.exists(file));
+      assert.isFalse(yield* keepAlive);
+      const readMarker = fs.readFileString(file).pipe(Effect.map(parseFlywheelDesktopMarker));
+      assert.deepInclude((yield* readMarker)?.ended[0], { threadId, outcome: "stopped" });
       yield* restarted.mutate({ ...identity, action: { type: "mode", mode: "consult" } });
-      assert.isTrue(yield* fs.exists(file));
+      assert.isTrue(yield* keepAlive);
       const manual = yield* restarted.mutate({ ...identity, action: { type: "pause" } });
       assert.isFalse(manual?.quotaWait);
       left = 95;
       yield* restarted.wake();
       assert.equal((yield* restarted.list(threadId))[0]?.status, "paused");
-      assert.isFalse(yield* fs.exists(file));
+      assert.isFalse(yield* keepAlive);
       yield* restarted.mutate({ ...identity, action: { type: "stop" } });
       yield* restarted.mutate({ ...identity, action: { type: "clear" } });
-      assert.isFalse(yield* fs.exists(file));
+      assert.deepInclude((yield* readMarker)?.ended.at(-1), { threadId, outcome: "stopped" });
+      const objective = "- [ ] Verify";
+      yield* restarted.mutate({
+        ...identity,
+        action: {
+          type: "start",
+          run: { ...run, objective, status: "paused", awaitingAcceptance: true },
+        },
+      });
+      yield* restarted.mutate({
+        ...identity,
+        action: { type: "accept", objective, iteration: 1, approved: ["0"] },
+      });
+      assert.deepEqual(
+        (yield* readMarker)?.ended.map((entry) => entry.outcome),
+        ["stopped", "stopped", "finished"],
+      );
+      assert.isFalse(yield* keepAlive);
+      yield* TestClock.adjust("2 minutes");
+      yield* restarted.sweep();
+      assert.isNull(yield* keepAlive);
     }).pipe(
       Effect.provide(
         Layer.merge(
@@ -598,4 +635,243 @@ it.effect(
       assert.equal(updated.runs[1]?.modelSelection.instanceId, gemini);
       assert.isTrue(yield* service.blockedForDelegation(threadId, lead));
     }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect(
+  "keeps checkpoints through queued and failed reverts, then reconciles success after restart",
+  () =>
+    Effect.gen(function* () {
+      const { orchestrator, threadId, run } = yield* prepare;
+      const events = yield* EventSinkV2;
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("revert:prompt"),
+        threadId,
+        messageId: MessageId.make("revert:prompt"),
+        text: "Work on this.",
+        attachments: [],
+        dispatchMode: { type: "defer_start" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const turn = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+      const now = yield* DateTime.now;
+      const checkpoint = {
+        id: CheckpointId.make("checkpoint:revert"),
+        threadId,
+        scopeId: CheckpointScopeId.make("scope:revert"),
+        runId: turn.id,
+        nodeId: NodeId.make("node:revert"),
+        parentCheckpointId: null,
+        ordinalWithinScope: 1,
+        appRunOrdinal: 1,
+        ref: CheckpointRef.make("checkpoint-ref:revert"),
+        status: "ready" as const,
+        files: [],
+        capturedAt: now,
+      };
+      yield* events.write({
+        commandId: CommandId.make("revert:capture"),
+        events: [
+          {
+            id: EventId.make("revert:checkpoint"),
+            type: "checkpoint.captured",
+            threadId,
+            occurredAt: now,
+            payload: checkpoint,
+          },
+          {
+            id: EventId.make("revert:run"),
+            type: "run.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              ...turn,
+              status: "completed",
+              completedAt: now,
+              checkpointId: checkpoint.id,
+            },
+          },
+        ],
+      });
+      const threads = yield* ThreadManagementService;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const { thread } = yield* orchestrator.getThreadRecords(threadId, []);
+      const service = yield* Flywheel.make.pipe(
+        Effect.provideService(ThreadManagementService, {
+          ...threads,
+          dispatch: (command) =>
+            command.type === "checkpoint.rollback"
+              ? events
+                  .writeWithEffects({
+                    commandId: command.commandId,
+                    events: [
+                      {
+                        id: EventId.make(`queued:${command.commandId}`),
+                        type: "thread.metadata-updated",
+                        threadId,
+                        occurredAt: now,
+                        payload: {
+                          ...thread,
+                          rollbackRequestId: command.commandId,
+                          rollbackFailure: null,
+                        },
+                      },
+                    ],
+                    effects: [
+                      {
+                        id: `rollback:${command.commandId}`,
+                        commandId: command.commandId,
+                        threadId,
+                        request: {
+                          type: "provider-thread.rollback",
+                          providerThreadId: ProviderThreadId.make("provider:revert"),
+                          checkpointId: command.checkpointId,
+                          scopeId: command.scopeId,
+                        },
+                      },
+                    ],
+                  })
+                  .pipe(
+                    Effect.orDie,
+                    Effect.map((storedEvents) => ({ sequence: 0, storedEvents })),
+                  )
+              : threads.dispatch(command),
+        }),
+      );
+      const unrestorable = yield* Flywheel.make;
+      const identity = { threadId, startedAt: run.startedAt };
+      const checkpoints = { "1": checkpoint.id, "2": "checkpoint:later" };
+      yield* service.mutate({
+        ...identity,
+        action: {
+          type: "start",
+          run: {
+            ...run,
+            iteration: 3,
+            iterationCheckpoints: checkpoints,
+            status: "awaitingApproval",
+            pendingSwitch: run.lead,
+            handoffTo: run.lead,
+          },
+        },
+      });
+      const revert = (iteration: number, target = service) =>
+        target.mutate({ ...identity, action: { type: "revert", iteration } });
+      assert.equal(
+        (yield* revert(5).pipe(Effect.flip)).message,
+        "Iteration 5 has no checkpoint to revert to.",
+      );
+      assert.equal(
+        (yield* revert(2).pipe(Effect.flip)).message,
+        "The checkpoint for iteration 2 is no longer available.",
+      );
+      assert.include(
+        (yield* revert(1, unrestorable).pipe(Effect.flip)).message,
+        "Could not revert to iteration 1",
+      );
+      const [unchanged] = yield* service.list(threadId);
+      assert.equal(unchanged?.status, "awaitingApproval");
+      assert.deepEqual(unchanged?.iterationCheckpoints, checkpoints);
+      const pending = yield* revert(1);
+      assert.equal(pending?.status, "paused");
+      assert.isNull(pending?.pendingSwitch);
+      assert.isNull(pending?.handoffTo);
+      assert.equal(pending?.statusDetail, "Reverting to iteration 1");
+      assert.deepEqual(pending?.iterationCheckpoints, checkpoints);
+      const requestId = pending!.pendingRevert!.requestId;
+      const workerId = "test-worker";
+      const claim = outbox
+        .claimNext({ workerId, lane: "housekeeping" })
+        .pipe(Effect.map(Option.getOrThrow));
+      const first = yield* claim;
+      assert.deepInclude(first.request, {
+        scopeId: checkpoint.scopeId,
+        checkpointId: checkpoint.id,
+      });
+      assert.equal(first.commandId, requestId);
+      yield* service.sweep();
+      assert.deepEqual((yield* service.list(threadId))[0]?.pendingRevert, pending?.pendingRevert);
+      yield* service.mutate({ ...identity, action: { type: "resume" } }).pipe(Effect.flip);
+      yield* orchestrator.dispatch({
+        type: "checkpoint.rollback.fail",
+        commandId: CommandId.make("revert:failure"),
+        threadId,
+        requestId,
+        message: "Git index locked.",
+      });
+      yield* outbox.fail({ effectId: first.id, workerId, error: "worker error" });
+      yield* service.sweep();
+      const [failed] = yield* service.list(threadId);
+      assert.isNull(failed?.pendingRevert);
+      assert.equal(failed?.status, "paused");
+      assert.equal(failed?.events[0]?.title, "Revert to iteration 1 failed: Git index locked.");
+      assert.deepEqual(failed?.iterationCheckpoints, checkpoints);
+      const retry = yield* revert(1);
+      assert.notEqual(retry?.pendingRevert?.requestId, requestId);
+      const restarted = yield* Flywheel.make;
+      yield* restarted.sweep();
+      assert.deepEqual((yield* restarted.list(threadId))[0]?.pendingRevert, retry?.pendingRevert);
+      const second = yield* claim;
+      yield* outbox.succeed({ effectId: second.id, workerId });
+      yield* restarted.sweep();
+      const [reverted] = yield* restarted.list(threadId);
+      assert.isNull(reverted?.pendingRevert);
+      assert.equal(reverted?.status, "paused");
+      assert.equal(reverted?.statusDetail, "Reverted to iteration 1");
+      assert.equal(reverted?.events[0]?.title, "Reverted to iteration 1");
+      assert.deepEqual(reverted?.iterationCheckpoints, { "1": checkpoint.id });
+    }).pipe(Effect.provide(dependencies)),
+);
+
+it.effect("stores per-environment preferences without a verification command", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`CREATE TABLE flywheel_runs (thread_id TEXT PRIMARY KEY, state TEXT NOT NULL, status TEXT NOT NULL, started_at INTEGER NOT NULL, staged TEXT)`;
+    const service = yield* Flywheel.make;
+    yield* Flywheel.make;
+    const columns = yield* sql<{ name: string }>`PRAGMA table_info(flywheel_runs)`;
+    assert.isTrue(columns.some((column) => column.name === "schema_version"));
+    const client = yield* RpcTest.makeClient(FlywheelRpcGroup).pipe(
+      Effect.provide(FlywheelRpcGroup.toLayer(service.handlers)),
+    );
+    const subscribed = () =>
+      client[WS_METHODS.flywheelPreferencesSubscribe]({}).pipe(
+        Stream.runHead,
+        Effect.map(Option.getOrThrow),
+      );
+    assert.isNull(yield* client[WS_METHODS.flywheelPreferencesGet]({}));
+    assert.isNull(yield* subscribed());
+    const settings = {
+      duration: { kind: "minutes" as const, minutes: 240 },
+      maxIterations: 0,
+      autonomy: "build" as const,
+      ciLevel: "milestones" as const,
+    };
+    const saved = yield* client[WS_METHODS.flywheelPreferencesSet]({
+      preferences: {
+        schemaVersion: 1,
+        config: {
+          ...DEFAULT_FLYWHEEL_CONFIG,
+          verificationCommand: "vp run check",
+          ciLevel: "milestones",
+        },
+        presets: [
+          { id: "custom:nightly", name: "Nightly", builtIn: false, settings },
+          { id: "overnight", name: "Overnight", builtIn: true, settings },
+        ],
+        updatedAt: 5,
+        imported: true,
+      },
+    });
+    assert.equal(saved.config.verificationCommand, "");
+    assert.deepEqual(
+      saved.presets.map((preset) => preset.id),
+      ["custom:nightly"],
+    );
+    assert.deepEqual(yield* client[WS_METHODS.flywheelPreferencesGet]({}), saved);
+    assert.deepEqual(yield* subscribed(), saved);
+    const [row] = yield* sql<{ state: string }>`SELECT state FROM flywheel_preferences`;
+    assert.notInclude(row?.state ?? "", "vp run check");
+  }).pipe(Effect.provide(dependencies)),
 );

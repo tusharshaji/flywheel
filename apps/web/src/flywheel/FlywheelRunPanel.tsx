@@ -10,6 +10,7 @@ import type {
   ThreadId,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
@@ -33,6 +34,7 @@ import {
   ScaleIcon,
   SlidersHorizontalIcon,
   SquareIcon,
+  Undo2Icon,
   type LucideIcon,
 } from "lucide-react";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
@@ -40,6 +42,15 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { ThreadDetailsSection } from "../components/chat/ThreadDetailsSection";
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { Textarea } from "../components/ui/textarea";
@@ -49,6 +60,7 @@ import {
   useServerConfigs,
   useThreadProjection,
   useThreadRelationshipShells,
+  useThreadShell,
 } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
@@ -69,6 +81,7 @@ import {
   flywheelThreadKey,
   useFlywheelRun,
   useFlywheelStore,
+  useFlywheelConfig,
   type FlywheelRun,
   type FlywheelRunEvent,
 } from "./flywheelStore";
@@ -147,6 +160,12 @@ const STATUS_META: Record<
     icon: FlagIcon,
   },
 };
+
+const CI_LABELS = {
+  endOfRun: "End of run",
+  milestones: "Milestones",
+  everyIteration: "Every iteration",
+} as const;
 
 function iterationLabel(run: FlywheelRun) {
   return `Iteration ${run.iteration}${run.maxIterations > 0 ? `/${run.maxIterations}` : ""}`;
@@ -282,7 +301,12 @@ function StatusCallout(props: {
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="micro" variant="outline" onClick={props.onResume}>
+            <Button
+              size="micro"
+              variant="outline"
+              disabled={!!props.run.pendingRevert}
+              onClick={props.onResume}
+            >
               <PlayIcon />
               Resume
             </Button>
@@ -308,7 +332,12 @@ function StatusCallout(props: {
         </div>
         {consult ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="micro" variant="outline" onClick={props.onContinueInBuild}>
+            <Button
+              size="micro"
+              variant="outline"
+              disabled={!!props.run.pendingRevert}
+              onClick={props.onContinueInBuild}
+            >
               <HammerIcon />
               Continue in Build
             </Button>
@@ -519,12 +548,17 @@ function groupByIteration<T extends { readonly iteration: number }>(items: reado
   return groups;
 }
 
-function IterationHeading(props: { readonly iteration: number; readonly detail?: string }) {
+function IterationHeading(props: {
+  readonly iteration: number;
+  readonly detail?: string;
+  readonly action?: ReactNode;
+}) {
   return (
     <div className="flex items-center gap-2 px-2.5 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">
       <span>Iteration {props.iteration}</span>
       <span className="h-px flex-1 bg-border" />
       {props.detail ? <span className="font-normal tabular-nums">{props.detail}</span> : null}
+      {props.action}
     </div>
   );
 }
@@ -585,10 +619,35 @@ function eventStyle(title: string): { readonly icon: LucideIcon; readonly tone: 
   return { icon: CircleDotIcon, tone: "text-muted-foreground" };
 }
 
-function ActivityList(props: { readonly events: readonly FlywheelRunEvent[] }) {
+function ActivityList(props: {
+  readonly events: readonly FlywheelRunEvent[];
+  readonly checkpoints: Readonly<Record<string, string>> | undefined;
+  readonly revertDisabled: boolean;
+  readonly onRevert: (iteration: number) => void;
+}) {
   return groupByIteration(props.events.slice(0, 40)).map((group) => (
     <div key={`${group.iteration}:${group.items[0]!.at}`} className="grid grid-cols-1 pb-1">
-      <IterationHeading iteration={group.iteration} />
+      <IterationHeading
+        iteration={group.iteration}
+        action={
+          props.checkpoints?.[String(group.iteration)] ? (
+            <Button
+              size="micro"
+              variant="ghost-muted"
+              disabled={props.revertDisabled}
+              title={
+                props.revertDisabled
+                  ? "Wait for the current turn to finish"
+                  : "Restore the workspace to this iteration"
+              }
+              onClick={() => props.onRevert(group.iteration)}
+            >
+              <Undo2Icon />
+              Revert
+            </Button>
+          ) : null
+        }
+      />
       {group.items.map((event) => {
         const { icon: Icon, tone } = eventStyle(event.title);
         return (
@@ -776,9 +835,12 @@ export function FlywheelRunPanel(props: {
   const updateRun = useFlywheelStore((state) => state.updateRun);
 
   const sources = useServerConfigs().get(props.environmentId)?.usageLimitSources ?? EMPTY_SOURCES;
-  const reserves = useFlywheelStore((state) => run?.config?.reserves ?? state.config.reserves);
+  const defaults = useFlywheelConfig(props.environmentId);
+  const reserves = run?.config?.reserves ?? defaults.reserves;
   const now = useMinuteClock(run !== null && run.status === "running");
   const [editing, setEditing] = useState(false);
+  const [revertTarget, setRevertTarget] = useState<number | null>(null);
+  const turnActive = threadRuntimeIsActive(useThreadShell(ref)?.runtime);
   if (run === null) return null;
 
   const entries = deriveProviderInstanceEntries(providers);
@@ -801,6 +863,9 @@ export function FlywheelRunPanel(props: {
   const resumeRun = () => void sendAction(run, { type: "resume" });
   const approveSwitch = () => void sendAction(run, { type: "approve" });
   const continueInBuild = () => void sendAction(run, { type: "mode", mode: "build" });
+  const ciLevel = run.config?.ciLevel;
+  const ciLabel =
+    run.autonomy === "consult" || !ciLevel || ciLevel === "manual" ? null : CI_LABELS[ciLevel];
   const collapsed = run.detailsCollapsed === true;
   const pauseSwitch = () => void sendAction(run, { type: "decline" });
   const leadReading = readQuota(run.lead, providers, sources, now);
@@ -854,7 +919,13 @@ export function FlywheelRunPanel(props: {
             </Button>
           ) : null}
           {run.status === "paused" ? (
-            <Button size="icon-micro" variant="ghost-muted" aria-label="Resume" onClick={resumeRun}>
+            <Button
+              size="icon-micro"
+              variant="ghost-muted"
+              aria-label="Resume"
+              disabled={!!run.pendingRevert}
+              onClick={resumeRun}
+            >
               <PlayIcon />
             </Button>
           ) : null}
@@ -871,6 +942,7 @@ export function FlywheelRunPanel(props: {
             <Button
               size="micro"
               variant="ghost-muted"
+              disabled={!!run.pendingRevert}
               onClick={() => void sendAction(run, { type: "clear" })}
             >
               Clear
@@ -917,6 +989,11 @@ export function FlywheelRunPanel(props: {
                 )}
                 <span className="truncate">{run.autonomy === "consult" ? "Consult" : "Build"}</span>
               </span>
+              {ciLabel ? (
+                <span className="inline-flex min-w-0 items-center rounded-sm border border-border/60 bg-muted/50 px-1.5 py-0.5 text-2xs text-muted-foreground">
+                  <span className="truncate">CI: {ciLabel}</span>
+                </span>
+              ) : null}
             </div>
           </div>
           {collapsed ? null : (
@@ -1092,7 +1169,12 @@ export function FlywheelRunPanel(props: {
               </Collapsible>
             )}
             <Collapsible title="Activity" count={run.events.length}>
-              <ActivityList events={run.events} />
+              <ActivityList
+                events={run.events}
+                checkpoints={run.iterationCheckpoints}
+                revertDisabled={turnActive || !!run.pendingRevert}
+                onRevert={setRevertTarget}
+              />
             </Collapsible>
 
             <Collapsible
@@ -1151,6 +1233,36 @@ export function FlywheelRunPanel(props: {
           </>
         )}
       </div>
+      <AlertDialog
+        open={revertTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRevertTarget(null);
+        }}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revert to iteration {revertTarget}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {run.status === "running"
+                ? "Restores the workspace to this iteration's checkpoint and pauses the session."
+                : "Restores the workspace to this iteration's checkpoint."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>Cancel</AlertDialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (revertTarget !== null)
+                  void sendAction(run, { type: "revert", iteration: revertTarget });
+                setRevertTarget(null);
+              }}
+            >
+              Revert
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
     </ThreadDetailsSection>
   );
 }

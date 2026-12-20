@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -86,6 +87,7 @@ function layerElectronWindow(
     reveal: () => Effect.void,
     sendAll: () => Effect.void,
     destroyAll,
+    isAuxiliary: () => Effect.succeed(false),
     syncAllAppearance: () => Effect.void,
   });
 }
@@ -119,46 +121,66 @@ function layerDesktopWindow(
 }
 
 describe("DesktopLifecycle", () => {
-  it.effect("keeps the server alive after the last window closes until Flywheel stops", () =>
-    Effect.gen(function* () {
-      const appListeners = new Map<string, (...args: readonly unknown[]) => void>();
-      const checked = yield* Deferred.make<void>();
-      const quit = yield* Deferred.make<void>();
-      let active = true;
-      const services = Layer.mergeAll(
-        layerElectronApp(appListeners, Deferred.succeed(quit, undefined).pipe(Effect.asVoid)),
-        layerElectronTheme,
-        layerElectronWindow(Effect.void, Effect.succeedNone),
-        layerDesktopWindow(),
-        Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
-          platform: "win32",
-          isDevelopment: false,
-          appImagePath: Option.none(),
-          stateDir: "test",
-        } as DesktopEnvironment.DesktopEnvironment["Service"]),
-        FileSystem.layerNoop({
-          exists: (file) =>
-            Effect.gen(function* () {
-              assert.equal(file, "test/flywheel.active");
-              const running = active;
-              yield* Deferred.succeed(checked, undefined);
-              return running;
-            }),
-        }),
-        DesktopShutdown.layer,
-        DesktopState.layer,
-      );
-      yield* Effect.gen(function* () {
-        const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
-        yield* lifecycle.register;
-        appListeners.get("window-all-closed")?.();
-        yield* Deferred.await(checked);
-        assert.isFalse(yield* Deferred.isDone(quit));
-        active = false;
-        yield* TestClock.adjust("5 seconds");
-        yield* Deferred.await(quit);
-      }).pipe(Effect.provide(DesktopLifecycle.layer.pipe(Layer.provideMerge(services))));
-    }),
+  it.effect.each([
+    { name: "legacy marker", holding: "running", releasing: null },
+    {
+      name: "session marker",
+      holding: JSON.stringify({ version: 1, keepAlive: true, sessions: [] }),
+      releasing: JSON.stringify({
+        version: 1,
+        keepAlive: false,
+        sessions: [{ environmentId: "env", threadId: "thread", status: "running" }],
+      }),
+    },
+    { name: "torn write", holding: '{"version":1,"keep', releasing: null },
+  ])(
+    "keeps the server alive after the last window closes until Flywheel stops ($name)",
+    ({ holding, releasing }) =>
+      Effect.gen(function* () {
+        const appListeners = new Map<string, (...args: readonly unknown[]) => void>();
+        const checked = yield* Deferred.make<void>();
+        const quit = yield* Deferred.make<void>();
+        let marker: string | null = holding;
+        const services = Layer.mergeAll(
+          layerElectronApp(appListeners, Deferred.succeed(quit, undefined).pipe(Effect.asVoid)),
+          layerElectronTheme,
+          layerElectronWindow(Effect.void, Effect.succeedNone),
+          layerDesktopWindow(),
+          Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
+            platform: "win32",
+            isDevelopment: false,
+            appImagePath: Option.none(),
+            stateDir: "test",
+          } as DesktopEnvironment.DesktopEnvironment["Service"]),
+          FileSystem.layerNoop({
+            readFileString: (file) =>
+              Effect.gen(function* () {
+                assert.equal(file, "test/flywheel.active");
+                const content = marker;
+                yield* Deferred.succeed(checked, undefined);
+                if (content !== null) return content;
+                return yield* PlatformError.systemError({
+                  _tag: "NotFound",
+                  module: "FileSystem",
+                  method: "readFileString",
+                  pathOrDescriptor: file,
+                });
+              }),
+          }),
+          DesktopShutdown.layer,
+          DesktopState.layer,
+        );
+        yield* Effect.gen(function* () {
+          const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
+          yield* lifecycle.register;
+          appListeners.get("window-all-closed")?.();
+          yield* Deferred.await(checked);
+          assert.isFalse(yield* Deferred.isDone(quit));
+          marker = releasing;
+          yield* TestClock.adjust("5 seconds");
+          yield* Deferred.await(quit);
+        }).pipe(Effect.provide(DesktopLifecycle.layer.pipe(Layer.provideMerge(services))));
+      }),
   );
 
   it.effect.each(["darwin"] satisfies ReadonlyArray<NodeJS.Platform>)(

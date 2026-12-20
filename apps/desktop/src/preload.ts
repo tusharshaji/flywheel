@@ -1,5 +1,6 @@
 import type {
   DesktopBridge,
+  DesktopFlywheelWidgetPlacement,
   DesktopPreviewAnnotationVoiceEvent,
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
@@ -33,11 +34,14 @@ function isSnapShotEvent(value: unknown): value is DesktopSnapShotEvent {
   );
 }
 
-exposeClerkBridge({ passkeys: true });
+const isWidget = process.argv.includes("--flywheel-widget");
+if (!isWidget) exposeClerkBridge({ passkeys: true });
 
 // Runs before any app script reads localStorage. See DesktopLegacyLocalStorage.
 try {
-  const legacyItems: unknown = ipcRenderer.sendSync(IpcChannels.TAKE_LEGACY_LOCAL_STORAGE_CHANNEL);
+  const legacyItems: unknown = isWidget
+    ? null
+    : ipcRenderer.sendSync(IpcChannels.TAKE_LEGACY_LOCAL_STORAGE_CHANNEL);
   if (typeof legacyItems === "object" && legacyItems !== null) {
     if (mergeLegacyLocalStorage(window.localStorage, legacyItems as Record<string, string>)) {
       void ipcRenderer.invoke(IpcChannels.COMPLETE_LEGACY_LOCAL_STORAGE_CHANNEL);
@@ -69,13 +73,15 @@ const syncHtmlFullscreen = () => {
   );
 };
 // A reload or renderer crash never reports the old document's exit, so each document reports its start.
-syncHtmlFullscreen();
-document.addEventListener("fullscreenchange", syncHtmlFullscreen);
+if (!isWidget) {
+  syncHtmlFullscreen();
+  document.addEventListener("fullscreenchange", syncHtmlFullscreen);
+}
 
 let primaryPasteEnabled = true;
 try {
   primaryPasteEnabled =
-    ipcRenderer.sendSync(IpcChannels.GET_PRIMARY_PASTE_ENABLED_CHANNEL) !== false;
+    isWidget || ipcRenderer.sendSync(IpcChannels.GET_PRIMARY_PASTE_ENABLED_CHANNEL) !== false;
 } catch {}
 
 if (!primaryPasteEnabled) {
@@ -109,13 +115,14 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
 let cachedLocalEnvironmentEnabled: boolean | undefined;
 
 contextBridge.exposeInMainWorld("desktopBridge", {
-  connectConfig: __T3CODE_BUILD_CONNECT_CONFIG__,
+  connectConfig: isWidget ? null : __T3CODE_BUILD_CONNECT_CONFIG__,
   isCustomFrontend: () => ipcRenderer.sendSync(IpcChannels.IS_CUSTOM_FRONTEND_CHANNEL) === true,
   restoreBundledFrontend: () => ipcRenderer.invoke(IpcChannels.RESTORE_BUNDLED_FRONTEND_CHANNEL),
   chooseCustomFrontend: () => ipcRenderer.invoke(IpcChannels.CHOOSE_CUSTOM_FRONTEND_CHANNEL),
   getDatabaseMigrationProgress: () =>
     ipcRenderer.invoke(IpcChannels.GET_DATABASE_MIGRATION_PROGRESS_CHANNEL),
   getAppBranding: () => {
+    if (isWidget) return null;
     const result = ipcRenderer.sendSync(IpcChannels.GET_APP_BRANDING_CHANNEL);
     if (typeof result !== "object" || result === null) {
       return null;
@@ -123,6 +130,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return result as ReturnType<DesktopBridge["getAppBranding"]>;
   },
   getRelayTelemetryEnabled: () => {
+    if (isWidget) return null;
     const enabled = ipcRenderer.sendSync(IpcChannels.GET_RELAY_TELEMETRY_ENABLED_CHANNEL);
     return enabled === null ? null : enabled === true;
   },
@@ -156,6 +164,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   revealThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.REVEAL_THREAD_POPOUT_CHANNEL, name),
   getPrimaryPasteEnabled: () => primaryPasteEnabled,
   getSystemLocale: () => {
+    if (isWidget) return null;
     const result = ipcRenderer.sendSync(IpcChannels.GET_SYSTEM_LOCALE_CHANNEL);
     return typeof result === "string" ? result : null;
   },
@@ -184,7 +193,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     return ipcRenderer.invoke(IpcChannels.SET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL, enabled);
   },
   getHostEnvironmentId: () => ipcRenderer.invoke(IpcChannels.GET_HOST_ENVIRONMENT_ID_CHANNEL),
-  getClientSettings: () => ipcRenderer.invoke(IpcChannels.GET_CLIENT_SETTINGS_CHANNEL),
+  getClientSettings: () =>
+    isWidget ? Promise.resolve(null) : ipcRenderer.invoke(IpcChannels.GET_CLIENT_SETTINGS_CHANNEL),
   setClientSettings: (settings) =>
     ipcRenderer.invoke(IpcChannels.SET_CLIENT_SETTINGS_CHANNEL, settings),
   requestSnapShotPermissions: (includeAccessibility) =>
@@ -205,7 +215,11 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   dismissSnapShotAnimation: (id) =>
     ipcRenderer.invoke(IpcChannels.DISMISS_SNAP_SHOT_ANIMATION_CHANNEL, id),
   acknowledgeSnapShot: (id) => ipcRenderer.invoke(IpcChannels.ACKNOWLEDGE_SNAP_SHOT_CHANNEL, id),
-  getConnectionCatalog: () => ipcRenderer.invoke(IpcChannels.GET_CONNECTION_CATALOG_CHANNEL),
+  // The local connection runtime still reads its catalog, which must omit saved remote credentials.
+  getConnectionCatalog: () =>
+    isWidget
+      ? Promise.resolve(null)
+      : ipcRenderer.invoke(IpcChannels.GET_CONNECTION_CATALOG_CHANNEL),
   setConnectionCatalog: (catalog, sshTunnelClaim) =>
     ipcRenderer.invoke(
       IpcChannels.SET_CONNECTION_CATALOG_CHANNEL,
@@ -274,7 +288,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   pickProjectFavicon: (initialPath) =>
     ipcRenderer.invoke(IpcChannels.PICK_PROJECT_FAVICON_CHANNEL, initialPath),
   pickThemeFiles: () => ipcRenderer.invoke(IpcChannels.PICK_THEME_FILES_CHANNEL, undefined),
-  setTheme: (theme) => ipcRenderer.invoke(IpcChannels.SET_THEME_CHANNEL, theme),
+  setTheme: (theme) =>
+    isWidget ? Promise.resolve() : ipcRenderer.invoke(IpcChannels.SET_THEME_CHANNEL, theme),
   showContextMenu: (items, position, source) =>
     ipcRenderer.invoke(IpcChannels.CONTEXT_MENU_CHANNEL, {
       items,
@@ -400,6 +415,46 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       return () => {
         ipcRenderer.removeListener(IpcChannels.WEB_LINK_OPEN_CHANNEL, wrappedListener);
       };
+    },
+  },
+  flywheelWidget: {
+    getEnabled: () => ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_GET_ENABLED_CHANNEL),
+    setEnabled: (enabled) =>
+      ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_SET_ENABLED_CHANNEL, enabled),
+    onPauseAll: (listener) => {
+      const handler = () => listener();
+      ipcRenderer.on(IpcChannels.FLYWHEEL_PAUSE_ALL_CHANNEL, handler);
+      return () => ipcRenderer.removeListener(IpcChannels.FLYWHEEL_PAUSE_ALL_CHANNEL, handler);
+    },
+    place: () => ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_PLACE_CHANNEL),
+    onPlacementChanged: (listener) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        placement: DesktopFlywheelWidgetPlacement,
+      ) => listener(placement);
+      ipcRenderer.on(IpcChannels.FLYWHEEL_WIDGET_PLACEMENT_CHANNEL, handler);
+      return () =>
+        ipcRenderer.removeListener(IpcChannels.FLYWHEEL_WIDGET_PLACEMENT_CHANNEL, handler);
+    },
+    setExpanded: (expanded) =>
+      ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_SET_EXPANDED_CHANNEL, expanded),
+    moveTo: (position) =>
+      ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_MOVE_CHANNEL, {
+        x: position.x,
+        y: position.y,
+      }),
+    endDrag: () => ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_END_DRAG_CHANNEL),
+    openThread: (environmentId, threadId) =>
+      ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_OPEN_THREAD_CHANNEL, {
+        environmentId,
+        threadId,
+      }),
+    openApp: () => ipcRenderer.invoke(IpcChannels.FLYWHEEL_WIDGET_OPEN_APP_CHANNEL),
+    onCompleted: (listener) => {
+      const handler = () => listener();
+      ipcRenderer.on(IpcChannels.FLYWHEEL_WIDGET_COMPLETED_CHANNEL, handler);
+      return () =>
+        ipcRenderer.removeListener(IpcChannels.FLYWHEEL_WIDGET_COMPLETED_CHANNEL, handler);
     },
   },
   appActivation: {

@@ -1,4 +1,13 @@
 {
+  "c835b3de95099a41": "Flywheel zakończył pracę",
+  "35a26b10ab71b897": "Flywheel potrzebuje Ciebie",
+  "148f5c0e0b4611a7": "Zatwierdź zmianę modelu prowadzącego",
+  "d192ba15eaf290a4": "Gotowe do akceptacji",
+  "6f92f9d74d0c6af8": "Otwórz Flywheel",
+  "233b90d46c596b77": "Ukryj pływające koło",
+  "ebc2725517d644e0": "Pokaż pływające koło",
+  "2450e73f579ded90": "Wstrzymaj wszystkie sesje",
+  "f45143020196595d": "Zamknij Flywheel",
   "ca665786ed96b24e": [
     "Inny serwer Flywheel, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `t3 update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `t3 service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `t3 service install` z aktualnego interfejsu CLI. Użyj `npx t3@latest`, jeśli polecenie `t3` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `",
     ["flag"],

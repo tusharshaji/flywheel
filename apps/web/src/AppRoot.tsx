@@ -19,6 +19,10 @@ import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
 import type { AppRouter } from "./router";
+import { isFlywheelWidgetDocument } from "./flywheel/widget/widgetPage";
+
+// The floating wheel's window shows only its own route: no toasts, previews or quit overlay.
+const flywheelWidgetDocument = isElectron && isFlywheelWidgetDocument();
 
 function AppNotifications({ router }: { readonly router: AppRouter }) {
   const m = useStableCallback(useMessages());
@@ -46,10 +50,14 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
   return (
     <I18nProvider>
       <AppAtomRegistryProvider>
-        <AppNotifications router={router} />
+        {flywheelWidgetDocument ? null : <AppNotifications router={router} />}
         <RouterProvider router={router} />
-        <ElectronBrowserHost />
-        <QuitHoldOverlay />
+        {flywheelWidgetDocument ? null : (
+          <>
+            <ElectronBrowserHost />
+            <QuitHoldOverlay />
+          </>
+        )}
       </AppAtomRegistryProvider>
     </I18nProvider>
   );

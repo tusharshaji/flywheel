@@ -22,7 +22,11 @@ fail() {
 if [ -n "${FLYWHEEL_VERSION:-}" ]; then
   url="https://github.com/$repo/releases/download/v${FLYWHEEL_VERSION#v}/$asset"
 else
-  url="https://github.com/$repo/releases/latest/download/$asset"
+  url=""
+  if release_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest")" &&
+    [ "${release_url%/*}" = "https://github.com/$repo/releases/tag" ]; then
+    url="https://github.com/$repo/releases/download/${release_url##*/}/$asset"
+  fi
 fi
 
 work="$(mktemp -d)"
@@ -35,7 +39,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 echo "Downloading Flywheel..."
-if ! curl -fL --progress-bar -o "$work/$asset" "$url"; then
+if [ -z "$url" ] || ! curl -fL --progress-bar -o "$work/$asset" "$url"; then
   [ -z "${FLYWHEEL_VERSION:-}" ] || fail "could not download $url"
   # A release can ship before its Mac build does; use the newest release that has one.
   url="$(curl -fsSL "https://api.github.com/repos/$repo/releases?per_page=20" |
@@ -43,6 +47,20 @@ if ! curl -fL --progress-bar -o "$work/$asset" "$url"; then
   [ -n "$url" ] || fail "no release has a macOS build yet."
   curl -fL --progress-bar -o "$work/$asset" "$url" || fail "could not download $url"
 fi
+
+checksums_url="${url%/*}/SHA256SUMS.txt"
+status="$(curl -sSL -o "$work/SHA256SUMS.txt" -w '%{http_code}' "$checksums_url")" ||
+  fail "could not download $checksums_url"
+case "$status" in
+  200)
+    expected="$(awk -v asset="$asset" '$2 == asset { print tolower($1) }' "$work/SHA256SUMS.txt")"
+    [ -n "$expected" ] || fail "no SHA-256 checksum for $asset in SHA256SUMS.txt."
+    actual="$(shasum -a 256 "$work/$asset")" || fail "could not compute SHA-256 for $asset."
+    [ "${actual%% *}" = "$expected" ] || fail "SHA-256 checksum mismatch for $asset."
+    ;;
+  404) echo "This release has no SHA256SUMS.txt. Continuing without checksum verification." ;;
+  *) fail "could not download $checksums_url (HTTP $status)" ;;
+esac
 
 mkdir "$mount"
 hdiutil attach "$work/$asset" -nobrowse -readonly -mountpoint "$mount" -quiet ||

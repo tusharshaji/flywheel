@@ -98,7 +98,7 @@ const make = Effect.gen(function* () {
               }),
             ),
           ),
-          Stream.runForEach(() => reload),
+          Stream.runForEach(() => notify.pipe(Effect.andThen(reload))),
           Effect.ignore,
           Effect.andThen(Effect.never),
         ),

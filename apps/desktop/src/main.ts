@@ -31,7 +31,9 @@ import * as ElectronPowerMonitor from "./electron/ElectronPowerMonitor.ts";
 import * as ElectronProtocol from "./electron/ElectronProtocol.ts";
 import * as ElectronSafeStorage from "./electron/ElectronSafeStorage.ts";
 import * as ElectronShell from "./electron/ElectronShell.ts";
+import * as ElectronScreen from "./electron/ElectronScreen.ts";
 import * as ElectronTheme from "./electron/ElectronTheme.ts";
+import * as ElectronTray from "./electron/ElectronTray.ts";
 import * as ElectronUpdater from "./electron/ElectronUpdater.ts";
 import * as ElectronWindow from "./electron/ElectronWindow.ts";
 import * as DesktopApp from "./app/DesktopApp.ts";
@@ -81,6 +83,8 @@ import * as LoopbackTunnel from "./preview/LoopbackTunnel.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PreviewPasskeys from "./preview/Passkeys.ts";
 import * as DesktopWindow from "./window/DesktopWindow.ts";
+import * as FlywheelOverlayWindow from "./window/FlywheelOverlayWindow.ts";
+import * as FlywheelDesktop from "./app/FlywheelDesktop.ts";
 import * as DesktopWslBackend from "./wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "./wsl/DesktopWslEnvironment.ts";
 import * as DesktopWslServerTree from "./wsl/DesktopWslServerTree.ts";
@@ -141,10 +145,11 @@ const layerElectron = Layer.mergeAll(
   ElectronProtocol.layer,
   ElectronSafeStorage.layer,
   ElectronShell.layer,
+  ElectronScreen.layer,
   ElectronTheme.layer,
+  ElectronTray.layer,
   ElectronUpdater.layer,
   ElectronWindow.layer,
-  DesktopIpc.layer(Electron.ipcMain).pipe(Layer.provide(ElectronWindow.layer)),
 );
 
 const layerDesktopFoundation = Layer.mergeAll(
@@ -236,6 +241,7 @@ const layerDesktopApplication = Layer.mergeAll(
   DesktopLifecycle.layer,
   layerDesktopAppActivation,
   DesktopWebLinks.layer,
+  FlywheelDesktop.layer.pipe(Layer.provide(DesktopWebLinks.layer)),
   DesktopApplicationMenu.layer,
   DesktopLinuxUrlHandler.layer,
   DesktopCliCommand.layer.pipe(
@@ -247,6 +253,8 @@ const layerDesktopApplication = Layer.mergeAll(
     ),
   ),
 ).pipe(
+  Layer.provideMerge(DesktopIpc.layer(Electron.ipcMain)),
+  Layer.provideMerge(FlywheelOverlayWindow.layer),
   Layer.provideMerge(DesktopCustomFrontend.layer),
   Layer.provideMerge(layerDesktopSnapShot),
   Layer.provideMerge(

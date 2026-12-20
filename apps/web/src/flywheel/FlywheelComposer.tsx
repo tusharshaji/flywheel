@@ -62,6 +62,7 @@ import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
 import {
   belowReserve,
+  BUILT_IN_FLYWHEEL_PRESETS,
   BRIEF_SECTION_LABELS,
   BRIEF_SECTIONS,
   buildBriefSections,
@@ -82,14 +83,26 @@ import {
   type BriefSections,
   type FlywheelAutonomy,
   type FlywheelConfig,
+  type FlywheelPreset,
   type FlywheelProfileId,
   type FlywheelReserveAction,
 } from "./flywheelModel";
+import { CadenceSlider, useCadenceLabels } from "./CadenceSlider";
+import { presetMatches } from "./flywheelPreferences";
+import { RESERVE_PERCENT_LIMITS, ReserveSlider } from "./ReserveSlider";
 import { readQuota } from "./flywheelQuota";
 import { FlywheelAgentsMenu, useFlywheelAgents } from "./FlywheelRunPanel";
 import { describeSelection } from "./flywheelSend";
 import {
+  applyPreset,
+  deleteFlywheelPreset,
+  flywheelConfigFor,
   flywheelThreadKey,
+  saveFlywheelPreset,
+  updateFlywheelConfig,
+  useFlywheelConfig,
+  useFlywheelPreferencesLoaded,
+  useFlywheelPresets,
   useFlywheelRun,
   useFlywheelStore,
   sendAction,
@@ -113,21 +126,34 @@ export interface FlywheelPickerContext {
 
 const EMPTY_SOURCES: UsageLimitSourceSnapshots = [];
 
-const RunKeyContext = createContext<string | null>(null);
+/** Edits reach the live session when there is one, else the environment's defaults. */
+const TrayScope = createContext<{
+  readonly environmentId: EnvironmentId;
+  readonly threadKey: string | null;
+} | null>(null);
+
+function useTrayScope() {
+  const scope = useContext(TrayScope);
+  if (!scope) throw new Error("Flywheel tray menus need a TrayScope.");
+  return scope;
+}
 
 function useConfig() {
-  const key = useContext(RunKeyContext);
-  const config = useFlywheelStore(
-    (state) => (key ? state.runs[key]?.config : undefined) ?? state.config,
+  const { environmentId, threadKey } = useTrayScope();
+  const defaults = useFlywheelConfig(environmentId);
+  const runConfig = useFlywheelStore((state) =>
+    threadKey ? state.runs[threadKey]?.config : undefined,
   );
   const setConfig = (update: (current: FlywheelConfig) => FlywheelConfig) => {
-    const store = useFlywheelStore.getState();
-    if (!key) return store.setConfig(update);
-    const run = store.runs[key];
+    if (!threadKey) return updateFlywheelConfig(environmentId, update);
+    const run = useFlywheelStore.getState().runs[threadKey];
     if (run)
-      void sendAction(run, { type: "configure", config: update(run.config ?? store.config) });
+      void sendAction(run, {
+        type: "configure",
+        config: update(run.config ?? flywheelConfigFor(environmentId)),
+      });
   };
-  return [config, setConfig] as const;
+  return [runConfig ?? defaults, setConfig] as const;
 }
 
 function useUsageInputs(environmentId: EnvironmentId) {
@@ -209,6 +235,8 @@ function TrayChip(props: {
   readonly children: ReactNode;
   readonly width?: "sm" | "md" | "lg";
 }) {
+  const { environmentId, threadKey } = useTrayScope();
+  const preferencesLoaded = useFlywheelPreferencesLoaded(environmentId);
   const menuProps = useComposerMenuProps();
   return (
     <Popover>
@@ -218,6 +246,7 @@ function TrayChip(props: {
             type="button"
             variant="ghost-muted"
             size="xs"
+            disabled={threadKey === null && !preferencesLoaded}
             className="shrink-0 whitespace-nowrap"
           />
         }
@@ -588,6 +617,122 @@ function ProfileMenu({ idea }: { readonly idea: string }) {
 
 const ITERATION_CHIPS = [0, 5, 10, 20] as const;
 
+function Presets({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const [config] = useConfig();
+  const custom = useFlywheelPresets(environmentId);
+  const [name, setName] = useState<string | null>(null);
+  const builtInNames: Record<string, string> = {
+    feature: gt({ context: "Flywheel preset" })`Feature`,
+    quickFix: gt({ context: "Flywheel preset" })`Quick fix`,
+    overnight: gt({ context: "Flywheel preset" })`Overnight`,
+    audit: gt({ context: "Flywheel preset" })`Audit`,
+  };
+  const presets: readonly FlywheelPreset[] = [...BUILT_IN_FLYWHEEL_PRESETS, ...custom];
+  return (
+    <div className="grid gap-1.5">
+      <SectionLabel>{gt`Presets`}</SectionLabel>
+      <div role="group" aria-label={gt`Presets`} className="flex flex-wrap items-center gap-1">
+        {presets.map((preset) => {
+          const selected = presetMatches(config, preset);
+          return (
+            <span key={preset.id} className="inline-flex items-center">
+              <Button
+                type="button"
+                size="xs"
+                variant={selected ? "secondary" : "outline"}
+                aria-pressed={selected}
+                onClick={() => applyPreset(environmentId, preset)}
+              >
+                {preset.builtIn ? (builtInNames[preset.id] ?? preset.name) : preset.name}
+              </Button>
+              {preset.builtIn ? null : (
+                <Button
+                  type="button"
+                  size="icon-micro"
+                  variant="ghost-muted"
+                  aria-label={gt`Delete preset ${{ name: preset.name }}`}
+                  onClick={() => deleteFlywheelPreset(environmentId, preset.id)}
+                >
+                  <XIcon />
+                </Button>
+              )}
+            </span>
+          );
+        })}
+        {name === null ? (
+          <Button type="button" size="xs" variant="ghost-muted" onClick={() => setName("")}>
+            <PlusIcon />
+            {gt`Save current…`}
+          </Button>
+        ) : null}
+      </div>
+      {name !== null ? (
+        <form
+          className="flex gap-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!name.trim()) return;
+            saveFlywheelPreset(environmentId, name);
+            setName(null);
+          }}
+        >
+          <Input
+            size="sm"
+            autoFocus
+            value={name}
+            maxLength={40}
+            placeholder={gt`Preset name`}
+            aria-label={gt`Preset name`}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+          <Button type="submit" size="sm" disabled={!name.trim()}>
+            {gt`Save`}
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** `consult` is the mode that applies; Consult makes no edits, so there is nothing to commit. */
+function CommitCadence({ consult }: { readonly consult: boolean }) {
+  const gt = useGT();
+  const [config, setConfig] = useConfig();
+  return (
+    <div className="grid gap-1.5">
+      <SectionLabel>{gt`Commits`}</SectionLabel>
+      <CadenceSlider
+        className="px-1"
+        value={config.ciLevel ?? "manual"}
+        disabled={consult}
+        onChange={(ciLevel) => setConfig((current) => ({ ...current, ciLevel }))}
+      />
+    </div>
+  );
+}
+
+function ModeSegmented(props: {
+  readonly value: FlywheelAutonomy;
+  readonly onChange: (value: FlywheelAutonomy) => void;
+}) {
+  const gt = useGT();
+  return (
+    <div className="grid gap-1.5">
+      <SectionLabel>{gt`Mode`}</SectionLabel>
+      <Segmented
+        label={gt`Mode`}
+        value={props.value}
+        options={[
+          { value: "build", label: gt`Build` },
+          { value: "consult", label: gt`Consult` },
+        ]}
+        onChange={props.onChange}
+      />
+    </div>
+  );
+}
+
 function DurationMenu({ context }: { context: FlywheelPickerContext }) {
   const gt = useGT();
   const { suggestion } = useWorkspaceFacts(context.environmentId, context.workspaceCwd);
@@ -598,6 +743,7 @@ function DurationMenu({ context }: { context: FlywheelPickerContext }) {
     setConfig((current) => ({ ...current, duration: { kind: "minutes", minutes: value } }));
   return (
     <div className="grid gap-3 px-1">
+      <Presets environmentId={context.environmentId} />
       <Segmented<"untilFinished" | "minutes">
         label={gt`Duration`}
         value={config.duration.kind}
@@ -676,18 +822,11 @@ function DurationMenu({ context }: { context: FlywheelPickerContext }) {
           />
         </div>
       </div>
-      <div className="grid gap-1.5">
-        <SectionLabel>Autonomy</SectionLabel>
-        <Segmented
-          label="Autonomy"
-          value={config.autonomy}
-          options={[
-            { value: "build", label: "Build" },
-            { value: "consult", label: "Consult" },
-          ]}
-          onChange={(autonomy) => setConfig((current) => ({ ...current, autonomy }))}
-        />
-      </div>
+      <ModeSegmented
+        value={config.autonomy}
+        onChange={(autonomy) => setConfig((current) => ({ ...current, autonomy }))}
+      />
+      <CommitCadence consult={config.autonomy === "consult"} />
       <div className="grid gap-1.5">
         <label className="grid gap-1 text-xs">
           <span className="font-medium text-muted-foreground">{gt`Verification command`}</span>
@@ -886,6 +1025,7 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
   const now = Date.parse(`${minute}:00Z`);
   const entries = context.instanceEntries.filter((entry) => entry.enabled && entry.isAvailable);
   const reserves = config.reserves;
+  const spend = config.maxQuotaSpend ?? 0;
   const setReserves = (update: Partial<FlywheelConfig["reserves"]>) =>
     setConfig((current) => ({ ...current, reserves: { ...current.reserves, ...update } }));
   return (
@@ -903,41 +1043,43 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
         </Button>
       </div>
       {editing ? (
-        <div className="grid gap-2 px-1">
-          <NumberInput
-            label={gt`Max quota spend (0 = off)`}
-            suffix="%"
-            min={0}
-            max={100}
-            value={config.maxQuotaSpend ?? 0}
-            onChange={(maxQuotaSpend) => setConfig((current) => ({ ...current, maxQuotaSpend }))}
-          />
-          <p className="text-xs text-muted-foreground">{gt`Pauses between turns when a provider uses this much of its 5-hour window during the run.`}</p>
+        <div className="grid gap-3 px-1">
           <ReserveSlider
-            label="Keep in the 5-hour window"
+            label={gt`5-hour reserve`}
             value={reserves.sessionPercent}
+            max={RESERVE_PERCENT_LIMITS.reserve}
             onChange={(sessionPercent) => setReserves({ sessionPercent })}
           />
           <ReserveSlider
-            label="Keep in the weekly window"
+            label={gt`Weekly reserve`}
             value={reserves.weeklyPercent}
+            max={RESERVE_PERCENT_LIMITS.reserve}
             onChange={(weeklyPercent) => setReserves({ weeklyPercent })}
           />
-          <div className="grid gap-1">
-            <span className="text-muted-foreground text-xs">At a reserve</span>
-            <Segmented<FlywheelReserveAction>
-              label="At a reserve"
-              value={reserves.onReserve}
-              options={[
-                { value: "switch", label: "Switch model" },
-                { value: "ask", label: "Ask first" },
-                { value: "pause", label: "Pause" },
-              ]}
-              onChange={(onReserve) => setReserves({ onReserve })}
-            />
+          <ReserveSlider
+            label={gt`Max spend per run`}
+            value={spend}
+            max={RESERVE_PERCENT_LIMITS.spend}
+            {...(spend === 0 ? { valueLabel: gt`Off` } : {})}
+            onChange={(maxQuotaSpend) => setConfig((current) => ({ ...current, maxQuotaSpend }))}
+          />
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="text-muted-foreground">{gt`At reserve`}</span>
+            <div className="w-40">
+              <Segmented<FlywheelReserveAction>
+                label={gt`At reserve`}
+                value={reserves.onReserve}
+                options={[
+                  { value: "switch", label: gt`Switch` },
+                  { value: "ask", label: gt`Ask` },
+                  { value: "pause", label: gt`Pause` },
+                ]}
+                onChange={(onReserve) => setReserves({ onReserve })}
+              />
+            </div>
           </div>
-          <label className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-muted-foreground">Conserve within 5 points of a reserve</span>
+          <label className="flex items-center justify-between gap-3 text-xs">
+            <span className="text-muted-foreground">{gt`Conserve near reserve`}</span>
             <Switch
               size="sm"
               checked={reserves.reduceEffort}
@@ -945,20 +1087,21 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
             />
           </label>
           <div className="grid gap-1">
-            <span className="text-muted-foreground text-xs">
-              Switch to, in order {config.fallbacks.length ? "" : "(empty: any provider with room)"}
-            </span>
+            <span className="text-muted-foreground text-xs">{gt`Fallback order`}</span>
             {config.fallbacks.map((selection, index) => (
               <div
                 key={`${selection.instanceId}:${selection.model}`}
-                className="flex items-center justify-between gap-2 rounded-md bg-accent/40 px-2 py-1 text-xs"
+                className="flex items-center gap-2 rounded-md bg-accent/40 px-2 py-1 text-xs"
               >
-                <SelectionLabel context={context} selection={selection} />
+                <span className="w-3 shrink-0 text-muted-foreground tabular-nums">{index + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <SelectionLabel context={context} selection={selection} />
+                </span>
                 <Button
                   type="button"
                   size="icon-micro"
                   variant="ghost-destructive"
-                  aria-label="Remove fallback"
+                  aria-label={gt`Remove fallback`}
                   onClick={() =>
                     setConfig((current) => ({
                       ...current,
@@ -976,8 +1119,8 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
               <ModelPickerButton
                 context={context}
                 value={null}
-                fallbackLabel="Add a fallback model"
-                ariaLabel="Add a fallback model"
+                fallbackLabel={gt`Add a fallback model`}
+                ariaLabel={gt`Add a fallback model`}
                 onChange={(selection) =>
                   setConfig((current) =>
                     current.fallbacks.some(
@@ -1039,31 +1182,6 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
         </div>
       )}
     </div>
-  );
-}
-
-function ReserveSlider(props: {
-  readonly label: string;
-  readonly value: number;
-  readonly onChange: (value: number) => void;
-}) {
-  return (
-    <label className="grid gap-1 text-xs">
-      <span className="flex justify-between text-muted-foreground">
-        <span>{props.label}</span>
-        <span className="text-foreground tabular-nums">{props.value}%</span>
-      </span>
-      <input
-        type="range"
-        min={0}
-        max={90}
-        step={5}
-        value={props.value}
-        aria-label={props.label}
-        className="w-full accent-primary"
-        onChange={(event) => props.onChange(Number(event.currentTarget.value))}
-      />
-    </label>
   );
 }
 
@@ -1273,12 +1391,14 @@ export function FlywheelTray(props: {
   readonly run: FlywheelRun | null;
 }) {
   const gt = useGT();
-  const defaults = useFlywheelStore((state) => state.config);
+  const { context } = props;
+  const defaults = useFlywheelConfig(context.environmentId);
+  const cadenceLabels = useCadenceLabels();
   const setArmed = useFlywheelStore((state) => state.setArmed);
   const updateRun = useFlywheelStore((state) => state.updateRun);
   const run = props.run !== null && props.run.status !== "ended" ? props.run : null;
   const config = run?.config ?? defaults;
-  const { context } = props;
+  const autonomy = run?.autonomy ?? config.autonomy;
   const { providers, sources } = useUsageInputs(context.environmentId);
   const profile = resolveProfile(config, props.idea);
   const enabledRoleCount = config.roles.filter((role) => role.enabled).length;
@@ -1289,8 +1409,13 @@ export function FlywheelTray(props: {
     config.maxIterations > 0
       ? gt`${{ duration: baseDurationLabel }} · ${{ count: config.maxIterations }} max`
       : baseDurationLabel;
+  const cadence = config.ciLevel ?? "manual";
+  const ciLabel =
+    cadence !== "manual" && autonomy !== "consult"
+      ? gt`CI: ${{ cadence: cadenceLabels[cadence] }}`
+      : null;
   return (
-    <RunKeyContext value={run?.threadKey ?? null}>
+    <TrayScope value={{ environmentId: context.environmentId, threadKey: run?.threadKey ?? null }}>
       <ComposerBanner.Attachment>
         <ComposerBanner.Root data-flywheel-tray="true" variant="default">
           <ComposerBanner.Row>
@@ -1322,7 +1447,7 @@ export function FlywheelTray(props: {
                 <TrayChip
                   icon={<ClockIcon />}
                   label={gt`Duration`}
-                  value={durationLabel}
+                  value={ciLabel ? `${durationLabel} · ${ciLabel}` : durationLabel}
                   width="md"
                 >
                   <DurationMenu context={context} />
@@ -1332,23 +1457,16 @@ export function FlywheelTray(props: {
               {run ? (
                 <TrayChip
                   icon={run.autonomy === "consult" ? <MessageSquareIcon /> : <HammerIcon />}
-                  label="Mode"
-                  value={run.autonomy === "consult" ? "Consult" : "Build"}
-                  width="sm"
+                  label={gt`Mode`}
+                  value={`${run.autonomy === "consult" ? gt`Consult` : gt`Build`}${ciLabel ? ` · ${ciLabel}` : ""}`}
+                  width="md"
                 >
-                  <div className="grid gap-1.5 px-1">
-                    <SectionLabel>Mode</SectionLabel>
-                    <Segmented
-                      label="Mode"
+                  <div className="grid gap-3 px-1">
+                    <ModeSegmented
                       value={run.autonomy ?? "build"}
-                      options={[
-                        { value: "build", label: "Build" },
-                        { value: "consult", label: "Consult" },
-                      ]}
-                      onChange={(autonomy) =>
-                        void sendAction(run, { type: "mode", mode: autonomy })
-                      }
+                      onChange={(mode) => void sendAction(run, { type: "mode", mode })}
                     />
+                    <CommitCadence consult={run.autonomy === "consult"} />
                   </div>
                 </TrayChip>
               ) : null}
@@ -1400,7 +1518,7 @@ export function FlywheelTray(props: {
           </ComposerBanner.Row>
         </ComposerBanner.Root>
       </ComposerBanner.Attachment>
-    </RunKeyContext>
+    </TrayScope>
   );
 }
 
@@ -1414,7 +1532,7 @@ export function PromptmaxxingButton(props: {
   readonly disabled?: boolean;
   readonly onApply: (brief: string) => void;
 }) {
-  const config = useFlywheelStore((state) => state.config);
+  const config = useFlywheelConfig(props.environmentId);
   const menuProps = useComposerMenuProps();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<{

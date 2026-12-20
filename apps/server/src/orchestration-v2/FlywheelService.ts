@@ -1,9 +1,12 @@
 import {
+  CheckpointId,
   CommandId,
   WS_METHODS,
   FlywheelError,
+  FlywheelPreferences,
   FlywheelSession,
   type FlywheelMutation,
+  type FlywheelPreferencesSetInput,
   type ModelSelection,
   type ThreadId,
   type OrchestrationV2ThreadShell,
@@ -17,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -35,10 +39,21 @@ import { decodeFlywheelConfig } from "@t3tools/shared/flywheel/flywheelModel";
 import {
   resumeRunForWork,
   withEvent,
+  withIterationCheckpoint,
+  withPendingRevert,
+  withRevertResult,
   withStatus,
   type FlywheelRun,
 } from "@t3tools/shared/flywheel/run";
+import {
+  encodeFlywheelDesktopMarker,
+  flywheelDesktopMarker,
+  flywheelDesktopMarkerSession,
+  type FlywheelDesktopMarkerEnded,
+  type FlywheelDesktopMarkerSession,
+} from "@t3tools/shared/flywheel/desktopMarker";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
 import { ThreadManagementService } from "./ThreadManagementService.ts";
 import { OrchestratorV2 } from "./Orchestrator.ts";
 import { ProjectStoreV2 } from "./ProjectStore.ts";
@@ -49,7 +64,10 @@ import { forkParked } from "../serverActivation.ts";
 import { verifyWorkspace } from "./FlywheelVerification.ts";
 
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(FlywheelSession));
-const encode = Schema.encodeSync(Schema.fromJsonString(FlywheelSession));
+const encodeSession = Schema.encodeSync(Schema.fromJsonString(FlywheelSession));
+const encode = (run: FlywheelRun) => encodeSession({ ...run, schemaVersion: 1 });
+const decodePreferences = Schema.decodeUnknownOption(Schema.fromJsonString(FlywheelPreferences));
+const encodePreferences = Schema.encodeSync(Schema.fromJsonString(FlywheelPreferences));
 type SessionRow = { thread_id: ThreadId; state: string };
 const failure = (message: string) => new FlywheelError({ message });
 const busy = (shell: OrchestrationV2ThreadShell) =>
@@ -67,6 +85,7 @@ export const make = Effect.gen(function* () {
   const providers = yield* ProviderRegistry;
   const limits = yield* UsageLimitSources;
   const events = yield* OrchestratorV2;
+  const outbox = yield* EffectOutbox.EffectOutboxV2;
   // Background usage polling normally needs a connected client lease. Share a bounded
   // refresh between autonomous sessions, outside the per-thread command lock.
   const refreshUsage = yield* Effect.cachedWithTTL(
@@ -81,11 +100,21 @@ export const make = Effect.gen(function* () {
   const dirty = new Set<ThreadId>();
   const active = new Set<ThreadId>();
   const waiting = new Set<ThreadId>();
+  const reverting = new Set<ThreadId>();
+  const markerSessions = new Map<ThreadId, FlywheelDesktopMarkerSession>();
+  let markerEnded: FlywheelDesktopMarkerEnded[] = [];
   const track = (id: ThreadId, run: FlywheelRun | null) => {
+    if (run?.pendingRevert) {
+      reverting.add(id);
+      dirty.add(id);
+    } else reverting.delete(id);
     if (run?.status === "running") active.add(id);
     else active.delete(id);
     if (run?.status === "paused" && run.quotaWait === true) waiting.add(id);
     else waiting.delete(id);
+    const session = run ? flywheelDesktopMarkerSession(run) : null;
+    if (session) markerSessions.set(id, session);
+    else markerSessions.delete(id);
   };
   const inFlight = new Set<ThreadId>();
   const warned = new Set<ThreadId>();
@@ -102,8 +131,15 @@ export const make = Effect.gen(function* () {
   yield* sql`CREATE TABLE IF NOT EXISTS flywheel_runs (
  thread_id TEXT PRIMARY KEY, state TEXT NOT NULL, status TEXT NOT NULL, started_at INTEGER NOT NULL, staged TEXT
  )`;
+  // Rows saved before schema versions have no value and read as version 1.
+  const columns = yield* sql<{ name: string }>`PRAGMA table_info(flywheel_runs)`;
+  if (!columns.some((column) => column.name === "schema_version"))
+    yield* sql`ALTER TABLE flywheel_runs ADD COLUMN schema_version INTEGER`;
+  yield* sql`CREATE TABLE IF NOT EXISTS flywheel_preferences (
+ id TEXT PRIMARY KEY, schema_version INTEGER NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL
+ )`;
   const initial =
-    yield* sql<SessionRow>`SELECT thread_id,state FROM flywheel_runs WHERE status IN ('running','paused')`;
+    yield* sql<SessionRow>`SELECT thread_id,state FROM flywheel_runs WHERE status IN ('running','paused','awaitingApproval','reverting')`;
   for (const row of initial) {
     const run = yield* decodeRow(row.thread_id, row.state);
     track(row.thread_id, run);
@@ -112,17 +148,25 @@ export const make = Effect.gen(function* () {
   const config = yield* Effect.serviceOption(ServerConfig);
   const fs = yield* Effect.serviceOption(FileSystem.FileSystem);
   const markerLock = yield* Semaphore.make(1);
-  let lastMarker: boolean | undefined;
+  let lastMarker: string | null | undefined;
   // Electron can check this hint on last-window close without opening the server database.
   const syncDesktop = markerLock.withPermit(
     Effect.gen(function* () {
       if (Option.isNone(config) || config.value.mode !== "desktop" || Option.isNone(fs)) return;
-      const needed = active.size > 0 || waiting.size > 0;
-      if (needed === lastMarker) return;
+      const now = yield* Clock.currentTimeMillis;
+      markerEnded = markerEnded.filter((entry) => now - entry.at < 120_000);
+      const marker = flywheelDesktopMarker([...markerSessions.values()], markerEnded);
+      const content = marker ? encodeFlywheelDesktopMarker(marker) : null;
+      if (content === lastMarker) return;
       const file = config.value.stateDir + "/flywheel.active";
-      if (needed) yield* fs.value.writeFileString(file, "running");
-      else yield* fs.value.remove(file, { force: true });
-      lastMarker = needed;
+      if (content !== null) {
+        const temp = `${file}.${yield* Random.nextInt}.tmp`;
+        yield* fs.value.writeFileString(temp, content, { flag: "wx" }).pipe(
+          Effect.andThen(fs.value.rename(temp, file)),
+          Effect.onError(() => fs.value.remove(temp, { force: true }).pipe(Effect.ignore)),
+        );
+      } else yield* fs.value.remove(file, { force: true });
+      lastMarker = content;
     }).pipe(
       Effect.catch((error) =>
         Effect.logWarning("Could not update Flywheel desktop activity", { error }),
@@ -163,9 +207,28 @@ export const make = Effect.gen(function* () {
     yield* save(recovered);
     return recovered;
   });
-  const save = Effect.fn("Flywheel.save")(function* (run: FlywheelRun) {
-    yield* sql`INSERT INTO flywheel_runs(thread_id,state,status,started_at,staged) VALUES (${run.threadId},${encode(run)},${run.status},${run.startedAt},NULL)
- ON CONFLICT(thread_id) DO UPDATE SET state=excluded.state,status=excluded.status,started_at=excluded.started_at,staged=NULL`;
+  const save = Effect.fn("Flywheel.save")(function* (
+    run: FlywheelRun,
+    outcome: FlywheelDesktopMarkerEnded["outcome"] = "stopped",
+  ) {
+    // Even an ended session can have a rollback to reconcile on restart.
+    const status = run.pendingRevert ? "reverting" : run.status;
+    yield* sql`INSERT INTO flywheel_runs(thread_id,state,status,started_at,staged,schema_version) VALUES (${run.threadId},${encode(run)},${status},${run.startedAt},NULL,1)
+ ON CONFLICT(thread_id) DO UPDATE SET state=excluded.state,status=excluded.status,started_at=excluded.started_at,staged=NULL,schema_version=1`;
+    if (
+      run.status === "ended" &&
+      markerSessions.has(run.threadId) &&
+      Option.isSome(config) &&
+      config.value.mode === "desktop"
+    ) {
+      const at = yield* Clock.currentTimeMillis;
+      markerEnded.push({
+        environmentId: run.environmentId,
+        threadId: run.threadId,
+        outcome,
+        at,
+      });
+    }
     track(run.threadId, run);
     yield* syncDesktop;
     yield* PubSub.publish(changes, undefined);
@@ -174,6 +237,11 @@ export const make = Effect.gen(function* () {
     function* (input: FlywheelMutation) {
       const { threadId: id, action } = input;
       const current = yield* read(id);
+      if (
+        current?.pendingRevert &&
+        ["start", "clear", "resume", "mode", "revert"].includes(action.type)
+      )
+        return yield* failure("Wait for the pending revert to finish.");
       if (current === null && action.type !== "start" && action.type !== "clear")
         return yield* failure("This session's saved data is unreadable. Clear it to start again.");
       if (action.type === "start" || action.type === "import") {
@@ -190,6 +258,7 @@ export const make = Effect.gen(function* () {
         const config = action.type === "import" ? { ...decoded, verificationCommand: "" } : decoded;
         const next = {
           ...run,
+          pendingRevert: null,
           summary: sampleUsage(run, yield* providers.getProviders, yield* limits.current),
           config,
           autonomy: run.autonomy ?? config.autonomy,
@@ -212,6 +281,7 @@ export const make = Effect.gen(function* () {
       }
       if (!current || current.startedAt !== input.startedAt)
         return yield* failure("Session changed. Refresh and try again.");
+      if (action.type === "revert") return yield* revert(current, action.iteration);
       let next = applyAction(current, action);
       if (action.type === "configure" && next.quotaWait && next.config?.autoResume === false)
         next = { ...next, quotaWait: false };
@@ -229,7 +299,7 @@ export const make = Effect.gen(function* () {
         };
       }
       if (next !== current) {
-        yield* save(next);
+        yield* save(next, action.type === "accept" ? "finished" : "stopped");
         dirty.add(id);
       }
       return next;
@@ -239,6 +309,116 @@ export const make = Effect.gen(function* () {
       error._tag === "FlywheelError" ? error : failure("Could not update Flywheel."),
     ),
   );
+
+  const revert = Effect.fn("Flywheel.revert")(function* (run: FlywheelRun, iteration: number) {
+    const recorded = run.iterationCheckpoints?.[String(iteration)];
+    if (!recorded) return yield* failure(`Iteration ${iteration} has no checkpoint to revert to.`);
+    const shell = yield* threads.getThreadShell(run.threadId);
+    if (!shell) return yield* failure("Thread unavailable.");
+    if (busy(shell)) return yield* failure("Wait for the current turn to finish before reverting.");
+    const checkpointId = CheckpointId.make(recorded);
+    const { checkpoints } = yield* threads.getThreadRecords(run.threadId, ["checkpoints"], {
+      checkpointIds: [checkpointId],
+    });
+    const checkpoint = checkpoints.find((candidate) => candidate.id === checkpointId);
+    if (!checkpoint || checkpoint.status !== "ready")
+      return yield* failure(`The checkpoint for iteration ${iteration} is no longer available.`);
+    const requestId = CommandId.make(
+      `flywheel:revert:${run.threadId}:${iteration}:${yield* Random.nextInt}`,
+    );
+    const pending = withPendingRevert(run, { iteration, requestId });
+    // Save before dispatch so a crash after the command commits cannot lose the request.
+    yield* save(pending);
+    yield* threads
+      .dispatch({
+        type: "checkpoint.rollback",
+        commandId: requestId,
+        threadId: run.threadId,
+        scopeId: checkpoint.scopeId,
+        checkpointId: checkpoint.id,
+      })
+      .pipe(
+        Effect.tapError((error) =>
+          Effect.logWarning("Flywheel revert failed", { threadId: run.threadId, error }),
+        ),
+        Effect.mapError((error) =>
+          failure(
+            `Could not revert to iteration ${iteration}${error.message ? `: ${error.message}` : "."}`,
+          ),
+        ),
+        Effect.tapError(() => save(run)),
+      );
+    return pending;
+  });
+
+  const reconcileRevert = Effect.fn("Flywheel.reconcileRevert")(function* (id: ThreadId) {
+    const run = yield* read(id);
+    if (!run?.pendingRevert) return;
+    const { requestId } = run.pendingRevert;
+    // Reverting the latest checkpoint may not roll back any runs. Only the worker's
+    // persisted result distinguishes that success from a request still in the queue.
+    const rollback = (yield* outbox.listByCommandId(requestId)).find(
+      (effect) => effect.threadId === id && effect.request.type === "provider-thread.rollback",
+    );
+    const { thread } = yield* threads.getThreadRecords(id, []);
+    if (thread.rollbackFailure?.requestId === requestId) {
+      yield* save(withRevertResult(run, thread.rollbackFailure.message));
+    } else if (rollback?.status === "pending" || rollback?.status === "running") {
+      dirty.add(id);
+    } else if (rollback?.status !== "succeeded") {
+      yield* save(withRevertResult(run, "The checkpoint rollback did not complete."));
+    } else if (thread.rollbackUnrestored?.requestId === requestId) {
+      yield* save(
+        withRevertResult(
+          run,
+          `Could not restore ${thread.rollbackUnrestored.repositories.join(", ")}.`,
+        ),
+      );
+    } else {
+      yield* save(withRevertResult(run, null));
+    }
+  });
+
+  const preferenceChanges = yield* PubSub.sliding<void>(1);
+  const getPreferences = Effect.fn("Flywheel.getPreferences")(
+    function* () {
+      const [row] = yield* sql<{
+        state: string;
+      }>`SELECT state FROM flywheel_preferences WHERE id='default'`;
+      if (!row) return null;
+      const preferences = decodePreferences(row.state);
+      if (Option.isSome(preferences)) return preferences.value;
+      yield* Effect.logWarning("Skipping malformed Flywheel preferences");
+      return null;
+    },
+    Effect.mapError(() => failure("Could not load Flywheel preferences.")),
+  );
+  const setPreferences = Effect.fn("Flywheel.setPreferences")(
+    function* ({ preferences }: FlywheelPreferencesSetInput) {
+      // A verification command runs on this machine, so only a session start may carry one.
+      const next: FlywheelPreferences = {
+        ...preferences,
+        schemaVersion: 1,
+        config: { ...decodeFlywheelConfig(preferences.config), verificationCommand: "" },
+        presets: preferences.presets.filter((preset) => !preset.builtIn),
+      };
+      yield* sql`INSERT INTO flywheel_preferences(id,schema_version,state,updated_at) VALUES ('default',1,${encodePreferences(next)},${next.updatedAt})
+ ON CONFLICT(id) DO UPDATE SET schema_version=excluded.schema_version,state=excluded.state,updated_at=excluded.updated_at`;
+      yield* PubSub.publish(preferenceChanges, undefined);
+      return next;
+    },
+    Effect.mapError(() => failure("Could not save Flywheel preferences.")),
+  );
+  const subscribePreferences = () =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const subscription = yield* PubSub.subscribe(preferenceChanges);
+        return Stream.concat(
+          Stream.fromEffect(getPreferences()),
+          Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => getPreferences())),
+        );
+      }),
+    );
 
   const blockedForDelegation = Effect.fn("Flywheel.blockedForDelegation")(function* (
     parent: ThreadId,
@@ -380,7 +560,11 @@ export const make = Effect.gen(function* () {
       dirty.add(id);
       return;
     }
-    const measured = { ...live, summary: sampleUsage(live, snapshots, sources, projection) };
+    const recorded = withIterationCheckpoint(live, projection.runs);
+    const measured = {
+      ...recorded,
+      summary: sampleUsage(recorded, snapshots, sources, projection),
+    };
     const result = advanceFlywheel(
       measured,
       projection,
@@ -403,10 +587,13 @@ export const make = Effect.gen(function* () {
       }
       return { script: result.verify, cwd, state: encode(live) };
     }
-    if (result.run === measured) return;
+    if (result.run === measured) {
+      if (recorded !== live) yield* save(measured);
+      return;
+    }
     const turn = result.turn;
     if (!turn) {
-      yield* save(result.run);
+      yield* save(result.run, result.outcome);
       return;
     }
     // Record the new provider's baseline before its first turn spends any quota.
@@ -460,6 +647,7 @@ export const make = Effect.gen(function* () {
     inFlight.add(id);
     yield* Effect.gen(function* () {
       dirty.delete(id);
+      if (reverting.has(id)) return yield* locks.withLock(id, reconcileRevert(id));
       if (!active.has(id)) return;
       yield* refreshUsage;
       const request = yield* locks.withLock(id, advance(id));
@@ -469,6 +657,7 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.ensuring(Effect.sync(() => inFlight.delete(id))));
   });
   const sweep = Effect.fn("Flywheel.sweep")(function* () {
+    if (markerEnded.length) yield* syncDesktop;
     yield* Effect.forEach(
       [...dirty],
       (id) =>
@@ -565,7 +754,7 @@ export const make = Effect.gen(function* () {
             scope,
           );
         }
-        if (dirty.size) yield* Effect.forkIn(sweep(), scope);
+        if (dirty.size || markerEnded.length) yield* Effect.forkIn(sweep(), scope);
       }),
     );
   });
@@ -579,11 +768,18 @@ export const make = Effect.gen(function* () {
     [WS_METHODS.flywheelSubscribe]: ({ threadId }: { readonly threadId?: ThreadId }) =>
       subscribe(threadId),
     [WS_METHODS.flywheelMutate]: (input: FlywheelMutation) => mutate(input),
+    [WS_METHODS.flywheelPreferencesGet]: () => getPreferences(),
+    [WS_METHODS.flywheelPreferencesSet]: (input: FlywheelPreferencesSetInput) =>
+      setPreferences(input),
+    [WS_METHODS.flywheelPreferencesSubscribe]: () => subscribePreferences(),
   };
   return {
     list,
     mutate,
     subscribe,
+    getPreferences,
+    setPreferences,
+    subscribePreferences,
     sweep,
     tick,
     wake,
@@ -604,4 +800,4 @@ export const layer = Layer.effect(
     yield* service.start;
     return service;
   }),
-);
+).pipe(Layer.provide(EffectOutbox.layer));

@@ -44,8 +44,11 @@ import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry
 import { FlywheelRunPanel } from "../../flywheel/FlywheelRunPanel";
 import { prepareFlywheelSend } from "../../flywheel/flywheelSend";
 import {
+  flywheelConfigFor,
   flywheelThreadKey,
+  receiveFlywheelPreferences,
   resumeRunForWork,
+  updateFlywheelConfig,
   useFlywheelStore,
   withStatus,
 } from "../../flywheel/flywheelStore";
@@ -218,6 +221,52 @@ it("keeps a started thread's hidden model when its checked row is picked again",
   }
 });
 
+it("sends and clears only the verification command for the session's environment", async () => {
+  using mutation = vi
+    .spyOn(serverEnvironment.mutateFlywheel, "run")
+    .mockReturnValue(Effect.succeed(null));
+  const origin = EnvironmentId.make("verification-origin");
+  const other = EnvironmentId.make("verification-other");
+  const third = EnvironmentId.make("verification-third");
+  const threadId = ThreadId.make("verification-command");
+  const original = useFlywheelStore.getState();
+  const send = async (id: EnvironmentId) => {
+    original.setArmed(true);
+    await prepareFlywheelSend({
+      runtimeMode: "full-access",
+      text: "Fix it",
+      messageId: "start",
+      environmentId: id,
+      threadId,
+      lead: stored,
+      providerInstanceEntries: [],
+    })!.commit();
+  };
+  try {
+    updateFlywheelConfig(origin, (config) => ({ ...config, verificationCommand: "pnpm test" }));
+    await send(other);
+    expect(mutation.mock.lastCall?.[1]).toMatchObject({
+      environmentId: other,
+      input: { action: { type: "start", run: { config: { verificationCommand: "" } } } },
+    });
+    expect(flywheelConfigFor(origin).verificationCommand).toBe("pnpm test");
+
+    updateFlywheelConfig(third, (config) => ({ ...config, verificationCommand: "pnpm lint" }));
+    await send(origin);
+    expect(mutation.mock.lastCall?.[1]).toMatchObject({
+      environmentId: origin,
+      input: { action: { type: "start", run: { config: { verificationCommand: "pnpm test" } } } },
+    });
+    expect(flywheelConfigFor(origin).verificationCommand).toBe("");
+    expect(flywheelConfigFor(third).verificationCommand).toBe("pnpm lint");
+  } finally {
+    original.removeRun(flywheelThreadKey(origin, threadId));
+    original.removeRun(flywheelThreadKey(other, threadId));
+    original.setArmed(original.armed);
+    useFlywheelStore.setState({ verificationCommands: original.verificationCommands });
+  }
+});
+
 it("keeps a switched Flywheel lead until a paused user picks a model", async () => {
   const { setModelSelection } = setup();
   setModelSelection.mockResolvedValue(AsyncResult.success(undefined));
@@ -242,9 +291,15 @@ it("keeps a switched Flywheel lead until a paused user picks a model", async () 
       providerInstanceEntries: [],
     })!.commit();
     store.updateRun(key, (run) => ({ ...run, lead: switched, handoffTo: stored }));
-    store.setConfig((config) => ({ ...config, balanceUsage: !config.balanceUsage }));
+    const started = flywheelConfigFor(environmentId);
+    receiveFlywheelPreferences(environmentId, {
+      schemaVersion: 1,
+      config: { ...started, balanceUsage: !started.balanceUsage },
+      presets: [],
+      updatedAt: 1,
+    });
     await useFlywheelStore.persist.rehydrate();
-    expect(current().config?.balanceUsage).toBe(store.config.balanceUsage);
+    expect(current().config?.balanceUsage).toBe(started.balanceUsage);
     await using _screen = await render(
       <AppAtomRegistryProvider>
         <Picker thread={thread} runtime={null} model="auto-smart" />
@@ -263,7 +318,7 @@ it("keeps a switched Flywheel lead until a paused user picks a model", async () 
     mutation.mockRestore();
     store.removeRun(key);
     store.setArmed(store.armed);
-    store.setConfig(() => store.config);
+    useFlywheelStore.setState({ preferences: store.preferences });
   }
 });
 

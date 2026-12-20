@@ -1,15 +1,34 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useEffect } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { Fragment, useEffect } from "react";
 import { useServerConfigs } from "../state/entities";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentQuery } from "../state/query";
-import { receiveSessions, sendAction, useFlywheelStore } from "./flywheelStore";
+import {
+  receiveFlywheelPreferences,
+  receiveSessions,
+  sendAction,
+  useFlywheelStore,
+} from "./flywheelStore";
 
 export function FlywheelAutopilot() {
   const configs = useServerConfigs();
   return [...configs.keys()].map((environmentId) => (
-    <SessionSync key={environmentId} environmentId={environmentId} />
+    <Fragment key={environmentId}>
+      <SessionSync environmentId={environmentId} />
+      <PreferencesSync environmentId={environmentId} />
+    </Fragment>
   ));
+}
+function PreferencesSync({ environmentId }: { environmentId: EnvironmentId }) {
+  const snapshot = useAtomValue(
+    serverEnvironment.flywheelPreferencesLive({ environmentId, input: {} }),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirror the environment's saved defaults into the composer cache
+  useEffect(() => {
+    if (snapshot._tag === "Success") receiveFlywheelPreferences(environmentId, snapshot.value);
+  }, [snapshot, environmentId]);
+  return null;
 }
 const migrating = new Set<string>();
 function SessionSync({ environmentId }: { environmentId: EnvironmentId }) {

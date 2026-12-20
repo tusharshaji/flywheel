@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ElectronApp from "../../electron/ElectronApp.ts";
+import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import { SET_NOTIFICATION_BADGE_CHANNEL } from "../channels.ts";
 
@@ -22,7 +23,6 @@ function applyNotificationBadge(
   { count, image }: typeof NotificationBadge.Type,
 ): void {
   try {
-    if (Electron.BrowserWindow.getFocusedWindow()) count = 0;
     if (platform === "win32") {
       const overlay = count > 0 && image ? Electron.nativeImage.createFromDataURL(image) : null;
       for (const window of Electron.BrowserWindow.getAllWindows()) {
@@ -45,6 +45,8 @@ export const installNotificationBadge = Effect.fn("desktop.ipc.installNotificati
   function* () {
     const ipc = yield* DesktopIpc.DesktopIpc;
     const app = yield* ElectronApp.ElectronApp;
+    const windows = yield* ElectronWindow.ElectronWindow;
+    const runSync = Effect.runSyncWith(yield* Effect.context<never>());
     const platform = yield* HostProcess.Platform;
     const clear = () => {
       applyNotificationBadge(platform, { count: 0, image: null });
@@ -57,14 +59,16 @@ export const installNotificationBadge = Effect.fn("desktop.ipc.installNotificati
         channel: SET_NOTIFICATION_BADGE_CHANNEL,
         payload: NotificationBadge,
         result: Schema.Void,
-        handler: (badge) =>
-          Effect.sync(() => {
-            if (badge.count > 0 && Electron.BrowserWindow.getFocusedWindow()) clear();
-            else applyNotificationBadge(platform, badge);
-          }),
+        handler: Effect.fn("desktop.ipc.setNotificationBadge")(function* (badge) {
+          const focused = Electron.BrowserWindow.getFocusedWindow();
+          if (badge.count > 0 && focused && !(yield* windows.isAuxiliary(focused))) clear();
+          else applyNotificationBadge(platform, badge);
+        }),
       }),
     );
-    yield* app.on("browser-window-focus", clear);
+    yield* app.on("browser-window-focus", (_event: unknown, window: Electron.BrowserWindow) => {
+      if (!runSync(windows.isAuxiliary(window))) clear();
+    });
     yield* app.on("before-quit", clear);
     yield* Effect.addFinalizer(() => Effect.sync(clear));
   },

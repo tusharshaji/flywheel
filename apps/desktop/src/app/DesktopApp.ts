@@ -40,6 +40,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../shell/DesktopShellEnvironment.ts";
 import * as DesktopStartupRecovery from "./DesktopStartupRecovery.ts";
 import * as DesktopState from "./DesktopState.ts";
+import * as FlywheelDesktop from "./FlywheelDesktop.ts";
 import * as DesktopRemoteUpdates from "../updates/DesktopRemoteUpdates.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import * as DesktopSnapShot from "../snapShot/DesktopSnapShot.ts";
@@ -461,6 +462,7 @@ const startup = Effect.gen(function* () {
   );
   yield* previewPasskeys.configure;
   yield* Fiber.join(frontendStarted);
+  yield* (yield* FlywheelDesktop.FlywheelDesktop).start;
   yield* applicationMenu.configure.pipe(
     Effect.ensuring(Deferred.succeed(languageReady, undefined)),
   );

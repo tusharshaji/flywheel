@@ -66,6 +66,8 @@ import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
 import { registerOpenFavoriteEditorCommand } from "./components/chat/OpenInPickerShortcut";
 import { environmentThreadShells, threadEnvironment } from "./state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "./threadRoutes";
+import { startFlywheelPauseAllRequests } from "./flywheel/widget/flywheelWidgetActions";
+import { isFlywheelWidgetDocument } from "./flywheel/widget/widgetPage";
 
 /** Writes appearance settings onto the document, touching only the groups that changed. */
 function startClientAppearance(): void {
@@ -267,10 +269,25 @@ function startThreadOverlayRetention(router: AppRouter): void {
 }
 
 /**
+ * The floating desktop wheel is a second renderer of this app. It needs the connection, theme and
+ * language, but none of the services that notify, navigate or host previews for the main window.
+ */
+function startFlywheelWidgetServices(): AppRouter {
+  const router = getRouter(createHashHistory());
+  document.documentElement.classList.add("flywheel-widget");
+  syncDocumentElectronPlatformClasses(navigator.platform);
+  startClientAppearance();
+  startI18n();
+  startHostEnvironmentLookup();
+  return router;
+}
+
+/**
  * Starts every app-lifetime service once, before the first render, and returns the router.
  * They run for the life of the page, so their disposers are dropped here.
  */
 export function startAppServices(): AppRouter {
+  if (isElectron && isFlywheelWidgetDocument()) return startFlywheelWidgetServices();
   // Ahead of the history: the provider auth code must leave the address before anything reads it.
   startProviderAuthDelivery();
 
@@ -301,7 +318,10 @@ export function startAppServices(): AppRouter {
   startDefaultThemeAdoption();
   startModelPreferencesMigration();
   startAgentOpenedPreviews();
-  if (isElectron) startElectronBrowserHost();
+  if (isElectron) {
+    startElectronBrowserHost();
+    startFlywheelPauseAllRequests();
+  }
   startPreviewTitleRecording();
   startBrowserProfileReporting();
   registerOpenFavoriteEditorCommand();

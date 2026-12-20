@@ -1,6 +1,6 @@
 import * as S from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { EnvironmentId, ThreadId, NonNegativeInt } from "./baseSchemas.ts";
+import { CommandId, EnvironmentId, ThreadId, NonNegativeInt } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 
@@ -31,14 +31,26 @@ const ProviderRouting = S.String.pipe(
     }),
   ),
 );
+const CiLevel = S.Literals(["manual", "endOfRun", "milestones", "everyIteration"]);
+const isCiLevel = S.is(CiLevel);
+const TolerantCiLevel = S.String.pipe(
+  S.decodeTo(
+    CiLevel,
+    SchemaTransformation.transform({
+      decode: (value) => (isCiLevel(value) ? value : "manual"),
+      encode: (value) => value,
+    }),
+  ),
+);
+const Duration = S.Union([
+  S.Struct({ kind: S.Literal("untilFinished") }),
+  S.Struct({ kind: S.Literal("minutes"), minutes: S.Number }),
+]);
 const Config = S.Struct({
   version: S.Literal(1),
   profile: Profile,
   tasks: S.Record(S.String, strings),
-  duration: S.Union([
-    S.Struct({ kind: S.Literal("untilFinished") }),
-    S.Struct({ kind: S.Literal("minutes"), minutes: S.Number }),
-  ]),
+  duration: Duration,
   maxIterations: NonNegativeInt,
   maxQuotaSpend: S.optionalKey(NonNegativeInt),
   verificationCommand: S.optionalKey(S.String.check(S.isMaxLength(4096))),
@@ -73,7 +85,32 @@ const Config = S.Struct({
   ),
   autoResume: S.optionalKey(S.Boolean),
   crossProviderReview: S.optionalKey(S.Boolean),
+  ciLevel: S.optionalKey(TolerantCiLevel),
 });
+export const FlywheelPreset = S.Struct({
+  id: S.String,
+  name: S.String,
+  builtIn: S.Boolean,
+  settings: S.Struct({
+    duration: Duration,
+    maxIterations: NonNegativeInt,
+    autonomy: Mode,
+    ciLevel: TolerantCiLevel,
+    balanceUsage: S.optionalKey(S.Boolean),
+  }),
+});
+export type FlywheelPreset = typeof FlywheelPreset.Type;
+/** Per-environment defaults for new sessions; `presets` holds custom presets only. */
+export const FlywheelPreferences = S.Struct({
+  schemaVersion: S.Literal(1),
+  config: Config,
+  presets: S.Array(FlywheelPreset),
+  updatedAt: S.Number,
+  imported: S.optionalKey(S.Boolean),
+});
+export type FlywheelPreferences = typeof FlywheelPreferences.Type;
+export const FlywheelPreferencesSetInput = S.Struct({ preferences: FlywheelPreferences });
+export type FlywheelPreferencesSetInput = typeof FlywheelPreferencesSetInput.Type;
 const Balance = S.Struct({
   start: S.NullOr(S.Number),
   end: S.NullOr(S.Number),
@@ -91,6 +128,7 @@ export const FlywheelSummary = S.Struct({
 });
 export type FlywheelSummary = typeof FlywheelSummary.Type;
 export const FlywheelSession = S.Struct({
+  schemaVersion: S.optionalKey(S.Literal(1)),
   summary: S.optionalKey(FlywheelSummary),
   config: S.optionalKey(Config),
   buildRuntimeMode: S.optionalKey(RuntimeMode),
@@ -158,6 +196,10 @@ export const FlywheelSession = S.Struct({
   ),
   panelOpen: S.Boolean,
   detailsCollapsed: S.optionalKey(S.Boolean),
+  iterationCheckpoints: S.optionalKey(S.Record(S.String, S.String)),
+  pendingRevert: S.optionalKey(
+    S.NullOr(S.Struct({ iteration: NonNegativeInt, requestId: CommandId })),
+  ),
 });
 export type FlywheelSession = typeof FlywheelSession.Type;
 export function flywheelStatusLabel(run: FlywheelSession | undefined) {
@@ -174,6 +216,7 @@ export const FlywheelAction = S.Union([
   S.Struct({ type: S.Literal("lead"), lead: ModelSelection }),
   S.Struct({ type: S.Literal("configure"), config: Config }),
   S.Struct({ type: S.Literal("dismiss"), id: S.String }),
+  S.Struct({ type: S.Literal("revert"), iteration: NonNegativeInt }),
   S.Struct({ type: S.Literal("edit"), objective: S.String, instructions: S.String }),
   S.Struct({
     type: S.Literal("accept"),

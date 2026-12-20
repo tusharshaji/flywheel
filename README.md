@@ -25,7 +25,7 @@ irm https://raw.githubusercontent.com/tusharshaji/flywheel/main/scripts/install-
 curl -fsSL https://raw.githubusercontent.com/tusharshaji/flywheel/main/scripts/install-flywheel.sh | sh
 ```
 
-Run the same command again to update. On Windows, the installed app can also update itself from **Settings → Check for Updates**. You also need at least one coding agent CLI installed and signed in, such as Claude Code or Codex.
+Both scripts check the installer against the release's `SHA256SUMS.txt` before running it and stop on a mismatch. Run the same command again to update. On Windows, the installed app can also update itself from **Settings → Check for Updates**. You also need at least one coding agent CLI installed and signed in, such as Claude Code or Codex.
 
 You can instead download the installer from the [latest release](https://github.com/tusharshaji/flywheel/releases/latest). It is unsigned, so Windows asks you to choose **More info → Run anyway**, and macOS reports a downloaded copy as damaged; the commands above avoid both.
 
@@ -36,7 +36,8 @@ You can instead download the installer from the [latest release](https://github.
 Clicking **Flywheel** beside the composer's model picker arms a one-shot session for the next message and opens a tray of five menus above the composer:
 
 - **Profile:** Choose `Auto` (matches a profile to your prompt with local keyword heuristics), `Frontend`, `Backend`, `Full stack`, `Debugging`, `Review`, `Writing`, or `Research`. Each profile includes toggleable focus tasks; you can also add custom tasks or clear all tasks so the lead plans freely.
-- **Duration:** Pick a time preset (`5 min`, `15 min`, `30 min`, `45 min`, `1h`, `2h`, `4h`, `8h`), set a custom length (`1` to `1440` minutes), or choose `Until done` instead of `Timed`. Includes **Max iterations** (`Off`, `5`, `10`, `20`, or any value up to `500`) and **Autonomy** mode: `Build` (autonomous edits, commands, and tests) or `Consult` (investigate and advise without editing files).
+- **Presets:** At the top of **Duration**, apply `Feature` (until done, 12 iterations, Build, commit at milestones), `Quick fix` (until done, 5 iterations, Build, commit at the end), `Overnight` (4h, Build, commit at milestones, balanced usage) or `Audit` (until done, 6 iterations, Consult, no commits). **Save current…** stores the tray's settings as your own preset.
+- **Duration:** Pick a time preset (`5 min`, `15 min`, `30 min`, `45 min`, `1h`, `2h`, `4h`, `8h`), set a custom length (`1` to `1440` minutes), or choose `Until done` instead of `Timed`. Includes **Max iterations** (`Off`, `5`, `10`, `20`, or any value up to `500`) and **Autonomy** mode: `Build` (autonomous edits, commands, and tests) or `Consult` (investigate and advise without editing files). In Build, **Commits** sets when the lead commits verified work: `Manual` (never), `End of run` (one commit once checks pass), `Milestones` (each finished feature or fix) or `Every iter` (each passing iteration). Flywheel never pushes unless you ask or the pull-request-per-subagent workflow is on. The Duration chip shows the cadence, for example `CI: Milestones`.
 - **Subagents:** Choose `Use subagents as needed`, `Limit subagents` (cap total subagents from `1` to `12` and concurrent subagents), or `Lead only` (no delegation).
 - **Usage:** Displays per-provider 5-hour (session) and weekly quota bars with time until reset. Configure untouched **Reserves** (defaults: `10%` in the 5-hour window, `15%` in the weekly window), pick the action **At a reserve** (`Switch model`, `Ask first`, or `Pause`), toggle `Conserve within 5 points of a reserve`, and define an ordered fallback model list across configured providers. The same settings, plus per-provider priority (`Prefer`, `Normal`, `Fallback only`, `Off`), per-tier model and reasoning pins, auto-resume and cross-provider review, live in **Settings → Agent routing**.
 - **Team:** The chat's selected model is the **Lead** (coordinates and verifies). Built-in specialist roles (`UI specialist`, `Backend specialist`, `Quality engineer`, and `Reviewer`) can be toggled on or off, custom roles (name and mission) can be added or deleted, and each role can target a specific model on any available provider or use `Auto` for strength-based routing.
@@ -47,7 +48,7 @@ Clicking **Flywheel** beside the composer's model picker arms a one-shot session
 2. Once the lead and any delegated subagents or background tasks become idle, Flywheel's autopilot parses logged decisions and the status line, checks remaining time, the iteration cap, and live quota reserves, and automatically queues the next `<flywheel-iteration>` continuation turn (or pauses/ends the session).
 3. With a timed budget, the lead finishes the objective first and uses remaining time for meaningful improvements and verification; with `Until the task is finished`, the lead can finish after the checks and any requested sign-off below. Time spent paused or awaiting approval extends the deadline when resumed.
 
-The environment server owns the session. You can close the browser or disconnect from a remote or Tailscale host while it works. Reconnecting clients receive the same session state. The host must stay powered on. After a server restart, Flywheel reconciles pending sends against saved thread messages. A stopped or interrupted provider turn may require **Resume**. The first connection imports older browser-local sessions once. Defaults and one-shot arming stay local.
+The environment server owns the session. You can close the browser or disconnect from a remote or Tailscale host while it works. Reconnecting clients receive the same session state. The host must stay powered on. After a server restart, Flywheel reconciles pending sends against saved thread messages. A stopped or interrupted provider turn may require **Resume**. The first connection imports older browser-local sessions once. Each environment saves its own Flywheel defaults and presets, so a desktop, a browser and a remote host each keep theirs. The first connection to an environment imports the browser's older defaults once. One-shot arming and the verification command stay on the device.
 
 **Consult** uses T3’s plan interaction mode and approval-required runtime on the first turn and every continuation. Delegated tasks inherit these limits and cannot request broader permissions. Provider support for read-only inspection varies. This is an approval boundary, not an OS sandbox. Switching back to **Build** restores the original runtime on the next turn.
 
@@ -81,7 +82,15 @@ While a session is active, a **Flywheel** section in the right-hand thread detai
 - **Pause** (after the current turn), **Resume**, **Stop** (lets any active turn finish), and **Clear** controls, plus inline **Switch** / **Pause** approval prompts when `Ask first` triggers a reserve-driven lead model switch.
 - Collapsible **Agents** (the Lead plus delegated subagent threads with role, task, live status, and model badge), **Decisions** (per-iteration choices and `Why` reasons), and **Activity** logs.
 
+Each iteration in **Activity** with a captured checkpoint has **Revert**. It restores the workspace to that iteration's checkpoint after you confirm, and pauses the session if it is running.
+
 After a run ends, expand **Run summary** for completed iterations, active time, models, subagent count, observed checks, provider quota changes and linked pull requests when available.
+
+### Desktop widget, tray and notifications
+
+In the desktop app, a small floating wheel appears above other windows while any session is working, waiting for quota or needs you. It spins while sessions work, shows an amber ring when one needs you and pulses dimly while waiting for quota. Drag it anywhere; it snaps to nearby screen edges and remembers its place. Click it for the session list with Pause, Resume and Approve, the five-hour usage of connected providers, **Open Flywheel** and **Hide**. Turn it back on in **Settings → General** (**Floating Flywheel widget**) or from the tray.
+
+While sessions are live, including with the main window closed, a tray icon offers **Open Flywheel**, **Show floating wheel** or **Hide floating wheel**, **Pause all sessions** and **Quit Flywheel**. When the main window is not focused, Flywheel sends a system notification when a session finishes, needs you, asks to approve a lead switch or is ready for acceptance. Clicking it opens that thread.
 
 ### Promptmaxxing
 

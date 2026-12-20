@@ -27,7 +27,9 @@ import { describeSelection, routeSubagents } from "./flywheelRouting";
 export { describeSelection } from "./flywheelRouting";
 import { teamModels } from "./flywheelRouting";
 import {
+  clearVerificationCommand,
   sendAction,
+  flywheelConfigFor,
   flywheelThreadKey,
   useFlywheelStore,
   withEvent,
@@ -67,7 +69,7 @@ export function prepareFlywheelSend(input: {
   const existing = store.runs[threadKey];
   if (existing && existing.status !== "ended") return null;
 
-  const { config } = store;
+  const config = flywheelConfigFor(input.environmentId);
   const objective = stripFlywheelMarkup(input.text);
   const profile = resolveProfile(config, objective);
   const tasks = selectedTasks(config, profile);
@@ -147,11 +149,9 @@ export function prepareFlywheelSend(input: {
       decisions: [],
       panelOpen: true,
     };
-    const current = useFlywheelStore.getState();
     // Arming is one-shot: once a session starts, the next message is ordinary again.
-    current.setArmed(false);
-    if (config.verificationCommand)
-      current.setConfig((defaults) => ({ ...defaults, verificationCommand: "" }));
+    useFlywheelStore.getState().setArmed(false);
+    clearVerificationCommand(input.environmentId, config.verificationCommand);
     const started = withEvent(
       run,
       `Started ${config.profile === "auto" && profile !== "auto" ? `Auto → ${profileLabel(profile)}` : profileLabel(profile)} session`,

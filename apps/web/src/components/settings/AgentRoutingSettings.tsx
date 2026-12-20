@@ -19,7 +19,13 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, XIcon } from "lucide-react
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../../providerInstances";
 import { readQuota } from "../../flywheel/flywheelQuota";
 import { describeSelection } from "../../flywheel/flywheelSend";
-import { useFlywheelStore } from "../../flywheel/flywheelStore";
+import { CadenceSlider } from "../../flywheel/CadenceSlider";
+import {
+  updateFlywheelConfig,
+  useFlywheelConfig,
+  useFlywheelPreferencesLoaded,
+} from "../../flywheel/flywheelStore";
+import { RESERVE_PERCENT_LIMITS, ReserveSlider } from "../../flywheel/ReserveSlider";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironmentProviders } from "../../state/environments";
@@ -27,22 +33,19 @@ import { cn } from "~/lib/utils";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { Button } from "../ui/button";
-import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import {
-  clampPercent,
   connectedEntries,
   hasSelection,
   moveItem,
   pickerModelOptions,
   pinIsAvailable,
   reasoningChoices,
-  ROUTING_PERCENT_LIMITS,
   withProviderRouting,
   withoutIndex,
 } from "./AgentRoutingSettings.logic";
-import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import {
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
   SettingsPageContainer,
@@ -55,9 +58,6 @@ const EMPTY_SOURCES: UsageLimitSourceSnapshots = [];
 const EMPTY_PROVIDERS: readonly ServerProvider[] = [];
 const TIERS: readonly FlywheelStrength[] = ["light", "standard", "strong"];
 const AUTO = "auto";
-
-const updateConfig = (update: (config: FlywheelConfig) => FlywheelConfig) =>
-  useFlywheelStore.getState().setConfig(update);
 
 function EntryIcon({ entry }: { readonly entry: ProviderInstanceEntry }) {
   return (
@@ -101,32 +101,10 @@ function ChoiceSelect<T extends string>(props: {
   );
 }
 
-function PercentField(props: {
-  readonly value: number;
-  readonly max: number;
-  readonly ariaLabel: string;
-  readonly onCommit: (value: number) => void;
-}) {
-  return (
-    <div className="flex items-center gap-1">
-      <NumberField
-        value={props.value}
-        min={0}
-        max={props.max}
-        step={5}
-        size="sm"
-        className="w-20"
-        onValueCommitted={(value) => props.onCommit(clampPercent(value, props.max))}
-      >
-        <NumberFieldGroup>
-          <NumberFieldInput aria-label={props.ariaLabel} onKeyDown={commitNumberFieldOnEnter} />
-        </NumberFieldGroup>
-      </NumberField>
-      <span className="text-xs text-muted-foreground" aria-hidden>
-        %
-      </span>
-    </div>
-  );
+const SLIDER_CLASSNAME = "w-full @min-[32rem]/settings-row:w-52";
+
+function RoutingBadge({ children }: { readonly children: string }) {
+  return <span className="shrink-0 text-xs font-normal text-muted-foreground">{children}</span>;
 }
 
 // The model picker defaults to composer styling; match the Select triggers on this page.
@@ -164,7 +142,14 @@ export function AgentRoutingSettingsView({
   const gt = useGT();
   const navigate = useNavigate();
   const searchableSetting = useSearchableSetting();
-  const config = useFlywheelStore((state) => state.config);
+  const config = useFlywheelConfig(environmentId);
+  const preferencesLoaded = useFlywheelPreferencesLoaded(environmentId);
+  const updateConfig = (update: (config: FlywheelConfig) => FlywheelConfig) =>
+    updateFlywheelConfig(environmentId, update);
+  const routingBadge = (instanceId: string) => {
+    const routing = config.providerRouting?.[instanceId];
+    return routing === "off" ? gt`Off` : routing === "fallback" ? gt`Fallback` : null;
+  };
   const allEntries = deriveProviderInstanceEntries(providers);
   const entries = connectedEntries(providers);
   const readyIds = new Set(entries.map((entry) => entry.instanceId));
@@ -198,12 +183,20 @@ export function AgentRoutingSettingsView({
     });
   const setReserves = (patch: Partial<FlywheelConfig["reserves"]>) =>
     updateConfig((current) => ({ ...current, reserves: { ...current.reserves, ...patch } }));
+  const spend = config.maxQuotaSpend ?? 0;
   const setFallbacks = (next: readonly ModelSelection[]) =>
     updateConfig((current) => ({ ...current, fallbacks: next }));
 
   const providersSection = searchableSetting("routing-providers");
   const tiersSection = searchableSetting("routing-tiers");
   const reservesSection = searchableSetting("routing-reserves");
+
+  if (!preferencesLoaded)
+    return (
+      <SettingsPageContainer>
+        <Spinner size="sm" tone="muted" />
+      </SettingsPageContainer>
+    );
 
   return (
     <SettingsPageContainer>
@@ -292,10 +285,16 @@ export function AgentRoutingSettingsView({
             const effortItems = [{ value: AUTO, label: gt`Auto` }, ...choices];
             const shownEffort =
               effort !== null && choices.some((choice) => choice.value === effort) ? effort : AUTO;
+            const badge = pinnedAvailable ? routingBadge(pinned.instanceId) : null;
             return (
               <SettingsRow
                 key={tier}
-                title={tierLabels[tier]}
+                title={
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">{tierLabels[tier]}</span>
+                    {badge ? <RoutingBadge>{badge}</RoutingBadge> : null}
+                  </span>
+                }
                 control={
                   <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
                     <ProviderModelPicker
@@ -359,37 +358,57 @@ export function AgentRoutingSettingsView({
         )}
       </SettingsSection>
 
+      <SettingsSection title={gt`Runs`}>
+        <SettingsRow
+          {...searchableSetting("routing-commit-cadence")}
+          control={
+            <CadenceSlider
+              className="w-80"
+              value={config.ciLevel ?? "manual"}
+              onChange={(ciLevel) => updateConfig((current) => ({ ...current, ciLevel }))}
+            />
+          }
+        />
+      </SettingsSection>
+
       <SettingsSection id={reservesSection.id} title={gt`Reserves`}>
         <SettingsRow
           {...searchableSetting("routing-session-reserve")}
           control={
-            <PercentField
+            <ReserveSlider
+              hideLabel
+              className={SLIDER_CLASSNAME}
+              label={gt`5-hour reserve`}
               value={config.reserves.sessionPercent}
-              max={ROUTING_PERCENT_LIMITS.reserve}
-              ariaLabel={gt`5-hour reserve percent`}
-              onCommit={(sessionPercent) => setReserves({ sessionPercent })}
+              max={RESERVE_PERCENT_LIMITS.reserve}
+              onChange={(sessionPercent) => setReserves({ sessionPercent })}
             />
           }
         />
         <SettingsRow
           {...searchableSetting("routing-weekly-reserve")}
           control={
-            <PercentField
+            <ReserveSlider
+              hideLabel
+              className={SLIDER_CLASSNAME}
+              label={gt`Weekly reserve`}
               value={config.reserves.weeklyPercent}
-              max={ROUTING_PERCENT_LIMITS.reserve}
-              ariaLabel={gt`Weekly reserve percent`}
-              onCommit={(weeklyPercent) => setReserves({ weeklyPercent })}
+              max={RESERVE_PERCENT_LIMITS.reserve}
+              onChange={(weeklyPercent) => setReserves({ weeklyPercent })}
             />
           }
         />
         <SettingsRow
           {...searchableSetting("routing-max-spend")}
           control={
-            <PercentField
-              value={config.maxQuotaSpend ?? 0}
-              max={ROUTING_PERCENT_LIMITS.spend}
-              ariaLabel={gt`Max spend per run percent, 0 is off`}
-              onCommit={(maxQuotaSpend) =>
+            <ReserveSlider
+              hideLabel
+              className={SLIDER_CLASSNAME}
+              label={gt`Max spend per run`}
+              value={spend}
+              max={RESERVE_PERCENT_LIMITS.spend}
+              {...(spend === 0 ? { valueLabel: gt`Off` } : {})}
+              onChange={(maxQuotaSpend) =>
                 updateConfig((current) => ({ ...current, maxQuotaSpend }))
               }
             />
@@ -499,10 +518,12 @@ export function AgentRoutingSettingsView({
                   </span>
                   {entry ? <EntryIcon entry={entry} /> : null}
                   <span className="truncate">{label}</span>
-                  {connected ? null : (
-                    <span className="shrink-0 text-xs font-normal text-muted-foreground">
-                      {gt`Unavailable`}
-                    </span>
+                  {connected ? (
+                    config.providerRouting?.[selection.instanceId] === "off" ? (
+                      <RoutingBadge>{gt`Off`}</RoutingBadge>
+                    ) : null
+                  ) : (
+                    <RoutingBadge>{gt`Unavailable`}</RoutingBadge>
                   )}
                 </span>
               }

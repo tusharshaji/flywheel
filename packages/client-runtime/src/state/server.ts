@@ -1736,6 +1736,16 @@ export function createServerEnvironmentAtoms<R, E>(
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),
+    flywheelPreferencesLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:flywheel:preferences:live",
+      tag: WS_METHODS.flywheelPreferencesSubscribe,
+    }),
+    setFlywheelPreferences: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:flywheel:preferences:set",
+      tag: WS_METHODS.flywheelPreferencesSet,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,

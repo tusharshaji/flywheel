@@ -294,6 +294,8 @@ function layerTest(input: {
     setCustomFrontend: () => Effect.die("unexpected custom frontend change"),
     setLocalEnvironmentEnabled: () => Effect.die("unexpected local environment toggle"),
     applyWslWindowsFallback: Effect.die("unexpected WSL Windows fallback"),
+    setFlywheelWidgetEnabled: () => Effect.die("unexpected Flywheel widget toggle"),
+    setFlywheelWidgetPosition: () => Effect.die("unexpected Flywheel widget move"),
     applyWslWindowsFallbackInMemory: Effect.die("unexpected WSL Windows fallback"),
   } satisfies DesktopAppSettings.DesktopAppSettings["Service"]);
 
@@ -320,6 +322,7 @@ function layerTest(input: {
     reveal: (window) => Effect.sync(() => input.onReveal?.(window)),
     sendAll: () => Effect.void,
     destroyAll: input.destroyAll ?? Effect.void,
+    isAuxiliary: () => Effect.succeed(false),
     syncAllAppearance: (sync) =>
       input.appearanceWindows === undefined
         ? sync(input.window, { titleBarOverlay: true })

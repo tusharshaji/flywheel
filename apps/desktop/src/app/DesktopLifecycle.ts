@@ -22,6 +22,7 @@ import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopState from "./DesktopState.ts";
+import { FLYWHEEL_MARKER_FILE, parseFlywheelDesktopMarker } from "./FlywheelMarker.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 
 export class DesktopLifecycleRelaunchError extends Schema.TaggedError<DesktopLifecycleRelaunchError>()(
@@ -317,9 +318,14 @@ export const make = DesktopLifecycle.of({
           const state = yield* DesktopState.DesktopState;
           if (environment.platform !== "darwin" && !(yield* Ref.get(state.quitting))) {
             if (Option.isSome(fs)) {
+              // A torn write or a transient read error still means the server holds the app open;
+              // only a missing marker lets it quit.
               const running = fs.value
-                .exists(environment.stateDir + "/flywheel.active")
-                .pipe(Effect.orElseSucceed(() => false));
+                .readFileString(`${environment.stateDir}/${FLYWHEEL_MARKER_FILE}`)
+                .pipe(
+                  Effect.map((text) => parseFlywheelDesktopMarker(text)?.keepAlive ?? true),
+                  Effect.catch((error) => Effect.succeed(error.reason._tag !== "NotFound")),
+                );
               while (yield* running) {
                 yield* Effect.sleep("5 seconds");
                 if (

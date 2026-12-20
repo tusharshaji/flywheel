@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { beforeEach, expect, vi } from "vite-plus/test";
 import { it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -11,7 +12,7 @@ const native = vi.hoisted(() => ({
   image: { isEmpty: vi.fn(() => false) },
   createFromDataURL: vi.fn(),
   webContents: { send: vi.fn() },
-  listeners: new Map<string, () => void>(),
+  listeners: new Map<string, (...args: unknown[]) => void>(),
 }));
 vi.mock("electron", () => ({
   app: {
@@ -27,6 +28,7 @@ vi.mock("electron", () => ({
 }));
 
 import * as ElectronApp from "../../electron/ElectronApp.ts";
+import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import { installNotificationBadge } from "./notificationBadge.ts";
 
@@ -45,6 +47,7 @@ beforeEach(() => {
 it.effect("validates IPC and clears on native focus, quit, and disposal", () =>
   Effect.gen(function* () {
     const handlers = new Map<string, DesktopIpc.DesktopIpcHandleListener>();
+    const widget = {};
     yield* Effect.scoped(
       Effect.gen(function* () {
         yield* installNotificationBadge();
@@ -62,7 +65,12 @@ it.effect("validates IPC and clears on native focus, quit, and disposal", () =>
         expect(native.setBadgeCount).not.toHaveBeenCalled();
         yield* Effect.promise(() => Promise.resolve(handler(event, badge)));
         expect(native.setBadgeCount).toHaveBeenLastCalledWith(2);
-        native.listeners.get("browser-window-focus")!();
+        native.getFocusedWindow.mockReturnValue(widget);
+        native.listeners.get("browser-window-focus")!({}, widget);
+        yield* Effect.promise(() => Promise.resolve(handler(event, badge)));
+        expect(native.setBadgeCount).toHaveBeenLastCalledWith(2);
+        expect(native.webContents.send).not.toHaveBeenCalled();
+        native.listeners.get("browser-window-focus")!({}, native);
         expect(native.setBadgeCount).toHaveBeenLastCalledWith(0);
         expect(native.webContents.send).toHaveBeenCalledWith("desktop:set-notification-badge");
         native.getFocusedWindow.mockReturnValue({});
@@ -80,6 +88,9 @@ it.effect("validates IPC and clears on native focus, quit, and disposal", () =>
       Effect.provideService(HostProcess.Platform, "linux"),
       Effect.provide([
         ElectronApp.layer,
+        Layer.mock(ElectronWindow.ElectronWindow, {
+          isAuxiliary: (window) => Effect.succeed(window === widget),
+        }),
         DesktopIpc.layerTest({
           handle: (channel, handler) => {
             handlers.set(channel, handler);

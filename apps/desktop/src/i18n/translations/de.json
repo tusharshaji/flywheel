@@ -1,4 +1,13 @@
 {
+  "c835b3de95099a41": "Flywheel ist fertig",
+  "35a26b10ab71b897": "Flywheel braucht dich",
+  "148f5c0e0b4611a7": "Wechsel des Leads bestätigen",
+  "d192ba15eaf290a4": "Abnahme bereit",
+  "6f92f9d74d0c6af8": "Flywheel öffnen",
+  "233b90d46c596b77": "Schwebendes Rad ausblenden",
+  "ebc2725517d644e0": "Schwebendes Rad anzeigen",
+  "2450e73f579ded90": "Alle Sitzungen pausieren",
+  "f45143020196595d": "Flywheel beenden",
   "ca665786ed96b24e": [
     "Ein anderer T3-Code-Server, etwa der Hintergrunddienst, verwendet dieses Datenverzeichnis, oder ein älterer Hintergrunddienst ist dafür eingerichtet. Stoppe diesen Server oder versuche `t3 update`. Wenn der ältere Launcher sich nicht aktualisieren kann, führe `t3 service uninstall` aus und installiere ihn optional mit `t3 service install` aus einer aktuellen CLI neu. Verwende `npx t3@latest`, wenn `t3` fehlt oder veraltet ist, und übergib jedem Befehl `",
     ["flag"],

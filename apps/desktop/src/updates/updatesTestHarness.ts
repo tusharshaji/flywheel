@@ -149,6 +149,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
     destroyAll: Effect.sync(() => {
       installSteps.push("destroyAll");
     }),
+    isAuxiliary: () => Effect.succeed(false),
     syncAllAppearance: () => Effect.void,
   } satisfies ElectronWindow.ElectronWindow["Service"]);
 
@@ -256,6 +257,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
           setLocalEnvironmentEnabled: () => Effect.die("unexpected local environment toggle"),
           setWslOnly: () => Effect.die("unexpected WSL-only toggle"),
           applyWslWindowsFallback: Effect.die("unexpected WSL Windows fallback"),
+          setFlywheelWidgetEnabled: () => Effect.die("unexpected Flywheel widget toggle"),
+          setFlywheelWidgetPosition: () => Effect.die("unexpected Flywheel widget move"),
           applyWslWindowsFallbackInMemory: Effect.die("unexpected WSL Windows fallback"),
         } satisfies DesktopAppSettings.DesktopAppSettings["Service"])
       : DesktopAppSettings.layer;

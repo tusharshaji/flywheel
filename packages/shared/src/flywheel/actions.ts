@@ -8,7 +8,12 @@ import {
   withStatus,
   type FlywheelRun,
 } from "./run.ts";
-import { decodeFlywheelConfig, sameLead } from "./flywheelModel.ts";
+import {
+  cadenceChangeNote,
+  decodeFlywheelConfig,
+  sameLead,
+  withoutCadenceChange,
+} from "./flywheelModel.ts";
 
 export function applyAction(run: FlywheelRun, action: FlywheelAction): FlywheelRun {
   switch (action.type) {
@@ -35,8 +40,23 @@ export function applyAction(run: FlywheelRun, action: FlywheelAction): FlywheelR
       return withPromptUpdate(run, action);
     case "discard":
       return withEvent({ ...run, pendingNote: null }, "Discarded your prompt update");
-    case "configure":
-      return { ...run, config: decodeFlywheelConfig(action.config) };
+    case "configure": {
+      const config = decodeFlywheelConfig(action.config);
+      const before = run.config?.ciLevel ?? "manual";
+      const autonomy = run.autonomy ?? config.autonomy;
+      // Consult sessions do not commit; the next Build iteration repeats the cadence anyway.
+      if (run.status === "ended" || autonomy === "consult" || before === config.ciLevel)
+        return { ...run, config };
+      // Keep only the latest cadence change so repeated edits send one line.
+      const earlier = withoutCadenceChange(run.pendingNote);
+      return {
+        ...run,
+        config,
+        pendingNote: [earlier, cadenceChangeNote({ ...config, autonomy })]
+          .filter(Boolean)
+          .join("\n"),
+      };
+    }
     case "accept":
       return acceptRun(
         run,

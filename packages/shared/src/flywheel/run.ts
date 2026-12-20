@@ -7,6 +7,7 @@ import type {
   RuntimeMode,
 } from "@t3tools/contracts";
 import type { CheckResult, FailureStreak } from "./flywheelChecks.ts";
+import { withoutCadenceChange } from "./flywheelModel.ts";
 import type {
   FlywheelAutonomy,
   FlywheelConfig,
@@ -29,6 +30,7 @@ export interface FlywheelRunDecision extends FlywheelDecision {
 }
 
 export interface FlywheelRun {
+  readonly schemaVersion?: 1;
   readonly summary?: import("@t3tools/contracts").FlywheelSummary;
   readonly config?: FlywheelConfig;
   readonly buildRuntimeMode?: RuntimeMode;
@@ -89,6 +91,9 @@ export interface FlywheelRun {
   readonly panelOpen: boolean;
   /** The run's section in the thread details panel is folded to its status row. */
   readonly detailsCollapsed?: boolean;
+  /** The checkpoint each finished iteration left, keyed by iteration number, for Revert. */
+  readonly iterationCheckpoints?: Readonly<Record<string, string>>;
+  readonly pendingRevert?: NonNullable<FlywheelSession["pendingRevert"]> | null;
 }
 
 const MAX_EVENTS = 200;
@@ -160,6 +165,7 @@ export function withAutonomy(
   if (current === autonomy) return run;
   const switched = {
     ...run,
+    ...(autonomy === "consult" ? { pendingNote: withoutCadenceChange(run.pendingNote) } : {}),
     awaitingAcceptance: false,
     statusDetail: run.awaitingAcceptance ? null : run.statusDetail,
     autonomy,
@@ -327,4 +333,68 @@ export function acceptRun(run: FlywheelRun, snapshot: FlywheelRun, approved: Rea
     "Accepted by you",
     criteria.map((item) => item.text).join("\n"),
   );
+}
+
+/** Steering stays on the prompt's run. A later user turn has its own prompt. */
+export function withIterationCheckpoint(
+  run: FlywheelRun,
+  runs: readonly {
+    readonly ordinal: number;
+    readonly status: string;
+    readonly userMessageId: string;
+    readonly checkpointId: string | null;
+  }[],
+): FlywheelRun {
+  const prompt =
+    run.iteration > 1
+      ? `flywheel:${run.threadId}:${run.startedAt}:${run.iteration}`
+      : run.startMessageId;
+  let last: (typeof runs)[number] | undefined;
+  for (const candidate of runs) {
+    if (
+      candidate.userMessageId !== prompt ||
+      candidate.status === "rolled_back" ||
+      candidate.checkpointId === null
+    )
+      continue;
+    if (!last || candidate.ordinal > last.ordinal) last = candidate;
+  }
+  const checkpointId = last?.checkpointId;
+  const key = String(run.iteration);
+  if (!checkpointId || run.iterationCheckpoints?.[key] === checkpointId) return run;
+  return { ...run, iterationCheckpoints: { ...run.iterationCheckpoints, [key]: checkpointId } };
+}
+
+export function withPendingRevert(
+  run: FlywheelRun,
+  pendingRevert: NonNullable<FlywheelRun["pendingRevert"]>,
+): FlywheelRun {
+  const title = `Reverting to iteration ${pendingRevert.iteration}`;
+  return withEvent(
+    {
+      ...(run.status === "ended" ? run : withStatus(run, "paused")),
+      statusDetail: title,
+      pendingRevert,
+      pendingSwitch: null,
+      handoffTo: null,
+      awaitingAcceptance: false,
+      resumeRequested: false,
+    },
+    title,
+  );
+}
+
+export function withRevertResult(run: FlywheelRun, error: string | null): FlywheelRun {
+  if (!run.pendingRevert) return run;
+  const { iteration } = run.pendingRevert;
+  const title =
+    error === null
+      ? `Reverted to iteration ${iteration}`
+      : `Revert to iteration ${iteration} failed: ${error}`;
+  const settled = { ...run, pendingRevert: null, statusDetail: title };
+  if (error !== null) return withEvent(settled, title);
+  const iterationCheckpoints = Object.fromEntries(
+    Object.entries(run.iterationCheckpoints ?? {}).filter(([key]) => Number(key) <= iteration),
+  );
+  return withEvent({ ...settled, iterationCheckpoints }, title);
 }

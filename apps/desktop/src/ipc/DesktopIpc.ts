@@ -6,6 +6,8 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as FlywheelOverlayWindow from "../window/FlywheelOverlayWindow.ts";
+import * as IpcChannels from "./channels.ts";
 
 export interface DesktopIpcInvokeEvent {
   readonly sender: { readonly id: number };
@@ -16,7 +18,10 @@ export interface DesktopIpcSyncEvent extends DesktopIpcInvokeEvent {
   returnValue: unknown;
 }
 
-export type DesktopIpcSenderGuard = (event: DesktopIpcInvokeEvent) => Effect.Effect<boolean>;
+export type DesktopIpcSenderGuard = (
+  event: DesktopIpcInvokeEvent,
+  channel: string,
+) => Effect.Effect<boolean>;
 
 export type DesktopIpcHandleListener = (
   event: DesktopIpcInvokeEvent,
@@ -118,7 +123,7 @@ export const make = (
               runPromise(
                 Effect.gen(function* () {
                   yield* Effect.annotateCurrentSpan({ channel });
-                  if (!(yield* isTrustedSender(event))) {
+                  if (!(yield* isTrustedSender(event, channel))) {
                     return yield* new DesktopIpcUntrustedSenderError({ channel });
                   }
                   return yield* handler(raw, event);
@@ -155,7 +160,7 @@ export const make = (
               event.returnValue = runSync(
                 Effect.gen(function* () {
                   // Throwing here would surface as an uncaught main-process exception.
-                  if (!(yield* isTrustedSender(event))) {
+                  if (!(yield* isTrustedSender(event, channel))) {
                     yield* Effect.logWarning("Rejected sync IPC from an untrusted sender.");
                     return undefined;
                   }
@@ -182,19 +187,35 @@ export const make = (
     }),
   });
 
+const widgetChannels = new Set<string>([
+  IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL,
+  IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL,
+  IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL,
+  IpcChannels.GET_HOST_ENVIRONMENT_ID_CHANNEL,
+  IpcChannels.GET_PREFERRED_SYSTEM_LANGUAGES_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_SET_ENABLED_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_PLACE_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_SET_EXPANDED_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_MOVE_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_END_DRAG_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_OPEN_THREAD_CHANNEL,
+  IpcChannels.FLYWHEEL_WIDGET_OPEN_APP_CHANNEL,
+]);
+
 export const layer = (ipcMain: DesktopIpcMain) =>
   Layer.effect(
     DesktopIpc,
     Effect.gen(function* () {
       const electronWindow = yield* ElectronWindow.ElectronWindow;
-      return make(ipcMain, (event) =>
-        Effect.map(
-          electronWindow.main,
-          (main) =>
-            Option.isSome(main) &&
-            main.value.webContents.id === event.sender.id &&
-            main.value.webContents.mainFrame === event.senderFrame,
-        ),
+      const overlay = yield* FlywheelOverlayWindow.FlywheelOverlayWindow;
+      return make(ipcMain, (event, channel) =>
+        Effect.gen(function* () {
+          const matches = (window: Electron.BrowserWindow) =>
+            window.webContents.id === event.sender.id &&
+            window.webContents.mainFrame === event.senderFrame;
+          if (Option.exists(yield* electronWindow.main, matches)) return true;
+          return widgetChannels.has(channel) && Option.exists(yield* overlay.window, matches);
+        }),
       );
     }),
   );

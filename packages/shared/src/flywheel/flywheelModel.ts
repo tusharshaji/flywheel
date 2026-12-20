@@ -100,6 +100,15 @@ export function flywheelTurnModes(mode: FlywheelAutonomy, buildMode: RuntimeMode
     : ({ interactionMode: "default", runtimeMode: buildMode } as const);
 }
 
+/** When the lead commits in Build mode; "manual" leaves commits to the user. */
+export type FlywheelCiLevel = "manual" | "endOfRun" | "milestones" | "everyIteration";
+export const FLYWHEEL_CI_LEVELS: readonly FlywheelCiLevel[] = [
+  "manual",
+  "endOfRun",
+  "milestones",
+  "everyIteration",
+];
+
 export type FlywheelReserveAction = "switch" | "ask" | "pause";
 
 export interface FlywheelReserves {
@@ -166,6 +175,7 @@ export interface FlywheelConfig {
   readonly autoResume?: boolean;
   /** Steer independent reviews onto a different provider than the one that wrote the changes. */
   readonly crossProviderReview?: boolean;
+  readonly ciLevel?: FlywheelCiLevel;
 }
 
 const BUILT_IN_ROLES: readonly FlywheelRole[] = [
@@ -222,9 +232,11 @@ export const DEFAULT_FLYWHEEL_CONFIG: Required<FlywheelConfig> = {
   tierOverrides: {},
   autoResume: true,
   crossProviderReview: true,
+  ciLevel: "manual",
 };
 
 const ROUTING_VALUES = new Set<string>(["prefer", "normal", "fallback", "off"]);
+const CI_LEVELS = new Set<string>(FLYWHEEL_CI_LEVELS);
 
 // Decoding: stored config is untrusted, so every field falls back to its default.
 
@@ -366,7 +378,12 @@ export function decodeFlywheelConfig(value: unknown): Required<FlywheelConfig> {
     tierOverrides: decodeTierOverrides(value.tierOverrides),
     autoResume: value.autoResume !== false,
     crossProviderReview: value.crossProviderReview !== false,
+    ciLevel: decodeCiLevel(value.ciLevel),
   };
+}
+
+function decodeCiLevel(value: unknown): FlywheelCiLevel {
+  return typeof value === "string" && CI_LEVELS.has(value) ? (value as FlywheelCiLevel) : "manual";
 }
 
 function decodeTierOverrides(value: unknown): NonNullable<FlywheelConfig["tierOverrides"]> {
@@ -380,6 +397,102 @@ function decodeTierOverrides(value: unknown): NonNullable<FlywheelConfig["tierOv
     if (model || effort) result[strength] = { model, effort };
   }
   return result;
+}
+
+export interface FlywheelPresetSettings {
+  readonly duration: FlywheelDuration;
+  readonly maxIterations: number;
+  readonly autonomy: FlywheelAutonomy;
+  readonly ciLevel: FlywheelCiLevel;
+  readonly balanceUsage?: boolean;
+}
+
+export interface FlywheelPreset {
+  readonly id: string;
+  readonly name: string;
+  readonly builtIn: boolean;
+  readonly settings: FlywheelPresetSettings;
+}
+
+export const BUILT_IN_FLYWHEEL_PRESETS: readonly FlywheelPreset[] = [
+  {
+    id: "feature",
+    name: "Feature",
+    builtIn: true,
+    settings: {
+      duration: { kind: "untilFinished" },
+      maxIterations: 12,
+      autonomy: "build",
+      ciLevel: "milestones",
+    },
+  },
+  {
+    id: "quickFix",
+    name: "Quick fix",
+    builtIn: true,
+    settings: {
+      duration: { kind: "untilFinished" },
+      maxIterations: 5,
+      autonomy: "build",
+      ciLevel: "endOfRun",
+    },
+  },
+  {
+    id: "overnight",
+    name: "Overnight",
+    builtIn: true,
+    settings: {
+      duration: { kind: "minutes", minutes: 240 },
+      maxIterations: 0,
+      autonomy: "build",
+      ciLevel: "milestones",
+      balanceUsage: true,
+    },
+  },
+  {
+    id: "audit",
+    name: "Audit",
+    builtIn: true,
+    settings: {
+      duration: { kind: "untilFinished" },
+      maxIterations: 6,
+      autonomy: "consult",
+      ciLevel: "manual",
+    },
+  },
+];
+
+export function applyFlywheelPreset<Config extends FlywheelConfig>(
+  config: Config,
+  preset: FlywheelPreset,
+): Config {
+  const { duration, maxIterations, autonomy, ciLevel, balanceUsage } = preset.settings;
+  return {
+    ...config,
+    duration,
+    maxIterations,
+    autonomy,
+    ciLevel,
+    ...(balanceUsage === undefined ? {} : { balanceUsage }),
+  };
+}
+
+/** A custom preset; saving under an existing name replaces that preset, since the id follows it. */
+export function presetFromConfig(name: string, config: FlywheelConfig): FlywheelPreset {
+  const trimmed = name.trim();
+  const slug = trimmed.toLowerCase().replace(/\s+/g, "-");
+  return {
+    id: `custom:${slug}`,
+    name: trimmed,
+    builtIn: false,
+    settings: {
+      duration: config.duration,
+      maxIterations: config.maxIterations,
+      autonomy: config.autonomy,
+      ciLevel: config.ciLevel ?? "manual",
+      balanceUsage: config.balanceUsage,
+    },
+  };
 }
 
 /** Keyword heuristics, ordered so specific intents (debugging, writing) beat broad ones. */
@@ -730,6 +843,50 @@ const BUILD_MODE_LINE =
 const CONSULT_MODE_LINE =
   "Mode: Consult (READ-ONLY). Do NOT create, edit, move or delete any file, and do not run commands that change the project, its git state or the machine (no installs, writes, formatters, migrations or commits). Reading files and running read-only commands is fine. Propose every change as a diff or exact steps the user can apply. This overrides any request in the objective to make the change yourself.";
 
+const CI_CADENCE: Record<Exclude<FlywheelCiLevel, "manual">, string> = {
+  endOfRun:
+    "make one clean commit at the end of the session, only after verification passes; do not commit along the way.",
+  milestones: "commit each coherent feature or fix once its checks pass.",
+  everyIteration:
+    "commit at the end of every iteration whose changes pass checks, as small atomic commits.",
+};
+const CI_REMINDER: Record<Exclude<FlywheelCiLevel, "manual">, string> = {
+  endOfRun: "one clean commit at the end, only after verification passes.",
+  milestones: "commit each finished feature or fix once its checks pass.",
+  everyIteration: "commit this iteration's changes once they pass checks.",
+};
+
+/** The Build-mode commit rule, or null when commits are left to the user. */
+export function commitCadenceLine(config: FlywheelConfig): string | null {
+  const level = config.ciLevel ?? "manual";
+  if (level === "manual" || config.autonomy === "consult") return null;
+  const branches = config.branchPerSubagent && config.subagents.mode !== "none";
+  const merge =
+    level === "milestones" && branches ? " Merge each reviewed PR once it is ready." : "";
+  const push = branches
+    ? "Push only through the branch and pull request workflow."
+    : "Never push unless the user asked you to.";
+  return `Commits: ${CI_CADENCE[level]}${merge} ${push}`;
+}
+
+const CADENCE_CHANGE_PREFIX =
+  "The user changed the commit cadence. This replaces any earlier Commits line:";
+
+export function withoutCadenceChange(note: string | null | undefined) {
+  if (!note?.includes(CADENCE_CHANGE_PREFIX)) return note || null;
+  return (
+    note
+      .split("\n")
+      .filter((line) => !line.startsWith(CADENCE_CHANGE_PREFIX))
+      .join("\n") || null
+  );
+}
+
+/** Tells the lead the user changed the commit cadence mid-run. */
+export function cadenceChangeNote(config: FlywheelConfig) {
+  return `${CADENCE_CHANGE_PREFIX} ${commitCadenceLine(config) ?? "Commits: leave committing to the user; do not commit unless they ask."}`;
+}
+
 /** Tells the lead the user switched the session between Build and Consult mid-run. */
 export function modeChangeNote(autonomy: FlywheelAutonomy) {
   return autonomy === "consult"
@@ -857,6 +1014,7 @@ export function buildFlywheelContract(input: {
     `Time: ${duration}${iterations}`,
     input.tasks.length && !defaultFocus ? `Focus areas: ${input.tasks.join(", ")}.` : "",
     buildTeamBrief({ config, roles: input.roles, models: input.models ?? null }),
+    commitCadenceLine(config) ?? "",
     consult
       ? `Work in iterations: investigate, then propose changes as diffs or exact steps for the user to apply, ${reviews ? "get an independent review of the proposal, then refine it" : "then check and refine the proposal"}. Each iteration must have a purpose you can state.`
       : `Work in iterations: plan, implement, test, ${reviews ? "get an independent review, then fix what it found" : "then fix what you find"}. Each iteration must have a purpose you can state.`,
@@ -873,7 +1031,9 @@ export function buildContinuationPrompt(input: {
   readonly remainingMinutes: number | null;
   readonly note: string | null;
   readonly consult?: boolean;
+  readonly ciLevel?: FlywheelCiLevel;
 }) {
+  const ci = input.ciLevel ?? "manual";
   const time =
     input.remainingMinutes === null
       ? "No time limit: continue until the objective is done and verified."
@@ -883,8 +1043,10 @@ export function buildContinuationPrompt(input: {
     `Flywheel iteration ${input.iteration}. ${time}`,
     input.consult
       ? "Consult mode is still on: read-only. Propose changes as diffs or steps; do not edit files."
-      : "",
-    input.note ?? "",
+      : ci === "manual"
+        ? ""
+        : `Commit cadence: ${CI_REMINDER[ci]}`,
+    input.consult ? withoutCadenceChange(input.note) : input.note,
     "Check on any delegated tasks first, then pick the most valuable next step. Keep logging Decision/Why lines and end with your FLYWHEEL status line.",
     "</flywheel-iteration>",
   ]

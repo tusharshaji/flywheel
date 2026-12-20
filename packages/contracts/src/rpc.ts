@@ -49,7 +49,13 @@ import {
   ChatGptHandoffState,
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
-import { FlywheelMutation, FlywheelSession, FlywheelError } from "./flywheel.ts";
+import {
+  FlywheelMutation,
+  FlywheelSession,
+  FlywheelError,
+  FlywheelPreferences,
+  FlywheelPreferencesSetInput,
+} from "./flywheel.ts";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
@@ -717,6 +723,9 @@ export const WS_METHODS = {
 
   flywheelSubscribe: "flywheel.subscribe",
   flywheelMutate: "flywheel.mutate",
+  flywheelPreferencesGet: "flywheel.preferences.get",
+  flywheelPreferencesSet: "flywheel.preferences.set",
+  flywheelPreferencesSubscribe: "flywheel.preferences.subscribe",
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
@@ -2666,7 +2675,29 @@ const WsFlywheelMutateRpc = Rpc.make(WS_METHODS.flywheelMutate, {
   success: Schema.NullOr(FlywheelSession),
   error: Schema.Union([FlywheelError, EnvironmentAuthorizationError]),
 });
-export const FlywheelRpcGroup = RpcGroup.make(WsFlywheelSubscribeRpc, WsFlywheelMutateRpc);
+const WsFlywheelPreferencesGetRpc = Rpc.make(WS_METHODS.flywheelPreferencesGet, {
+  payload: Schema.Struct({}),
+  success: Schema.NullOr(FlywheelPreferences),
+  error: Schema.Union([FlywheelError, EnvironmentAuthorizationError]),
+});
+const WsFlywheelPreferencesSetRpc = Rpc.make(WS_METHODS.flywheelPreferencesSet, {
+  payload: FlywheelPreferencesSetInput,
+  success: FlywheelPreferences,
+  error: Schema.Union([FlywheelError, EnvironmentAuthorizationError]),
+});
+const WsFlywheelPreferencesSubscribeRpc = Rpc.make(WS_METHODS.flywheelPreferencesSubscribe, {
+  payload: Schema.Struct({}),
+  success: Schema.NullOr(FlywheelPreferences),
+  error: Schema.Union([FlywheelError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+export const FlywheelRpcGroup = RpcGroup.make(
+  WsFlywheelSubscribeRpc,
+  WsFlywheelMutateRpc,
+  WsFlywheelPreferencesGetRpc,
+  WsFlywheelPreferencesSetRpc,
+  WsFlywheelPreferencesSubscribeRpc,
+);
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2887,6 +2918,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsDeleteDefinitionRpc,
   WsFlywheelSubscribeRpc,
   WsFlywheelMutateRpc,
+  WsFlywheelPreferencesGetRpc,
+  WsFlywheelPreferencesSetRpc,
+  WsFlywheelPreferencesSubscribeRpc,
   WsScheduledTasksSubscribeRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,

@@ -1095,6 +1095,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("Confirmations"), "ask before delete stop process shell console history"],
   },
   {
+    id: "flywheel-widget",
+    title: msg("Floating Flywheel widget"),
+    to: "/settings/general",
+    searchTerms: [msg("wheel overlay always on top tray sessions desktop hide show")],
+    desktopOnly: true,
+  },
+  {
     id: "quit-confirmation",
     title: msg("Quit shortcut"),
     to: "/settings/general",
@@ -1285,6 +1292,12 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Tiers"),
     to: "/settings/routing",
     searchTerms: [msg("light standard strong model reasoning effort")],
+  },
+  {
+    id: "routing-commit-cadence",
+    title: msg("Commit cadence"),
+    to: "/settings/routing",
+    searchTerms: [msg("flywheel commits ci git manual end of run milestones every iteration")],
   },
   {
     id: "routing-reserves",

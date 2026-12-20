@@ -9,8 +9,6 @@ import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { getAppModelOptionsForInstance, type AppModelOption } from "../../modelSelection";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../../providerInstances";
 
-export const ROUTING_PERCENT_LIMITS = { reserve: 90, spend: 100 } as const;
-
 /** Providers the user can route to: enabled and reachable. Nothing else is offered or listed. */
 export function connectedEntries(providers: Parameters<typeof deriveProviderInstanceEntries>[0]) {
   return deriveProviderInstanceEntries(providers).filter(
@@ -63,12 +61,6 @@ export function withProviderRouting(
     providerRouting:
       routing === "normal" ? providerRouting : { ...providerRouting, [instanceId]: routing },
   };
-}
-
-export function clampPercent(value: number | null, max: number) {
-  return value === null || !Number.isFinite(value)
-    ? 0
-    : Math.min(max, Math.max(0, Math.round(value)));
 }
 
 export function moveItem<T>(items: readonly T[], index: number, offset: -1 | 1): readonly T[] {

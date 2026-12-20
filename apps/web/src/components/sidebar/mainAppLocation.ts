@@ -1,5 +1,6 @@
 import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 
+import { FLYWHEEL_WIDGET_PATH } from "../../flywheel/widget/widgetPage";
 import { GUEST_PAGE_PATH } from "../../guestPage";
 import { withoutAssistantCitationHash } from "../../lib/assistantCitationNavigation";
 import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../../threadRoutes";
@@ -29,6 +30,7 @@ const SHELL_LESS_PATHS = new Set([
   "/connect-agent",
   "/approve-agent",
   GUEST_PAGE_PATH,
+  FLYWHEEL_WIDGET_PATH,
 ]);
 
 export function isShellLessPage(pathname: string) {

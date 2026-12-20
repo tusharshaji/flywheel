@@ -33,8 +33,15 @@ const CustomFrontend = Schema.Union([
 ]);
 export type CustomFrontend = typeof CustomFrontend.Type;
 
+export interface DesktopWidgetPosition {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface DesktopSettings {
   readonly customFrontend: CustomFrontend | null;
+  readonly flywheelWidgetEnabled: boolean;
+  readonly flywheelWidgetPosition: DesktopWidgetPosition | null;
   readonly localEnvironmentEnabled: boolean;
   readonly linuxPasswordStore: LinuxPasswordStorePreference;
   readonly mainWindowBounds: DesktopWindowBounds | null;
@@ -77,6 +84,8 @@ export const DEFAULT_MAIN_WINDOW_SIZE = {
 
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   customFrontend: null,
+  flywheelWidgetEnabled: true,
+  flywheelWidgetPosition: null,
   localEnvironmentEnabled: true,
   linuxPasswordStore: DEFAULT_LINUX_PASSWORD_STORE,
   mainWindowBounds: null,
@@ -103,8 +112,12 @@ const DesktopWindowBoundsDocument = Schema.Struct({
 const optionalReadableKey = <S extends Schema.Top>(schema: S) =>
   Schema.optionalKey(schema.pipe(Schema.catchDecoding(() => Effect.succeedNone)));
 
+const DesktopWidgetPositionDocument = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
+
 const DesktopSettingsDocument = Schema.Struct({
   customFrontend: optionalReadableKey(CustomFrontend),
+  flywheelWidgetEnabled: optionalReadableKey(Schema.Boolean),
+  flywheelWidgetPosition: optionalReadableKey(Schema.NullOr(DesktopWidgetPositionDocument)),
   localEnvironmentEnabled: optionalReadableKey(Schema.Boolean),
   linuxPasswordStore: optionalReadableKey(Schema.Unknown),
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
@@ -167,6 +180,12 @@ export class DesktopAppSettings extends Context.Service<
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setLocalEnvironmentEnabled: (
       enabled: boolean,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setFlywheelWidgetEnabled: (
+      enabled: boolean,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setFlywheelWidgetPosition: (
+      position: DesktopWidgetPosition,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setMainWindowBounds: (
       bounds: DesktopWindowBounds,
@@ -238,6 +257,13 @@ function normalizeDesktopSettingsDocument(
 
   return {
     customFrontend: parsed.customFrontend ?? null,
+    flywheelWidgetEnabled: parsed.flywheelWidgetEnabled !== false,
+    flywheelWidgetPosition: parsed.flywheelWidgetPosition
+      ? {
+          x: Math.round(parsed.flywheelWidgetPosition.x),
+          y: Math.round(parsed.flywheelWidgetPosition.y),
+        }
+      : null,
     localEnvironmentEnabled: parsed.localEnvironmentEnabled !== false,
     linuxPasswordStore: normalizeLinuxPasswordStorePreference(parsed.linuxPasswordStore),
     mainWindowBounds,
@@ -263,6 +289,12 @@ function toDesktopSettingsDocument(
   const document: Mutable<DesktopSettingsDocument> = {};
 
   if (settings.customFrontend) document.customFrontend = settings.customFrontend;
+  if (settings.flywheelWidgetEnabled !== defaults.flywheelWidgetEnabled) {
+    document.flywheelWidgetEnabled = settings.flywheelWidgetEnabled;
+  }
+  if (settings.flywheelWidgetPosition !== null) {
+    document.flywheelWidgetPosition = settings.flywheelWidgetPosition;
+  }
   if (settings.localEnvironmentEnabled !== defaults.localEnvironmentEnabled) {
     document.localEnvironmentEnabled = settings.localEnvironmentEnabled;
   }
@@ -396,6 +428,22 @@ function setLocalEnvironmentEnabled(settings: DesktopSettings, enabled: boolean)
   return settings.localEnvironmentEnabled === enabled
     ? settings
     : { ...settings, localEnvironmentEnabled: enabled };
+}
+
+function setFlywheelWidgetEnabled(settings: DesktopSettings, enabled: boolean): DesktopSettings {
+  return settings.flywheelWidgetEnabled === enabled
+    ? settings
+    : { ...settings, flywheelWidgetEnabled: enabled };
+}
+
+function setFlywheelWidgetPosition(
+  settings: DesktopSettings,
+  position: DesktopWidgetPosition,
+): DesktopSettings {
+  const current = settings.flywheelWidgetPosition;
+  return current?.x === position.x && current.y === position.y
+    ? settings
+    : { ...settings, flywheelWidgetPosition: { x: position.x, y: position.y } };
 }
 
 function applyWslWindowsFallback(settings: DesktopSettings): DesktopSettings {
@@ -618,6 +666,20 @@ export const make = Effect.gen(function* () {
         return yield* persist((settings) => setLocalEnvironmentEnabled(settings, enabled));
       },
     ),
+    setFlywheelWidgetEnabled: Effect.fn("desktop.settings.setFlywheelWidgetEnabled")(
+      function* (enabled) {
+        yield* Effect.annotateCurrentSpan({ enabled });
+
+        return yield* persist((settings) => setFlywheelWidgetEnabled(settings, enabled));
+      },
+    ),
+    setFlywheelWidgetPosition: Effect.fn("desktop.settings.setFlywheelWidgetPosition")(
+      function* (position) {
+        yield* Effect.annotateCurrentSpan({ x: position.x, y: position.y });
+
+        return yield* persist((settings) => setFlywheelWidgetPosition(settings, position));
+      },
+    ),
     applyWslWindowsFallback: persist(applyWslWindowsFallback).pipe(
       Effect.withSpan("desktop.settings.applyWslWindowsFallback"),
     ),
@@ -682,6 +744,16 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         setLocalEnvironmentEnabled: Effect.fn("DesktopAppSettings.setLocalEnvironmentEnabled")(
           function (enabled) {
             return update((settings) => setLocalEnvironmentEnabled(settings, enabled));
+          },
+        ),
+        setFlywheelWidgetEnabled: Effect.fn("DesktopAppSettings.setFlywheelWidgetEnabled")(
+          function (enabled) {
+            return update((settings) => setFlywheelWidgetEnabled(settings, enabled));
+          },
+        ),
+        setFlywheelWidgetPosition: Effect.fn("DesktopAppSettings.setFlywheelWidgetPosition")(
+          function (position) {
+            return update((settings) => setFlywheelWidgetPosition(settings, position));
           },
         ),
         applyWslWindowsFallback: update(applyWslWindowsFallback),

@@ -1,4 +1,13 @@
 {
+  "c835b3de95099a41": "Flywheel finished",
+  "35a26b10ab71b897": "Flywheel needs you",
+  "148f5c0e0b4611a7": "Approve lead switch",
+  "d192ba15eaf290a4": "Acceptance ready",
+  "6f92f9d74d0c6af8": "Open Flywheel",
+  "233b90d46c596b77": "Hide floating wheel",
+  "ebc2725517d644e0": "Show floating wheel",
+  "2450e73f579ded90": "Pause all sessions",
+  "f45143020196595d": "Quit Flywheel",
   "ca665786ed96b24e": [
     "Another Flywheel server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
     ["flag"],

@@ -1134,6 +1134,32 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+/** Where the floating Flywheel wheel sits inside its expanded window, and so where the card opens. */
+export interface DesktopFlywheelWidgetPlacement {
+  readonly horizontal: "left" | "right";
+  readonly vertical: "top" | "bottom";
+  /** Distance from the anchored corner, nonzero only when a small display clamps the window. */
+  readonly offsetX: number;
+  readonly offsetY: number;
+}
+
+export interface DesktopFlywheelWidgetBridge {
+  getEnabled: () => Promise<boolean>;
+  setEnabled: (enabled: boolean) => Promise<void>;
+  /** Asks the main app's renderer, or the wheel's, to pause every running session it can see. */
+  onPauseAll: (listener: () => void) => () => void;
+  /** The rest answer only the wheel's own window. */
+  place: () => Promise<DesktopFlywheelWidgetPlacement>;
+  onPlacementChanged: (listener: (placement: DesktopFlywheelWidgetPlacement) => void) => () => void;
+  setExpanded: (expanded: boolean) => Promise<void>;
+  moveTo: (position: { readonly x: number; readonly y: number }) => Promise<void>;
+  endDrag: () => Promise<void>;
+  openThread: (environmentId: string, threadId: string) => Promise<void>;
+  openApp: () => Promise<void>;
+  /** The last session ended; the wheel shows its check before the desktop closes it. */
+  onCompleted: (listener: () => void) => () => void;
+}
+
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
@@ -1292,6 +1318,8 @@ export interface DesktopBridge {
     setReady: (ready: boolean) => Promise<void>;
     onOpen: (listener: (url: string) => void) => () => void;
   };
+  /** The floating Flywheel wheel; absent in older desktop builds. */
+  flywheelWidget?: DesktopFlywheelWidgetBridge;
   appActivation: {
     setReady: (ready: boolean) => Promise<void>;
     complete: (response: DesktopAppActivationResponse) => Promise<void>;

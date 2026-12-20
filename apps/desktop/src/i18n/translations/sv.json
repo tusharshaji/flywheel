@@ -1,4 +1,13 @@
 {
+  "c835b3de95099a41": "Flywheel är klar",
+  "35a26b10ab71b897": "Flywheel behöver dig",
+  "148f5c0e0b4611a7": "Godkänn byte av huvudmodell",
+  "d192ba15eaf290a4": "Redo för godkännande",
+  "6f92f9d74d0c6af8": "Öppna Flywheel",
+  "233b90d46c596b77": "Dölj flytande hjul",
+  "ebc2725517d644e0": "Visa flytande hjul",
+  "2450e73f579ded90": "Pausa alla sessioner",
+  "f45143020196595d": "Avsluta Flywheel",
   "ca665786ed96b24e": [
     "En annan Flywheel-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `",
     ["flag"],

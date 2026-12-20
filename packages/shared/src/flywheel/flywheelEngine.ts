@@ -200,9 +200,14 @@ export function advanceFlywheel(
       : (runs.find((candidate) => candidate.id === latest.runId)?.status ?? null);
   // The turn that carried the latest Flywheel prompt stopped without a reply (a cancel or restart).
   const promptRunStatus = latest !== undefined ? null : (promptRun?.status ?? null);
-  if (run.status !== "running" || flywheelQueued) return { run, turn: undefined };
+  const update = (fn: () => FlywheelRun, outcome?: "finished" | "stopped") => ({
+    run: fn(),
+    turn: undefined,
+    verify: undefined,
+    outcome,
+  });
+  if (run.status !== "running" || flywheelQueued) return update(() => run);
   const live = run;
-  const update = (fn: () => FlywheelRun) => ({ run: fn(), turn: undefined });
   if (interruptedByUser && !live.resumeRequested) {
     const detail = "Paused after your message. Resume when you want the lead to continue.";
     return update(() =>
@@ -221,7 +226,7 @@ export function advanceFlywheel(
     !live.resumeRequested &&
     isUnfinished(acting ? latestRunStatus : promptRunStatus);
   if (!acting && !live.resumeRequested && !stopped && !limited && !reserveStop)
-    return { run, turn: undefined };
+    return update(() => run);
   const config = live.config ?? DEFAULT_FLYWHEEL_CONFIG;
   const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
   const limitedProviders = Object.fromEntries(
@@ -293,9 +298,11 @@ export function advanceFlywheel(
   if (limited) next = withEvent(next, "Lead reached a usage limit", label(live.lead));
   const timeUp = live.deadlineAt !== null && now >= live.deadlineAt;
   const capped = live.maxIterations > 0 && live.iteration >= live.maxIterations;
-  const end = (reason: string) =>
-    update(() =>
-      withEvent(withStatus({ ...next, statusDetail: reason }, "ended"), "Session ended", reason),
+  const end = (reason: string, outcome: "finished" | "stopped") =>
+    update(
+      () =>
+        withEvent(withStatus({ ...next, statusDetail: reason }, "ended"), "Session ended", reason),
+      outcome,
     );
 
   if (status?.status === "blocked") {
@@ -327,7 +334,7 @@ export function advanceFlywheel(
     status?.status === "complete" &&
     live.autonomy !== "consult" &&
     config.verificationCommand?.trim();
-  if (verify && !gate) return { run, turn: undefined, verify };
+  if (verify && !gate) return { ...update(() => run), verify };
   const rejected = verify && gate && !gate.passed;
   if (verify && gate) {
     const gateFailures = gate.passed ? 0 : (live.gateFailures ?? 0) + 1;
@@ -377,14 +384,17 @@ export function advanceFlywheel(
     );
   }
   if (finished && status?.status === "exhausted")
-    return end("The lead found no further meaningful work.");
+    return end("The lead found no further meaningful work.", "finished");
   if (finished && status?.status === "complete" && (live.deadlineAt === null || timeUp || capped)) {
     const review = requestAcceptance(next);
     if (review !== next) return update(() => review);
-    return end("The lead reported completion. Review the results before relying on them.");
+    return end(
+      "The lead reported completion. Review the results before relying on them.",
+      "finished",
+    );
   }
-  if (timeUp) return end("Time limit reached.");
-  if (capped) return end(`Reached ${pluralize(live.maxIterations, "iteration")}.`);
+  if (timeUp) return end("Time limit reached.", "finished");
+  if (capped) return end(`Reached ${pluralize(live.maxIterations, "iteration")}.`, "finished");
 
   if (missingStatuses >= 2 || repeatedFailures >= 4) {
     const reason =
@@ -735,6 +745,7 @@ export function advanceFlywheel(
 
   return {
     run: next,
+    verify: undefined,
     turn: {
       commandId: CommandId.make(sendKey),
       threadId: live.threadId,
@@ -746,6 +757,7 @@ export function advanceFlywheel(
           remainingMinutes,
           note,
           consult: live.autonomy === "consult",
+          ciLevel: config.ciLevel ?? "manual",
         }),
         attachments: [],
       },

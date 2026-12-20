@@ -1,4 +1,13 @@
 {
+  "c835b3de95099a41": "Flywheel terminou",
+  "35a26b10ab71b897": "Flywheel precisa de você",
+  "148f5c0e0b4611a7": "Aprovar troca do modelo principal",
+  "d192ba15eaf290a4": "Pronto para aceite",
+  "6f92f9d74d0c6af8": "Abrir Flywheel",
+  "233b90d46c596b77": "Ocultar roda flutuante",
+  "ebc2725517d644e0": "Mostrar roda flutuante",
+  "2450e73f579ded90": "Pausar todas as sessões",
+  "f45143020196595d": "Sair do Flywheel",
   "ca665786ed96b24e": [
     "Outro servidor do Flywheel, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `",
     ["flag"],

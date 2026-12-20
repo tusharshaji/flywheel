@@ -84,8 +84,15 @@ jobs:
           }
           if command gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" upload/* --clobber
+            mac_asset="$(command gh release view "$TAG" --json assets --jq '.assets[] | select(.name == "Flywheel-macOS-arm64.dmg") | .name')"
+            if [[ -n "$mac_asset" ]]; then
+              gh release download "$TAG" --pattern "$mac_asset" --dir upload
+            fi
+            (cd upload && sha256sum -- *.exe ${mac_asset:+"$mac_asset"} > SHA256SUMS.txt)
+            gh release upload "$TAG" upload/SHA256SUMS.txt --clobber
             exit 0
           fi
+          (cd upload && sha256sum -- *.exe > SHA256SUMS.txt)
           raw="https://raw.githubusercontent.com/${GH_REPO}/main/scripts"
           cat > notes.md <<EOF
           ## Install
@@ -131,5 +138,8 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$TAG" upload/Flywheel-macOS-arm64.dmg --clobber
+          gh release download "$TAG" --pattern '*.exe' --pattern Flywheel-macOS-arm64.dmg --dir checksums
+          (cd checksums && sha256sum -- *.exe Flywheel-macOS-arm64.dmg > SHA256SUMS.txt)
+          gh release upload "$TAG" checksums/SHA256SUMS.txt --clobber
           gh release view "$TAG" --json body -q .body | grep -v '^> The macOS build is not in this release yet' > notes.md || true
           gh release edit "$TAG" --notes-file notes.md

@@ -1,0 +1,8 @@
+/* The wheel's window is transparent; the theme writes inline backgrounds onto html and body. */
+html.flywheel-widget,
+html.flywheel-widget body,
+html.flywheel-widget #root {
+  background: transparent !important;
+  min-height: 0;
+  padding: 0;
+}
