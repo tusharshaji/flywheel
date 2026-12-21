@@ -100,6 +100,7 @@ import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
+import { AddCodexAccountButton } from "./AddCodexAccountButton";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
@@ -1416,6 +1417,16 @@ function ProviderInstanceRow({
       liveProvider={liveProvider}
       mode={mode}
       selected={selected}
+      accountAction={
+        mode === "editor" && driver === "codex" ? (
+          <AddCodexAccountButton
+            environmentId={environmentId}
+            environmentLabel={environmentLabel}
+            homePath={providerConfigString(instance.config, "homePath")}
+            onSelect={actions.selectInstance}
+          />
+        ) : undefined
+      }
       onSelect={mode === "list" ? () => actions.selectInstance(instanceId) : undefined}
       readOnly={readOnly}
       runtime={

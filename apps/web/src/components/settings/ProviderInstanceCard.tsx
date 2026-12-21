@@ -776,6 +776,7 @@ interface ProviderInstanceCardProps {
   readonly onUpdate: (nextInstance: ProviderInstanceConfig) => Promise<boolean>;
   readonly onDelete?: (() => void) | undefined;
   readonly headerAction?: ReactNode | undefined;
+  readonly accountAction?: ReactNode;
   readonly setup?: ReactNode;
   readonly runtime?: ReactNode;
   readonly hiddenModels: ReadonlyArray<string>;
@@ -850,6 +851,7 @@ export function ProviderInstanceCard({
   onUpdate,
   onDelete,
   headerAction,
+  accountAction,
   setup,
   runtime,
   hiddenModels,
@@ -1438,7 +1440,19 @@ export function ProviderInstanceCard({
   return (
     <>
       <SettingsSection title={displayName} icon={titleIconNode} headerAction={editorHeaderAction}>
-        <SettingsRow title={gt`Status`} status={statusContent} />
+        <SettingsRow
+          title={gt`Status`}
+          status={statusContent}
+          control={
+            !readOnly &&
+            !managedDriverReason &&
+            !instanceLocks?.configKeys.has("shadowHomePath") &&
+            !instanceLocks?.configKeys.has("setupMode") &&
+            !instanceLocks?.configKeys.has("launchArgs")
+              ? accountAction
+              : undefined
+          }
+        />
         <SettingsRow
           title={gt`Display name`}
           control={

@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   updateEnvironmentIds: [] as string[],
   mutationEnvironmentIds: [] as string[],
   refresh: vi.fn(),
+  startAuth: vi.fn(),
   updateProvider: vi.fn(),
   uninstall: vi.fn(),
   acceptUrlAuth: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock(import("../../state/server"), async (original) => {
   state.providerAuthQuery = providerAuth;
   const commandLabels = {
     refreshProviders: "refresh",
+    startProviderAuth: "start-auth",
     updateProvider: "update",
     uninstallAcpRegistryManagedBinary: "uninstall",
     acceptAcpRegistryUrlAuth: "accept-url-auth",
@@ -75,6 +77,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
   useAtomCommand: ((command: { label?: string }) =>
     ({
       refresh: state.refresh,
+      "start-auth": state.startAuth,
       update: state.updateProvider,
       uninstall: state.uninstall,
       "accept-url-auth": state.acceptUrlAuth,
@@ -242,6 +245,7 @@ async function setup() {
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success({}));
   state.confirm.mockReset().mockResolvedValue(false);
   state.refresh.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  state.startAuth.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.updateProvider.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.uninstall.mockReset().mockResolvedValue(AsyncResult.success({}));
   state.acceptUrlAuth.mockReset().mockResolvedValue(AsyncResult.success({ accepted: true }));
@@ -249,6 +253,41 @@ async function setup() {
 }
 
 describe("EnvironmentProviderSettings routing", () => {
+  it("signs in only the new Codex account after its separate home is registered", async () => {
+    await setup();
+    await setProviders([provider()]);
+    state.mutateProviderInstance.mockImplementation(({ instanceId, instance }) =>
+      AsyncResult.success({ providerInstances: { [instanceId]: instance } }),
+    );
+    await using screen = await render(panel({ targetInstanceId: codexId }));
+    await userEvent.click(screen.getByRole("button", { name: "Add account" }));
+    await expect.element(page.getByRole("dialog")).toBeVisible();
+    const { instanceId, instance, operation } = state.mutateProviderInstance.mock.calls[0]![0];
+    expect(operation).toBe("create");
+    expect(instanceId).not.toBe(codexId);
+    expect(instance).toMatchObject({
+      driver: "codex",
+      displayName: "Codex 2",
+      config: { setupMode: "existing", shadowHomePath: `~/.flywheel/accounts/${instanceId}` },
+    });
+    expect(state.startAuth).not.toHaveBeenCalled();
+    const second = {
+      ...provider(),
+      instanceId,
+      auth: { status: "unauthenticated" as const },
+      setup: { canInstall: false, canAuthenticate: true },
+    };
+    await setProviders([provider(), second]);
+    await setProviders([provider(), { ...second }]);
+    expect(state.startAuth).toHaveBeenCalledExactlyOnceWith({
+      environmentId,
+      input: { instanceId, callbackMode: "client" },
+    });
+    await setProviders([provider(), { ...second, auth: { status: "authenticated" } }]);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("does not substitute another account when the requested instance was removed", async () => {
     await setup();
     await setProviders([provider()]);

@@ -15,7 +15,11 @@ If provider status checks time out on a slower machine, set `T3CODE_CODEX_PROBE_
 
 ## Use multiple accounts
 
-Configure multiple CLI logins with a **shadow home** so work and personal accounts can continue the same threads:
+In **Settings → Providers**, select **Codex** and click **Add account**. Choose your other account on the sign-in page. Flywheel gives it a name such as **Codex 2**. Change its **Display name** to make it easier to find in the model picker.
+
+Each login has its own credentials and shares the selected Codex home for thread history. If you close setup early, select the new entry to finish signing in. To remove it, sign out and delete that entry.
+
+For manual setup, configure a separate **shadow home** for each additional CLI login:
 
 ```bash
 mkdir -p ~/.codex_personal
