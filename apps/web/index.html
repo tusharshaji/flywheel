@@ -12,6 +12,10 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (() => {
+        // Electron can show the first frame before the widget bundle loads.
+        if (window.desktopBridge && window.location.hash.split("?")[0] === "#/flywheel-widget") {
+          document.documentElement.classList.add("flywheel-widget");
+        }
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#000000";
         const CUSTOM_THEMES_STORAGE_KEY = "t3code:themes:v1";
@@ -411,6 +415,17 @@
       html.dark body {
         background: #000000;
         color: #f5f5f5;
+      }
+
+      html.flywheel-widget,
+      html.flywheel-widget body,
+      html.flywheel-widget #root,
+      html.flywheel-widget #boot-shell {
+        background: transparent !important;
+      }
+
+      html.flywheel-widget #boot-shell-card {
+        display: none;
       }
 
       #boot-shell {

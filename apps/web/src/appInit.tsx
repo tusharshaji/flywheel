@@ -274,7 +274,6 @@ function startThreadOverlayRetention(router: AppRouter): void {
  */
 function startFlywheelWidgetServices(): AppRouter {
   const router = getRouter(createHashHistory());
-  document.documentElement.classList.add("flywheel-widget");
   syncDocumentElectronPlatformClasses(navigator.platform);
   startClientAppearance();
   startI18n();
