@@ -1147,6 +1147,7 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
                     driverKind={entry.driverKind}
                     displayName={entry.displayName}
                     accentColor={entry.accentColor}
+                    showBadge={shouldShowInstanceBadge(entry, entries)}
                     size="compact"
                   />
                   <span className="font-medium">{entry.displayName}</span>

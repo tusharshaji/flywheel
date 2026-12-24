@@ -1128,12 +1128,20 @@ export function collectInstanceUsageAccounts(
     ...sources.flatMap((source) => source.accounts),
   ]);
   const ownKey = resolveKey(nativeReport(selected));
+  // A hub row stands in for a login whose own probe failed, so it counts when it is the same login.
+  const hubKeys = new Map<string, string | null>(
+    sources.flatMap((source) =>
+      source.accounts.map(
+        (account) => [`${source.id}:${account.id}`, resolveKey(account)] as const,
+      ),
+    ),
+  );
   return accounts.filter((account) => {
     if (account.instanceId === instanceId) return true;
+    if (ownKey === null) return false;
+    if (account.instanceId === undefined) return hubKeys.get(account.id) === ownKey;
     const provider = providers.find((candidate) => candidate.instanceId === account.instanceId);
-    return (
-      ownKey !== null && provider !== undefined && resolveKey(nativeReport(provider)) === ownKey
-    );
+    return provider !== undefined && resolveKey(nativeReport(provider)) === ownKey;
   });
 }
 

@@ -1370,4 +1370,46 @@ describe("collectInstanceUsageAccounts", () => {
     expect(usedBy("codex", providers)).toEqual([20]);
     expect(usedBy("codex_2", providers)).toEqual([20]);
   });
+
+  it("falls back to a hub's balance for the same login when its own probe failed", () => {
+    const own = provider({
+      instanceId: ProviderInstanceId.make("codex"),
+      auth: { status: "authenticated", email: "a@example.com" },
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        windows: [],
+        unavailable: { reason: "probeFailed" },
+      },
+    });
+    const hub = {
+      id: UsageLimitSourceId.make("hub"),
+      kind: "cliproxy" as const,
+      label: "hub",
+      checkedAt: "2026-09-03T11:00:00.000Z",
+      accounts: [
+        {
+          id: "codex-a.json",
+          driver: ProviderDriverKind.make("codex"),
+          email: "a@example.com",
+          usageLimits: {
+            checkedAt: "2026-09-03T11:00:00.000Z",
+            windows: [{ ...window, usedPercent: 100 }],
+          },
+        },
+        {
+          id: "codex-b.json",
+          driver: ProviderDriverKind.make("codex"),
+          email: "b@example.com",
+          usageLimits: {
+            checkedAt: "2026-09-03T11:00:00.000Z",
+            windows: [{ ...window, usedPercent: 5 }],
+          },
+        },
+      ],
+    };
+    const accounts = collectInstanceUsageAccounts(own.instanceId, [own], [hub], now);
+    expect(accounts.flatMap((entry) => entry.limits.windows.map((w) => w.usedPercent))).toEqual([
+      100,
+    ]);
+  });
 });

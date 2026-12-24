@@ -413,7 +413,8 @@ export function FlywheelWidget() {
               const meta = categoryMeta[category];
               const providers = (providersByEnvironment.get(session.environmentId) ??
                 []) as ServerProvider[];
-              const lead = deriveProviderInstanceEntries(providers).find(
+              const leadEntries = deriveProviderInstanceEntries(providers);
+              const lead = leadEntries.find(
                 (entry) => entry.instanceId === session.lead.instanceId,
               );
               const at = session.status === "running" ? now : (session.pausedAt ?? now);
@@ -441,6 +442,7 @@ export function FlywheelWidget() {
                         displayName={lead.displayName}
                         accentColor={lead.accentColor}
                         acpRegistryIconUrl={lead.acpRegistryIconUrl}
+                        showBadge={shouldShowInstanceBadge(lead, leadEntries)}
                         size="compact"
                       />
                     ) : (

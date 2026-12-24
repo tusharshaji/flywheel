@@ -70,6 +70,13 @@ const encode = (run: FlywheelRun) => encodeSession({ ...run, schemaVersion: 1 })
 const decodePreferences = Schema.decodeUnknownOption(Schema.fromJsonString(FlywheelPreferences));
 const encodePreferences = Schema.encodeSync(Schema.fromJsonString(FlywheelPreferences));
 type SessionRow = { thread_id: ThreadId; state: string };
+const VISIBILITY_EVENTS = new Set([
+  "thread.archived",
+  "thread.unarchived",
+  "thread.settled",
+  "thread.unsettled",
+  "thread.deleted",
+]);
 const failure = (message: string) => new FlywheelError({ message });
 const busy = (shell: OrchestrationV2ThreadShell) =>
   shell.activeRunId != null ||
@@ -184,18 +191,7 @@ export const make = Effect.gen(function* () {
       const runs: FlywheelSession[] = [];
       for (const row of rows) {
         const run = yield* decodeRow(row.thread_id, row.state);
-        if (!run) continue;
-        // advance() marks only running sessions; a paused one on an archived thread needs it too.
-        const shell =
-          run.status === "ended" || run.statusDetail === UNAVAILABLE_OR_SETTLED_DETAIL
-            ? undefined
-            : yield* threads.getThreadShell(run.threadId);
-        runs.push(
-          shell === null ||
-            (shell && (shell.archivedAt !== null || shell.settledOverride === "settled"))
-            ? { ...run, statusDetail: UNAVAILABLE_OR_SETTLED_DETAIL }
-            : run,
-        );
+        if (run) runs.push(run);
       }
       return runs;
     },
@@ -721,6 +717,24 @@ export const make = Effect.gen(function* () {
       { discard: true },
     );
   });
+  // advance() marks running sessions on its next pass; a paused one is never advanced, so archiving,
+  // settling or deleting its thread marks it here, and restoring the thread clears the mark.
+  const syncThreadVisibility = Effect.fn("Flywheel.syncThreadVisibility")(
+    function* (id: ThreadId) {
+      const run = yield* read(id);
+      if (!run || run.status === "ended" || run.status === "running") return;
+      const shell = yield* threads.getThreadShell(id);
+      const unavailable =
+        !shell || shell.archivedAt !== null || shell.settledOverride === "settled";
+      const marked = run.statusDetail === UNAVAILABLE_OR_SETTLED_DETAIL;
+      if (unavailable && !marked)
+        yield* save({ ...run, statusDetail: UNAVAILABLE_OR_SETTLED_DETAIL });
+      else if (!unavailable && marked) yield* save({ ...run, statusDetail: null });
+    },
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Could not update a Flywheel session's thread visibility", { cause }),
+    ),
+  );
   const subscribe = (threadId?: ThreadId) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -734,15 +748,31 @@ export const make = Effect.gen(function* () {
   const start = Effect.gen(function* () {
     const scheduler = yield* Scheduler;
     let nextSample = 0;
+    // Threads archived while the server was down, or before sessions were marked, get no event.
+    yield* forkParked(
+      list(undefined).pipe(
+        Effect.flatMap((runs) =>
+          Effect.forEach(
+            runs.filter((run) => run.status !== "ended"),
+            (run) => syncThreadVisibility(run.threadId),
+            { discard: true },
+          ),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not check Flywheel sessions' threads", { cause }),
+        ),
+      ),
+    );
     yield* forkParked(
       Stream.runForEach(events.streamDomainEvents, (event) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           if (
             active.has(event.threadId) &&
             !event.type.startsWith("turn-item.") &&
             !event.type.startsWith("message.")
           )
             dirty.add(event.threadId);
+          if (VISIBILITY_EVENTS.has(event.type)) yield* syncThreadVisibility(event.threadId);
         }),
       ),
     );

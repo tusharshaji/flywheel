@@ -6,6 +6,7 @@ import { useServerConfigs, useThreadProjection } from "../state/entities";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentQuery } from "../state/query";
 import {
+  BLOCKED_EVENT_TITLE,
   hasUserReplyAfterBlock,
   isBlockedByLead,
   receiveFlywheelPreferences,
@@ -38,7 +39,7 @@ function BlockedReplySync({ environmentId }: { environmentId: EnvironmentId }) {
 function BlockedRunReplyWatcher({ run }: { run: FlywheelRun }) {
   const projection =
     useThreadProjection(scopeThreadRef(run.environmentId, run.threadId))?.projection ?? null;
-  const blockedAt = run.events[0]?.at ?? 0;
+  const blockedAt = run.events.find((event) => event.title === BLOCKED_EVENT_TITLE)?.at ?? 0;
   const replied = projection !== null && hasUserReplyAfterBlock(run, projection.messages);
   const key = `${run.threadKey}:${run.startedAt}:${blockedAt}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dispatch resume once a user reply lands in a blocked thread

@@ -44,6 +44,7 @@ export function blockedByLead(run: Pick<FlywheelRun, "status" | "events">) {
     (event) =>
       event.title === BLOCKED_EVENT_TITLE ||
       event.title === "Resumed" ||
+      event.title.startsWith("Revert") ||
       event.title.startsWith("Paused") ||
       event.title.startsWith("Iteration "),
   );
