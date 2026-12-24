@@ -21,6 +21,7 @@ import {
 import * as DateTime from "effect/DateTime";
 
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
+import { numberedProviderInstanceName } from "./providerInstanceName.ts";
 
 const MINUTE = 60_000;
 
@@ -497,7 +498,9 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
-        displayName: provider.displayName?.trim() || null,
+        displayName:
+          numberedProviderInstanceName(provider, presentation.serverConfig?.providers ?? []) ??
+          (provider.displayName?.trim() || null),
         email: provider.auth.email,
         plan: provider.auth.label,
         accentColor: provider.accentColor,
@@ -1205,10 +1208,12 @@ export function collectProviderUsageLimits(
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;
     const orderedLimits = withOrderedWindows(provider.driver, limits);
+    const displayName =
+      numberedProviderInstanceName(provider, providers) ?? provider.displayName?.trim();
     accounts.push({
       id: provider.instanceId,
       driver: provider.driver,
-      label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
+      label: `${displayName || String(provider.driver)} [${provider.instanceId}]`,
       ...(provider.auth.label ? { plan: provider.auth.label } : {}),
       instanceId: provider.instanceId,
       resetCreditInput:
@@ -1219,7 +1224,7 @@ export function collectProviderUsageLimits(
               creditId: hubCreditId,
             }
           : { instanceId: credits?.provider.instanceId ?? provider.instanceId },
-      ...(provider.displayName ? { displayName: provider.displayName } : {}),
+      ...(displayName ? { displayName } : {}),
       ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
       ...(provider.auth.email ? { email: provider.auth.email } : {}),
       limits: shownCredits ? { ...orderedLimits, resetCredits: shownCredits } : orderedLimits,

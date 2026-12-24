@@ -115,11 +115,7 @@ function computeModelOptions(
 
   for (const provider of config?.providers ?? []) {
     if (!usable(provider)) continue;
-    const providerLabel = resolveProviderInstanceDisplayName({
-      instanceId: provider.instanceId,
-      driver: provider.driver,
-      displayName: provider.displayName,
-    });
+    const providerLabel = resolveProviderInstanceDisplayName(provider, config?.providers);
     const preferences = config?.settings?.providerModelPreferences?.[provider.instanceId];
     const hidden = new Set(preferences?.hiddenModels ?? []);
     const order = new Map((preferences?.modelOrder ?? []).map((slug, index) => [slug, index]));

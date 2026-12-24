@@ -1,25 +1,22 @@
+import { defaultInstanceIdForDriver, type ProviderDriverKind } from "@t3tools/contracts";
 import {
-  defaultInstanceIdForDriver,
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
-  type ServerProvider,
-} from "@t3tools/contracts";
+  humanizeSlug,
+  numberedProviderInstanceName,
+  providerDriverLabel,
+  type ProviderInstanceNameSnapshot,
+} from "@t3tools/shared/providerInstanceName";
 import { graphemeCutIndex } from "@t3tools/shared/String";
 
-function humanizeSlug(slug: string): string {
-  return slug
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .trim()
-    .replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
+/** Pass the environment's other instances so unnamed accounts of one provider are numbered. */
 export function resolveProviderInstanceDisplayName(
-  snapshot: Pick<ServerProvider, "instanceId" | "driver" | "displayName">,
+  snapshot: ProviderInstanceNameSnapshot,
+  siblings?: Iterable<ProviderInstanceNameSnapshot>,
 ): string {
   const trimmedSnapshotName = snapshot.displayName?.trim();
-  const kindLabel = PROVIDER_DISPLAY_NAMES[snapshot.driver] ?? humanizeSlug(snapshot.driver);
+  const kindLabel = providerDriverLabel(snapshot.driver);
   if (trimmedSnapshotName && trimmedSnapshotName !== kindLabel) return trimmedSnapshotName;
+  const numbered = siblings ? numberedProviderInstanceName(snapshot, siblings) : null;
+  if (numbered !== null) return numbered;
   if (snapshot.instanceId !== defaultInstanceIdForDriver(snapshot.driver)) {
     const humanized = humanizeSlug(snapshot.instanceId);
     if (humanized.length > 0) return humanized;
@@ -57,6 +54,10 @@ function providerInstanceWords(label: string): string[] {
 export function providerInstanceInitials(label: string): string {
   const words = providerInstanceWords(label);
   if (words.length === 0) return "";
+  // "Codex 2" and "Grok Build 2" read C2 and G2, matching their siblings' C1 and G1.
+  const last = words.at(-1)!;
+  if (words.length > 1 && /^\d{1,2}$/u.test(last))
+    return (providerInstanceGlyphs(words[0]!)[0]?.toUpperCase() ?? "") + last;
   if (words.length === 1)
     return providerInstanceGlyphs(words[0]!).slice(0, 2).join("").toUpperCase();
   return words

@@ -413,7 +413,7 @@ function computeModelOptions(
   };
   const badgeEntries = (config?.providers ?? []).map((provider) => ({
     instanceId: provider.instanceId,
-    displayName: resolveProviderInstanceDisplayName(provider),
+    displayName: resolveProviderInstanceDisplayName(provider, config?.providers),
     driverKind: provider.driver,
     enabled: provider.enabled,
     acpRegistryAgentId: registryAgentId(provider.instanceId),
@@ -428,11 +428,10 @@ function computeModelOptions(
     );
     const entry = {
       instanceId,
-      displayName: resolveProviderInstanceDisplayName({
-        instanceId,
-        driver,
-        displayName: snapshot?.displayName ?? instance?.displayName,
-      }),
+      displayName: resolveProviderInstanceDisplayName(
+        { instanceId, driver, displayName: snapshot?.displayName ?? instance?.displayName },
+        config?.providers,
+      ),
       driverKind: driver,
       acpRegistryAgentId: registryAgentId(instanceId),
       enabled: snapshot?.enabled ?? instance?.enabled ?? false,
@@ -457,7 +456,7 @@ function computeModelOptions(
       continue;
     }
 
-    const providerLabel = resolveProviderInstanceDisplayName(provider);
+    const providerLabel = resolveProviderInstanceDisplayName(provider, config?.providers);
     const providerBadge = providerBadgeFor(provider.instanceId);
     const updateRequired = provider.updateRequiredModels?.length
       ? {

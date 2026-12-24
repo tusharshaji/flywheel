@@ -110,11 +110,13 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
         >
           {prompts.map((prompt) => {
             const key = promptKey(prompt);
-            const snapshot = providersByEnvironment
-              .get(prompt.environmentId)
-              ?.find((provider) => provider.instanceId === prompt.instanceId);
+            const providers = providersByEnvironment.get(prompt.environmentId) ?? [];
+            const snapshot = providers.find(
+              (provider) => provider.instanceId === prompt.instanceId,
+            );
             const label = resolveProviderInstanceDisplayName(
               snapshot ?? { instanceId: prompt.instanceId, driver: prompt.driver },
+              providers,
             );
             const allowed = !declined.has(key);
             return (

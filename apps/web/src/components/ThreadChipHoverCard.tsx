@@ -37,13 +37,14 @@ export function ThreadChipHoverCard(props: {
   const instanceId = shell
     ? (shell.runtime?.providerInstanceId ?? shell.modelSelection.instanceId)
     : null;
-  const provider = useAtomValue(
+  const providers = useAtomValue(
     shell && instanceId
       ? providersIgnoringCheckedAtAtom(shell.environmentId)
       : EMPTY_PROVIDERS_ATOM,
-    (providers) =>
-      instanceId ? (providers.find((entry) => entry.instanceId === instanceId) ?? null) : null,
   );
+  const provider = instanceId
+    ? (providers.find((entry) => entry.instanceId === instanceId) ?? null)
+    : null;
   const model = shell
     ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
     : undefined;
@@ -90,7 +91,7 @@ export function ThreadChipHoverCard(props: {
         <div className="flex min-w-0 items-center gap-2">
           <ProviderInstanceIcon
             driverKind={provider.driver}
-            displayName={resolveProviderInstanceDisplayName(provider)}
+            displayName={resolveProviderInstanceDisplayName(provider, providers)}
             acpRegistryIconUrl={provider.iconUrl}
             iconClassName="size-3 shrink-0 opacity-60"
           />

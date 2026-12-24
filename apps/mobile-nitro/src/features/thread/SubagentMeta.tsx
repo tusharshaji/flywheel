@@ -157,6 +157,7 @@ function normalizeServerProviders(config: ServerConfig | null | undefined) {
     const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
     return {
       ...candidate,
+      displayName: resolveProviderInstanceDisplayName(candidate, config?.providers),
       driverKind: candidate.driver,
       accentColor: normalizeProviderAccentColor(candidate.accentColor),
       acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,

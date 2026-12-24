@@ -308,12 +308,17 @@ function HandoffEndpoint(props: {
     (model ? resolveModelShortName(model, provider?.driver) : undefined) ??
     model?.name ??
     props.model ??
-    (provider ? resolveProviderInstanceDisplayName(provider) : props.instanceId);
+    (provider ? resolveProviderInstanceDisplayName(provider, props.providers) : props.instanceId);
   const showBadge = provider !== undefined && shouldShowInstanceBadge(provider, props.providers);
   return (
     <Pressable
       onPress={() =>
-        alert(label, provider ? resolveProviderInstanceDisplayName(provider) : props.instanceId)
+        alert(
+          label,
+          provider
+            ? resolveProviderInstanceDisplayName(provider, props.providers)
+            : props.instanceId,
+        )
       }
       layout={{
         minHeight: 24,
@@ -328,7 +333,7 @@ function HandoffEndpoint(props: {
           driver={provider.driver}
           iconUrl={provider.iconUrl}
           size={14}
-          displayName={resolveProviderInstanceDisplayName(provider)}
+          displayName={resolveProviderInstanceDisplayName(provider, props.providers)}
           accentColor={provider.accentColor}
           showBadge
         />

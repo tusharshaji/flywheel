@@ -6,6 +6,7 @@
     "./flywheel/*": "./src/flywheel/*.ts",
     "./directoryEntries": "./src/directoryEntries.ts",
     "./read-aloud": "./src/readAloud.ts",
+    "./providerInstanceName": "./src/providerInstanceName.ts",
     "./formatBytes": {
       "types": "./src/formatBytes.ts",
       "import": "./src/formatBytes.ts"

@@ -31,7 +31,7 @@ export function resolveThreadProviderInstance(
   if (!snapshot) return null;
   const entry = {
     driverKind: snapshot.driver,
-    displayName: resolveProviderInstanceDisplayName(snapshot),
+    displayName: resolveProviderInstanceDisplayName(snapshot, providers),
     accentColor: normalizeProviderAccentColor(snapshot.accentColor),
   };
   return {

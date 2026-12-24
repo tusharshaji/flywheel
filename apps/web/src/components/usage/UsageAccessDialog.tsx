@@ -123,15 +123,15 @@ type UsageAccessChoices = ReturnType<typeof useUsageAccessChoices>;
 function usePromptLabels(prompts: readonly UsageAccessPrompt[]) {
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   return prompts.map((prompt) => {
-    const snapshot = presentations
-      .get(prompt.environmentId)
-      ?.serverConfig?.providers.find((provider) => provider.instanceId === prompt.instanceId);
+    const providers = presentations.get(prompt.environmentId)?.serverConfig?.providers ?? [];
+    const snapshot = providers.find((provider) => provider.instanceId === prompt.instanceId);
     return {
       prompt,
       key: promptKey(prompt),
       accentColor: snapshot?.accentColor,
       label: resolveProviderInstanceDisplayName(
         snapshot ?? { instanceId: prompt.instanceId, driver: prompt.driver },
+        providers,
       ),
     };
   });
