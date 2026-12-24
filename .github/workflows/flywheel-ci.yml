@@ -36,16 +36,6 @@ jobs:
       - name: Check formatting, lint, and types
         run: vp run check
 
-      - name: Test Flywheel
-        run: >-
-          vp test run
-          packages/shared/src/flywheel
-          apps/web/src/flywheel
-          apps/server/src/orchestration-v2/FlywheelService.test.ts
-          apps/server/src/orchestration-v2/FlywheelVerification.test.ts
-          apps/server/src/provider/AgentContextBudget.test.ts
-          apps/desktop/src/app/DesktopLifecycle.test.ts
-
       - name: Resolve Playwright version
         id: playwright_version
         run: echo "version=$(node -p "require('./apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -68,6 +58,17 @@ jobs:
           if ldd "$browser" | grep '=> not found'; then
             node apps/web/node_modules/playwright/cli.js install-deps chromium
           fi
+
+      # apps/web/src/flywheel includes browser tests, so Chromium must be installed first.
+      - name: Test Flywheel
+        run: >-
+          vp test run
+          packages/shared/src/flywheel
+          apps/web/src/flywheel
+          apps/server/src/orchestration-v2/FlywheelService.test.ts
+          apps/server/src/orchestration-v2/FlywheelVerification.test.ts
+          apps/server/src/provider/AgentContextBudget.test.ts
+          apps/desktop/src/app/DesktopLifecycle.test.ts
 
       - name: Test Flywheel in Chromium
         run: >-
