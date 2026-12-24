@@ -238,7 +238,34 @@ export const CodexDriver: ProviderDriver<
       !config.homePath.trim() && environmentHome?.trim()
         ? { ...config, homePath: environmentHome }
         : config;
-    const homeLayout = yield* resolveCodexHomeLayout(homeConfig);
+    const requestedHomeLayout = yield* resolveCodexHomeLayout(homeConfig);
+    const platform = yield* HostProcess.Platform;
+    const homeLayout = yield* materializeCodexShadowHome(requestedHomeLayout).pipe(
+      Effect.as(requestedHomeLayout),
+      // Windows refuses symlinks without Developer Mode. The shadow home is already created, so
+      // it serves as the account's own Codex home; its threads cannot continue on other accounts.
+      Effect.catchIf(
+        (cause) =>
+          platform === "win32" &&
+          cause._tag === "CodexShadowHomeFileSystemError" &&
+          cause.operation === "symlink",
+        () =>
+          Effect.succeed({
+            ...requestedHomeLayout,
+            mode: "direct" as const,
+            continuationKey: `codex:home:${requestedHomeLayout.effectiveHomePath}`,
+          }),
+      ),
+      Effect.mapError(
+        (cause) =>
+          new ProviderDriverError({
+            driver: DRIVER_KIND,
+            instanceId,
+            detail: cause.message,
+            cause,
+          }),
+      ),
+    );
     let login = { changed: Deferred.makeUnsafe<void>(), account: "" };
     const continuationIdentity = codexContinuationIdentity(homeLayout);
     const stampInstance = withInstanceIdentity({
@@ -256,17 +283,6 @@ export const CodexDriver: ProviderDriver<
         canInstall: ["", "codex"].includes(config.binaryPath.trim()),
       },
     });
-    yield* materializeCodexShadowHome(homeLayout).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProviderDriverError({
-            driver: DRIVER_KIND,
-            instanceId,
-            detail: cause.message,
-            cause,
-          }),
-      ),
-    );
     const effectiveConfig = {
       ...config,
       enabled,

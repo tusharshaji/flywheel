@@ -67,6 +67,21 @@ import { useSecretSources } from "./SecretSourceInput";
 
 const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+
+// The default instance already runs on ~/.codex, and instances on one home share its auth.json,
+// so without its own account home a sign-in here would replace the signed-in account.
+function withCodexAccountHome(
+  config: Record<string, unknown>,
+  instanceId: string,
+  lockedKeys: ReadonlySet<string> | undefined,
+): Record<string, unknown> {
+  const homeKeys = ["homePath", "shadowHomePath"];
+  const chosen = homeKeys.some(
+    (key) => typeof config[key] === "string" && (config[key] as string).trim().length > 0,
+  );
+  if (chosen || homeKeys.some((key) => lockedKeys?.has(key))) return config;
+  return { ...config, shadowHomePath: `~/.flywheel/accounts/${instanceId}` };
+}
 const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 const DEFAULT_DRIVER_OPTION = providerClients.definitions[0]!;
 const DRIVER_OPTIONS = providerClients.definitions.filter(
@@ -392,7 +407,14 @@ export function AddProviderInstanceDialog({
 
     const config =
       driver === "codex"
-        ? { ...configByDriver[driver], setupMode: "existing" }
+        ? {
+            ...withCodexAccountHome(
+              configByDriver[driver] ?? {},
+              instanceId,
+              driverLocks?.configKeys,
+            ),
+            setupMode: "existing",
+          }
         : (configByDriver[driver] ?? {});
     const hasConfig = Object.keys(config).length > 0;
     const normalizedAccentColor = normalizeProviderAccentColor(accentColor);

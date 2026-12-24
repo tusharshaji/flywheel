@@ -90,7 +90,7 @@ it.live.each([
     {
       type: "browser",
       id: "browser",
-      url: "https://auth.openai.com/oauth/authorize?state=s",
+      url: "https://auth.openai.com/oauth/authorize?state=s&prompt=login",
       requiresConsent: false,
       acceptsCallback: false,
     },

@@ -23,6 +23,12 @@ const METHODS: ReadonlyArray<ProviderAuthMethod> = [
 const isSpawnError = Schema.is(CodexErrors.CodexAppServerSpawnError);
 const isRequestError = Schema.is(CodexErrors.CodexAppServerRequestError);
 const SIGN_IN_URL = /^https?:\/\//i;
+
+// Without it, OpenAI reuses the browser's ChatGPT session, so a second account cannot be chosen.
+function withAccountPrompt(authUrl: URL) {
+  if (!authUrl.searchParams.has("prompt")) authUrl.searchParams.set("prompt", "login");
+  return authUrl.toString();
+}
 // Codex's text when the OpenAI auth server refuses device-code sign-in for this account or server.
 const DEVICE_CODE_DISABLED =
   /device code login is not enabled|device code request failed with status 40[34]/i;
@@ -129,9 +135,10 @@ export const makeCodexCliAuth = Effect.fn("makeCodexCliAuth")(function* (options
         : Effect.void,
     );
 
-    const url = started.type === "chatgpt" ? started.authUrl : started.verificationUrl;
-    if (!SIGN_IN_URL.test(url))
-      return yield* failure("start", "Codex returned an invalid sign-in link.");
+    const startedUrl = started.type === "chatgpt" ? started.authUrl : started.verificationUrl;
+    const parsedUrl = SIGN_IN_URL.test(startedUrl) ? URL.parse(startedUrl) : null;
+    if (!parsedUrl) return yield* failure("start", "Codex returned an invalid sign-in link.");
+    const url = started.type === "chatgpt" ? withAccountPrompt(parsedUrl) : startedUrl;
     if (started.type === "chatgpt") {
       // The callback is a localhost port on this machine, which the client shares in server mode.
       yield* context.setInteraction({
