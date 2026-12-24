@@ -8,7 +8,7 @@ import type {
 } from "@t3tools/contracts";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { BLOCKED_EVENT_TITLE } from "@t3tools/shared/flywheel/run";
-import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
+import { remainingPercent } from "@t3tools/shared/usageLimits";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT } from "gt-react";
 import { CheckIcon, PauseIcon, PlayIcon, ThumbsUpIcon } from "lucide-react";
@@ -27,6 +27,7 @@ import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
 import { Badge } from "../../components/ui/badge";
+import { instanceUsageAccounts } from "../flywheelQuota";
 import { Button } from "../../components/ui/button";
 import { barColor } from "../../components/usage/UsageLimits";
 import { useTheme } from "../../hooks/useTheme";
@@ -164,12 +165,12 @@ export function FlywheelWidget() {
     .flatMap(([environmentId, config]) => {
       const providers = (providersByEnvironment.get(environmentId) ?? []) as ServerProvider[];
       return deriveProviderInstanceEntries(providers).flatMap((entry) => {
-        const account = collectProviderUsageLimits(
+        const account = instanceUsageAccounts(
           entry.instanceId,
           providers,
           config.usageLimitSources ?? [],
           now,
-        )?.accounts.find((candidate) => !candidate.limits.unavailable);
+        ).find((candidate) => !candidate.limits.unavailable);
         const window = account?.limits.windows.find((candidate) => candidate.kind === "session");
         if (!account || !window) return [];
         return [

@@ -6,7 +6,11 @@ import type {
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
+import {
+  collectProviderUsageLimits,
+  instanceHubs,
+  remainingPercent,
+} from "@t3tools/shared/usageLimits";
 
 import type { ProviderInstanceEntry } from "./providers.ts";
 import { modelTier, pickSimilarModel, type QuotaReading } from "./flywheelModel.ts";
@@ -26,6 +30,30 @@ function resetOf(window: ServerProviderUsageWindow | undefined) {
   return Number.isFinite(at) ? at : null;
 }
 
+/**
+ * The usage accounts this instance spends. The report lists every login of the driver, so a second
+ * account of a provider would otherwise show the first one's balance. Behind a hub, its pool counts.
+ */
+export function instanceUsageAccounts(
+  instanceId: ModelSelection["instanceId"],
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+  now: number,
+  model: string | null = null,
+) {
+  const accounts =
+    collectProviderUsageLimits(instanceId, providers, sources, now, model)?.accounts ?? [];
+  const provider = providers.find((candidate) => candidate.instanceId === instanceId);
+  if (!provider || instanceHubs(provider, sources).length > 0) return accounts;
+  const email = provider.auth.email?.trim().toLowerCase();
+  // The report keeps one instance per login, so a twin instance of the same login may stand in.
+  return accounts.filter(
+    (account) =>
+      account.instanceId === instanceId ||
+      (email !== undefined && account.email?.trim().toLowerCase() === email),
+  );
+}
+
 /** The tightest five-hour and weekly balances T3 already tracks for this provider and model. */
 export function readQuota(
   selection: ModelSelection,
@@ -33,15 +61,14 @@ export function readQuota(
   sources: UsageLimitSourceSnapshots,
   now = DateTime.toEpochMillis(DateTime.nowUnsafe()),
 ): QuotaReading {
-  const report = collectProviderUsageLimits(
+  // A window past its reset no longer limits anything, and a model-scoped one only its models.
+  const windows = instanceUsageAccounts(
     selection.instanceId,
     providers,
     sources,
     now,
     selection.model,
-  );
-  // A window past its reset no longer limits anything, and a model-scoped one only its models.
-  const windows = (report?.accounts ?? [])
+  )
     .flatMap((account) =>
       account.limits.unavailable || account.limits.needsUsageAccess ? [] : account.limits.windows,
     )

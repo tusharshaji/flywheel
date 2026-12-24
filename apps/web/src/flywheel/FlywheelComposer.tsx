@@ -8,7 +8,6 @@ import type {
   ThreadId,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { createModelSelection } from "@t3tools/shared/model";
 import {
   BotIcon,
@@ -90,7 +89,7 @@ import {
 import { CadenceSlider, useCadenceLabels } from "./CadenceSlider";
 import { presetMatches } from "./flywheelPreferences";
 import { RESERVE_PERCENT_LIMITS, ReserveSlider } from "./ReserveSlider";
-import { readQuota } from "./flywheelQuota";
+import { instanceUsageAccounts, readQuota } from "./flywheelQuota";
 import { FlywheelAgentsMenu, useFlywheelAgents } from "./FlywheelRunPanel";
 import { describeSelection } from "./flywheelSend";
 import {
@@ -1137,8 +1136,7 @@ function UsageMenu({ context }: { readonly context: FlywheelPickerContext }) {
       ) : (
         <div className="grid gap-3 px-1">
           {entries.map((entry) => {
-            const report = collectProviderUsageLimits(entry.instanceId, providers, sources, now);
-            const account = report?.accounts.find(
+            const account = instanceUsageAccounts(entry.instanceId, providers, sources, now).find(
               (candidate) => !candidate.limits.unavailable && candidate.limits.windows.length > 0,
             );
             return (

@@ -12,7 +12,7 @@ import type {
 } from "@t3tools/contracts";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { collectProviderUsageLimits, remainingPercent } from "@t3tools/shared/usageLimits";
+import { remainingPercent } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import {
   ArrowLeftRightIcon,
@@ -71,7 +71,7 @@ import {
   STRENGTHS,
   type FlywheelReserves,
 } from "./flywheelModel";
-import { readQuota } from "./flywheelQuota";
+import { instanceUsageAccounts, readQuota } from "./flywheelQuota";
 import { describeSelection } from "./flywheelSend";
 import {
   sendAction,
@@ -882,7 +882,7 @@ export function FlywheelRunPanel(props: {
   ].flatMap((instanceId) => {
     const entry = entries.find((candidate) => candidate.instanceId === instanceId);
     if (!entry) return [];
-    const account = collectProviderUsageLimits(instanceId, providers, sources, now)?.accounts.find(
+    const account = instanceUsageAccounts(instanceId, providers, sources, now).find(
       (candidate) => !candidate.limits.unavailable && candidate.limits.windows.length > 0,
     );
     return [{ entry, account }];
