@@ -6,6 +6,7 @@ import type {
   FlywheelSession,
 } from "@t3tools/contracts";
 import { FlywheelError } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { create } from "zustand";
@@ -32,7 +33,11 @@ import {
   type EnvironmentFlywheelPreferences,
   type FlywheelPreferencesDraft,
 } from "./flywheelPreferences";
-import { type FlywheelRun, flywheelThreadKey } from "@t3tools/shared/flywheel/run";
+import {
+  BLOCKED_EVENT_TITLE,
+  type FlywheelRun,
+  flywheelThreadKey,
+} from "@t3tools/shared/flywheel/run";
 export * from "@t3tools/shared/flywheel/run";
 import { applyAction } from "@t3tools/shared/flywheel/actions";
 import { serverEnvironment } from "../state/server";
@@ -190,6 +195,36 @@ export const useFlywheelStore = create<FlywheelState>()(
     },
   ),
 );
+
+export function isBlockedByLead(run: Pick<FlywheelRun, "status" | "events">): boolean {
+  return run.status === "paused" && run.events[0]?.title === BLOCKED_EVENT_TITLE;
+}
+
+export function hasUserReplyAfterBlock(
+  run: Pick<FlywheelRun, "status" | "events" | "handledMessageIds">,
+  messages: readonly {
+    readonly id: string;
+    readonly role: string;
+    readonly createdBy: string;
+    readonly createdAt: DateTime.DateTime;
+    readonly idleCompaction?: string | undefined;
+  }[],
+): boolean {
+  if (!isBlockedByLead(run)) return false;
+  const blockedEvent = run.events[0];
+  if (!blockedEvent) return false;
+  const isUserReply = (message: (typeof messages)[number]) =>
+    message.role === "user" && message.createdBy === "user" && !message.idleCompaction;
+  const handledId = run.handledMessageIds[0];
+  if (handledId) {
+    const handledIndex = messages.findIndex((message) => message.id === handledId);
+    if (handledIndex >= 0) return messages.slice(handledIndex + 1).some(isUserReply);
+  }
+  return messages.some(
+    (message) =>
+      isUserReply(message) && DateTime.toEpochMillis(message.createdAt) >= blockedEvent.at,
+  );
+}
 
 export function setPausedLead(threadKey: string, lead: ModelSelection) {
   const run = useFlywheelStore.getState().runs[threadKey];

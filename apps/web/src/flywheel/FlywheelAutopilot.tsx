@@ -1,14 +1,18 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { Fragment, useEffect } from "react";
-import { useServerConfigs } from "../state/entities";
+import { useServerConfigs, useThreadProjection } from "../state/entities";
 import { serverEnvironment } from "../state/server";
 import { useEnvironmentQuery } from "../state/query";
 import {
+  hasUserReplyAfterBlock,
+  isBlockedByLead,
   receiveFlywheelPreferences,
   receiveSessions,
   sendAction,
   useFlywheelStore,
+  type FlywheelRun,
 } from "./flywheelStore";
 
 export function FlywheelAutopilot() {
@@ -17,8 +21,35 @@ export function FlywheelAutopilot() {
     <Fragment key={environmentId}>
       <SessionSync environmentId={environmentId} />
       <PreferencesSync environmentId={environmentId} />
+      <BlockedReplySync environmentId={environmentId} />
     </Fragment>
   ));
+}
+const resumingBlocked = new Set<string>();
+function BlockedReplySync({ environmentId }: { environmentId: EnvironmentId }) {
+  const runs = useFlywheelStore((state) => state.runs);
+  const canOperate = useAtomValue(serverEnvironment.mutateFlywheel.permissionAtom(environmentId));
+  if (!canOperate) return null;
+  const blocked = Object.values(runs).filter(
+    (run) => run.environmentId === environmentId && isBlockedByLead(run) && !run.pendingRevert,
+  );
+  return blocked.map((run) => <BlockedRunReplyWatcher key={run.threadKey} run={run} />);
+}
+function BlockedRunReplyWatcher({ run }: { run: FlywheelRun }) {
+  const projection =
+    useThreadProjection(scopeThreadRef(run.environmentId, run.threadId))?.projection ?? null;
+  const blockedAt = run.events[0]?.at ?? 0;
+  const replied = projection !== null && hasUserReplyAfterBlock(run, projection.messages);
+  const key = `${run.threadKey}:${run.startedAt}:${blockedAt}`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dispatch resume once a user reply lands in a blocked thread
+  useEffect(() => {
+    if (!replied || resumingBlocked.has(key)) return;
+    resumingBlocked.add(key);
+    void sendAction(run, { type: "resume" }).then((ok) => {
+      if (!ok) resumingBlocked.delete(key);
+    });
+  }, [replied, key, run]);
+  return null;
 }
 function PreferencesSync({ environmentId }: { environmentId: EnvironmentId }) {
   const snapshot = useAtomValue(

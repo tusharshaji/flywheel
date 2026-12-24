@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   DesktopFlywheelWidgetPlacement,
   FlywheelSession,
@@ -34,9 +35,10 @@ import { useServerConfigs } from "../../state/entities";
 import { useEnvironmentProviders } from "../../state/environments";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
+import { environmentThreadShells } from "../../state/threads";
 import { FlywheelIcon } from "../FlywheelIcon";
 import { mutateFlywheelSession, pauseFlywheelSessions } from "./flywheelWidgetActions";
-import { wheelStateOf, type Category } from "./wheelState";
+import { isLiveWidgetSession, wheelStateOf, type Category } from "./wheelState";
 import "./flywheelWidget.css";
 
 const WHEEL_SIZE = 64;
@@ -73,14 +75,24 @@ export const widgetSessionsAtom = Atom.make((get) => {
     const result = get(serverEnvironment.flywheelLive({ environmentId, input: {} }));
     const data = AsyncResult.getOrElse(result, () => null);
     if (data === null) loaded = false;
-    else sessions.push(...data.filter((session) => session.status !== "ended"));
+    else {
+      for (const session of data) {
+        const shell = get(
+          environmentThreadShells.quietThreadShellAtom(
+            scopeThreadRef(environmentId, session.threadId),
+          ),
+        );
+        if (isLiveWidgetSession(session, shell)) sessions.push(session);
+      }
+    }
   }
   return { sessions, loaded };
 }).pipe(Atom.withLabel("flywheel-widget:sessions"));
 
 function categoryOf(session: FlywheelSession): Category {
   if (session.status === "awaitingApproval") return "needsApproval";
-  if (session.events[0]?.title === BLOCKED_EVENT_TITLE) return "needsYou";
+  if (session.status === "paused" && session.events[0]?.title === BLOCKED_EVENT_TITLE)
+    return "needsYou";
   if (session.awaitingAcceptance === true) return "acceptance";
   if (session.status === "running") return "working";
   if (session.quotaWait === true) return "quota";

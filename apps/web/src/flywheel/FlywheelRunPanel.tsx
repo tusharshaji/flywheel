@@ -236,7 +236,7 @@ function StatusCallout(props: {
               </p>
             ) : null}
             <p className="min-w-0 break-words text-2xs leading-snug text-muted-foreground">
-              Reply in the chat or fix the blocker, then press Resume.
+              Reply in the chat to resume, or fix the blocker and press Resume.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
