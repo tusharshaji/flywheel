@@ -40,6 +40,7 @@ import {
 } from "@t3tools/shared/flywheel/run";
 export * from "@t3tools/shared/flywheel/run";
 import { applyAction } from "@t3tools/shared/flywheel/actions";
+import { blockedByLead } from "@t3tools/shared/flywheel/desktopMarker";
 import { serverEnvironment } from "../state/server";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { toastManager } from "../components/ui/toast";
@@ -197,7 +198,7 @@ export const useFlywheelStore = create<FlywheelState>()(
 );
 
 export function isBlockedByLead(run: Pick<FlywheelRun, "status" | "events">): boolean {
-  return run.status === "paused" && run.events[0]?.title === BLOCKED_EVENT_TITLE;
+  return blockedByLead(run);
 }
 
 export function hasUserReplyAfterBlock(
@@ -211,7 +212,7 @@ export function hasUserReplyAfterBlock(
   }[],
 ): boolean {
   if (!isBlockedByLead(run)) return false;
-  const blockedEvent = run.events[0];
+  const blockedEvent = run.events.find((event) => event.title === BLOCKED_EVENT_TITLE);
   if (!blockedEvent) return false;
   const isUserReply = (message: (typeof messages)[number]) =>
     message.role === "user" && message.createdBy === "user" && !message.idleCompaction;

@@ -99,6 +99,8 @@ export interface FlywheelRun {
 const MAX_EVENTS = 200;
 const MAX_HANDLED = 50;
 export const BLOCKED_EVENT_TITLE = "Paused: lead is blocked";
+/** Status detail of a session whose thread was archived, settled or removed. */
+export const UNAVAILABLE_OR_SETTLED_DETAIL = "Thread unavailable or settled.";
 
 export function flywheelThreadKey(environmentId: string, threadId: string) {
   return `${environmentId}:${threadId}`;

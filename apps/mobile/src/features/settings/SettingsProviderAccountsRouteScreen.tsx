@@ -1,3 +1,4 @@
+import { numberedProviderInstanceName } from "@t3tools/shared/providerInstanceName";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, T, useGT, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
@@ -109,6 +110,7 @@ function EnvironmentProviders({
           key={provider.instanceId}
           environment={environment}
           provider={provider}
+          siblings={providers}
           divider={index > 0}
         />
       ))}
@@ -149,10 +151,12 @@ function canManageProvider(provider: ServerProvider) {
 function ProviderAccount({
   environment,
   provider,
+  siblings,
   divider,
 }: {
   readonly environment: SettingsTarget;
   readonly provider: ServerProvider;
+  readonly siblings: ReadonlyArray<ServerProvider>;
   readonly divider: boolean;
 }) {
   const m = useMessages();
@@ -253,7 +257,8 @@ function ProviderAccount({
     );
   }
   const providerName = PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
-  const name = provider.displayName ?? providerName;
+  const name =
+    numberedProviderInstanceName(provider, siblings) ?? provider.displayName ?? providerName;
   const email = signedIn && !active && provider.enabled ? provider.auth.email?.trim() : undefined;
   const methods = state?.methods ?? [];
   // The status line says why a provider that is missing or turned off can't sign in.

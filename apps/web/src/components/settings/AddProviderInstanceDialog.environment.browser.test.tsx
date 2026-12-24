@@ -151,7 +151,10 @@ describe("AddProviderInstanceDialog environment routing", () => {
         driver: "codex",
         enabled: true,
         displayName: "Codex",
-        config: { shadowHomePath: "~/.flywheel/accounts/codex_3", setupMode: "existing" },
+        config: {
+          shadowHomePath: expect.stringMatching(/^~\/\.flywheel\/accounts\/codex_3-[0-9a-f-]{36}$/),
+          setupMode: "existing",
+        },
       },
     });
   });

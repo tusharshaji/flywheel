@@ -37,7 +37,8 @@ export interface FlywheelDesktopMarker {
 
 const STATUSES = new Set<string>(["running", "paused", "awaitingApproval"]);
 
-function blockedByLead(run: FlywheelRun) {
+/** The latest state change, not the latest event: notes such as an edited objective come after it. */
+export function blockedByLead(run: Pick<FlywheelRun, "status" | "events">) {
   if (run.status !== "paused") return false;
   const transition = run.events.find(
     (event) =>

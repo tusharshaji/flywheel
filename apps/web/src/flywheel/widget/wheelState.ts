@@ -1,6 +1,8 @@
-export type Category = "needsApproval" | "needsYou" | "acceptance" | "working" | "quota" | "paused";
+import { UNAVAILABLE_OR_SETTLED_DETAIL } from "@t3tools/shared/flywheel/run";
 
-export const UNAVAILABLE_OR_SETTLED_DETAIL = "Thread unavailable or settled.";
+export { UNAVAILABLE_OR_SETTLED_DETAIL };
+
+export type Category = "needsApproval" | "needsYou" | "acceptance" | "working" | "quota" | "paused";
 
 export function isLiveWidgetSession(
   session: { readonly status: string; readonly statusDetail: string | null },

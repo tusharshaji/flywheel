@@ -1,3 +1,4 @@
+import { numberedProviderInstanceName } from "@t3tools/shared/providerInstanceName";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
@@ -393,7 +394,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                               size={18}
                             />
                             <Text className="min-w-0 flex-1 text-base font-t3-medium text-foreground">
-                              {provider.displayName ?? provider.driver}
+                              {numberedProviderInstanceName(provider, config.providers) ??
+                                provider.displayName ??
+                                provider.driver}
                             </Text>
                           </View>
                           <Text className="text-sm text-foreground-muted">

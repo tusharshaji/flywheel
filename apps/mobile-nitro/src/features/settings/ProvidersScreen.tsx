@@ -1,3 +1,4 @@
+import { numberedProviderInstanceName } from "@t3tools/shared/providerInstanceName";
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -98,6 +99,7 @@ function EnvironmentProviders(props: {
           environmentId={props.target.environmentId}
           environmentLabel={props.target.label}
           provider={provider}
+          siblings={props.providers}
         />
       ))}
       {accounts.length === 0 && claudeAccounts.length === 0 ? (
@@ -117,6 +119,7 @@ function ProviderAccount(props: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly provider: ServerProvider;
+  readonly siblings: ReadonlyArray<ServerProvider>;
 }) {
   const { environmentId, provider } = props;
   const m = useMessages();
@@ -233,7 +236,8 @@ function ProviderAccount(props: {
                 : m(msg("Not signed in"));
   const methods = state?.methods ?? [];
   const providerName = PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
-  const name = provider.displayName ?? providerName;
+  const name =
+    numberedProviderInstanceName(provider, props.siblings) ?? provider.displayName ?? providerName;
   const email = signedIn && !active && provider.enabled ? provider.auth.email?.trim() : undefined;
   const signOut = async () => {
     const choice = await showAlert(

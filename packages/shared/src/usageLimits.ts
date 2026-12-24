@@ -1107,6 +1107,36 @@ export function hubRoutes(
     account.models ? listed(account) : serving.has(account.driver) || account.driver === driver;
 }
 
+/**
+ * The report's accounts this instance spends. The report lists every login of the driver, so a
+ * second account would otherwise read the first one's balance. Behind a hub, its pool counts.
+ */
+export function collectInstanceUsageAccounts(
+  instanceId: ProviderInstanceId,
+  providers: readonly ServerProvider[],
+  sources: UsageLimitSourceSnapshots,
+  now: number,
+  model: string | null = null,
+): UsageLimitsReport["accounts"] {
+  const accounts =
+    collectProviderUsageLimits(instanceId, providers, sources, now, model)?.accounts ?? [];
+  const selected = providers.find((provider) => provider.instanceId === instanceId);
+  if (!selected || instanceHubs(selected, sources).length > 0) return accounts;
+  // Same identity as the report's own grouping: login and workspace, or credential fingerprint.
+  const resolveKey = accountKeyResolver([
+    ...providers.filter((provider) => provider.enabled).map(nativeReport),
+    ...sources.flatMap((source) => source.accounts),
+  ]);
+  const ownKey = resolveKey(nativeReport(selected));
+  return accounts.filter((account) => {
+    if (account.instanceId === instanceId) return true;
+    const provider = providers.find((candidate) => candidate.instanceId === account.instanceId);
+    return (
+      ownKey !== null && provider !== undefined && resolveKey(nativeReport(provider)) === ownKey
+    );
+  });
+}
+
 export function collectProviderUsageLimits(
   instanceId: ProviderInstanceId,
   providers: readonly ServerProvider[],

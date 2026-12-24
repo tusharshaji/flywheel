@@ -18,6 +18,8 @@ export function humanizeSlug(slug: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 export const providerDriverLabel = (driver: ProviderDriverKind) =>
   PROVIDER_DISPLAY_NAMES[driver] ?? humanizeSlug(driver);
 
@@ -40,11 +42,24 @@ export function numberedProviderInstanceName(
   const sameDriver = Array.from(siblings).filter((sibling) => sibling.driver === snapshot.driver);
   if (sameDriver.length < 2) return null;
   const defaultId = defaultInstanceIdForDriver(snapshot.driver);
+  // Id order, default first, so a list in any order numbers the same way.
   const unnamed = sameDriver
     .filter(isUnnamedInstance)
-    .sort((a, b) => Number(b.instanceId === defaultId) - Number(a.instanceId === defaultId));
+    .sort(
+      (a, b) =>
+        Number(b.instanceId === defaultId) - Number(a.instanceId === defaultId) ||
+        a.instanceId.localeCompare(b.instanceId),
+    );
   const numbers = new Map<string, number>();
-  const used = new Set<number>();
+  // Numbers a sibling already carries in its own name, such as "Codex 2", are never reused.
+  const used = new Set<number>(
+    sameDriver.flatMap((sibling) => {
+      const match = new RegExp(`^${escapeRegExp(label)} (\\d+)$`, "u").exec(
+        sibling.displayName?.trim() ?? "",
+      );
+      return match ? [Number(match[1])] : [];
+    }),
+  );
   const suffix = (instanceId: string) => {
     const match = /_(\d+)$/u.exec(instanceId);
     return match ? Number(match[1]) : null;

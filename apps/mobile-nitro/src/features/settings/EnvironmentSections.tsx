@@ -1,3 +1,4 @@
+import { numberedProviderInstanceName } from "@t3tools/shared/providerInstanceName";
 import { useAtomValue } from "@effect/atom-react";
 import {
   canRemoveRoute,
@@ -446,7 +447,10 @@ export function ProvidersSection(props: { readonly environmentId: EnvironmentId 
       {config.providers
         .filter((provider) => provider.enabled)
         .map((provider) => {
-          const name = provider.displayName ?? provider.driver;
+          const name =
+            numberedProviderInstanceName(provider, config.providers) ??
+            provider.displayName ??
+            provider.driver;
           const installed = provider.installed
             ? (provider.version ?? m(msg("Version unknown")))
             : m(msg("Not installed"));

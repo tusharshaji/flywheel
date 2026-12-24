@@ -37,6 +37,7 @@ import {
   getBackgroundActivityPresetSettings,
   resolveServerBackgroundActivitySettings,
 } from "@t3tools/shared/backgroundActivitySettings";
+import { numberedProviderInstanceName } from "@t3tools/shared/providerInstanceName";
 import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Result from "effect/Result";
@@ -822,6 +823,19 @@ export function EnvironmentProviderSettings({
     }
   }
 
+  // Unnamed accounts of one provider read "Codex 1", "Codex 2", as in the rest of the app.
+  const rowNames = rows.map((row) => ({
+    instanceId: row.instanceId,
+    driver: row.driver,
+    displayName: row.explicitInstance?.displayName,
+  }));
+  const numberedNames = new Map(
+    rowNames.flatMap((row) => {
+      const name = numberedProviderInstanceName(row, rowNames);
+      return name === null ? [] : [[row.instanceId, name] as const];
+    }),
+  );
+
   const targetInstanceMissing =
     targetInstanceId !== undefined &&
     selectedInstanceId === targetInstanceId &&
@@ -900,7 +914,7 @@ export function EnvironmentProviderSettings({
   const deleteInstance = useStableCallback(
     async (instanceId: ProviderInstanceId, instance: ProviderInstanceConfig) => {
       const confirmed = await confirmProviderInstanceRemoval(
-        gt`Remove the ${{ provider: providerInstanceName(instance) }} provider instance?`,
+        gt`Remove the ${{ provider: numberedNames.get(instanceId) ?? providerInstanceName(instance) }} provider instance?`,
       );
       if (!confirmed) return;
       const updateResult = await persistProviderInstance({
@@ -951,7 +965,7 @@ export function EnvironmentProviderSettings({
       resolveProviderInstanceEnabled(instance) &&
       !resolveProviderInstanceEnabled({ driver: driverKind });
     const confirmed = await confirmProviderInstanceRemoval(
-      gt`Reset the ${{ provider: providerInstanceName(instance) }} provider to its defaults?`,
+      gt`Reset the ${{ provider: numberedNames.get(instanceId) ?? providerInstanceName(instance) }} provider to its defaults?`,
       turnsOff ? ` ${gt`It will also be turned off.`}` : "",
     );
     if (!confirmed) return;
@@ -1009,6 +1023,7 @@ export function EnvironmentProviderSettings({
         environmentId={environmentId}
         environmentLabel={environmentLabel}
         instanceId={row.instanceId}
+        numberedName={numberedNames.get(row.instanceId)}
         driver={row.driver}
         explicitInstance={row.explicitInstance}
         isDefault={row.isDefault}
@@ -1323,6 +1338,7 @@ function ProviderInstanceRow({
   environmentId,
   environmentLabel,
   instanceId,
+  numberedName,
   driver,
   explicitInstance,
   isDefault,
@@ -1343,6 +1359,7 @@ function ProviderInstanceRow({
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly instanceId: ProviderInstanceId;
+  readonly numberedName: string | undefined;
   readonly driver: ProviderDriverKind;
   readonly explicitInstance: ProviderInstanceConfig | undefined;
   readonly isDefault: boolean;
@@ -1412,6 +1429,7 @@ function ProviderInstanceRow({
         readOnly ? undefined : (action) => actions.acceptUrlAuthentication(instanceId, action)
       }
       instanceId={instanceId}
+      numberedName={numberedName}
       instance={instance}
       driverOption={driverOption}
       liveProvider={liveProvider}

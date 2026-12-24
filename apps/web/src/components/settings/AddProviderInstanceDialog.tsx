@@ -29,7 +29,7 @@ import {
   usePersistEnvironmentProviderInstanceMutation,
 } from "../../hooks/useSettings";
 
-import { cn } from "../../lib/utils";
+import { cn, randomUUID } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
@@ -69,7 +69,8 @@ const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
 
 // The default instance already runs on ~/.codex, and instances on one home share its auth.json,
-// so without its own account home a sign-in here would replace the signed-in account.
+// so without its own account home a sign-in here would replace the signed-in account. Removing an
+// instance leaves its home on disk, so a reused id gets a fresh folder rather than the old sign-in.
 function withCodexAccountHome(
   config: Record<string, unknown>,
   instanceId: string,
@@ -80,7 +81,7 @@ function withCodexAccountHome(
     (key) => typeof config[key] === "string" && (config[key] as string).trim().length > 0,
   );
   if (chosen || homeKeys.some((key) => lockedKeys?.has(key))) return config;
-  return { ...config, shadowHomePath: `~/.flywheel/accounts/${instanceId}` };
+  return { ...config, shadowHomePath: `~/.flywheel/accounts/${instanceId}-${randomUUID()}` };
 }
 const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 const DEFAULT_DRIVER_OPTION = providerClients.definitions[0]!;

@@ -375,4 +375,42 @@ describe("resolveProviderInstanceInitials", () => {
       "BA",
     ]);
   });
+
+  const codex = (instanceId: string, displayName?: string) =>
+    provider({
+      provider: ProviderDriverKind.make("codex"),
+      instanceId,
+      ...(displayName === undefined ? {} : { displayName }),
+    });
+  const badges = (providers: ServerProvider[]) => {
+    const entries = deriveProviderInstanceEntries(providers);
+    return entries.map((entry) => [
+      entry.displayName,
+      resolveProviderInstanceInitials(entry, entries),
+    ]);
+  };
+
+  it("numbers unnamed accounts of one provider from 1", () => {
+    expect(badges([codex("codex"), codex("codex_2", "Codex")])).toEqual([
+      ["Codex 1", "C1"],
+      ["Codex 2", "C2"],
+    ]);
+  });
+
+  it("never reuses a number another account carries in its own name", () => {
+    expect(badges([codex("codex"), codex("codex_2"), codex("codex_abc", "Codex 2")])).toEqual([
+      ["Codex 1", "C1"],
+      ["Codex 3", "C3"],
+      ["Codex 2", "C2"],
+    ]);
+  });
+
+  it("numbers the same way whatever order the accounts arrive in", () => {
+    const names = (providers: ServerProvider[]) =>
+      Object.fromEntries(
+        badges(providers).map(([name], index) => [providers[index]!.instanceId, name]),
+      );
+    const accounts = [codex("codex"), codex("codex_b1"), codex("codex_a2")];
+    expect(names([...accounts].reverse())).toEqual(names(accounts));
+  });
 });

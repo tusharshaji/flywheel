@@ -765,6 +765,8 @@ interface ProjectOverrideControl {
 
 interface ProviderInstanceCardProps {
   readonly instanceId: ProviderInstanceId;
+  /** "Codex 1" for an unnamed account of a provider that has several. */
+  readonly numberedName?: string | undefined;
   readonly instance: ProviderInstanceConfig;
   readonly driverOption: ProviderClientDefinition | undefined;
   readonly liveProvider: ServerProvider | undefined;
@@ -840,6 +842,7 @@ function useCustomModelSaves(
  * project, not instance.enabled. */
 export function ProviderInstanceCard({
   instanceId,
+  numberedName,
   instance,
   driverOption,
   liveProvider,
@@ -933,7 +936,8 @@ export function ProviderInstanceCard({
       : onRunUpdate;
   const urlAuthAction = liveProvider?.auth.action;
   const displayName =
-    instance.displayName?.trim() || driverOption?.label || String(instance.driver);
+    numberedName ??
+    (instance.displayName?.trim() || driverOption?.label || String(instance.driver));
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
   const managedPolicy = useManagedPolicy(environmentId);
   const instanceLocks = managedInstanceLocks(managedPolicy, instance.driver, m);
@@ -1081,7 +1085,7 @@ export function ProviderInstanceCard({
           ? undefined
           : (readConfigString(instance.config, "registryIconUrl") ?? undefined)
       }
-      showBadge={Boolean(accentColor)}
+      showBadge={Boolean(accentColor) || numberedName !== undefined}
       className="h-5 min-w-5"
       size="compact"
       iconClassName="size-4 text-foreground/80"

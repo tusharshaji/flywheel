@@ -38,6 +38,7 @@ import { readQuota, reserveHolds, providerHeld } from "@t3tools/shared/flywheel/
 import { decodeFlywheelConfig } from "@t3tools/shared/flywheel/flywheelModel";
 import {
   resumeRunForWork,
+  UNAVAILABLE_OR_SETTLED_DETAIL,
   withEvent,
   withIterationCheckpoint,
   withPendingRevert,
@@ -183,7 +184,18 @@ export const make = Effect.gen(function* () {
       const runs: FlywheelSession[] = [];
       for (const row of rows) {
         const run = yield* decodeRow(row.thread_id, row.state);
-        if (run) runs.push(run);
+        if (!run) continue;
+        // advance() marks only running sessions; a paused one on an archived thread needs it too.
+        const shell =
+          run.status === "ended" || run.statusDetail === UNAVAILABLE_OR_SETTLED_DETAIL
+            ? undefined
+            : yield* threads.getThreadShell(run.threadId);
+        runs.push(
+          shell === null ||
+            (shell && (shell.archivedAt !== null || shell.settledOverride === "settled"))
+            ? { ...run, statusDetail: UNAVAILABLE_OR_SETTLED_DETAIL }
+            : run,
+        );
       }
       return runs;
     },
@@ -522,9 +534,7 @@ export const make = Effect.gen(function* () {
     if (!live || live.status !== "running") return;
     const shell = yield* threads.getThreadShell(id);
     if (!shell || shell.archivedAt !== null || shell.settledOverride === "settled") {
-      yield* save(
-        withStatus({ ...live, statusDetail: "Thread unavailable or settled." }, "paused"),
-      );
+      yield* save(withStatus({ ...live, statusDetail: UNAVAILABLE_OR_SETTLED_DETAIL }, "paused"));
       return;
     }
     if (busy(shell)) {

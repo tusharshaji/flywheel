@@ -55,7 +55,7 @@ import { Switch } from "../components/ui/switch";
 import { Textarea } from "../components/ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../components/ui/tooltip";
 import { LimitWindows } from "../components/usage/UsageLimits";
-import type { ProviderInstanceEntry } from "../providerInstances";
+import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../providerInstances";
 import { useServerConfigs } from "../state/entities";
 import { useEnvironmentProviders } from "../state/environments";
 import { FlywheelIcon } from "./FlywheelIcon";
@@ -1007,6 +1007,7 @@ function SelectionLabel(props: {
           driverKind={entry.driverKind}
           displayName={entry.displayName}
           accentColor={entry.accentColor}
+          showBadge={shouldShowInstanceBadge(entry, props.context.instanceEntries)}
           size="compact"
         />
       ) : null}

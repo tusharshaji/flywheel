@@ -10,6 +10,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   type LimitAccount,
+  collectInstanceUsageAccounts,
   collectProviderUsageLimits,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
@@ -1316,5 +1317,57 @@ describe("sameUsageLimitCommandCoverage", () => {
     ];
     expect(sameUsageLimitCommandCoverage(withCodex, withCodexLater)).toBe(true);
     expect(sameUsageLimitCommandCoverage(withCodex, [{ ...base, accounts: [] }])).toBe(false);
+  });
+});
+
+describe("collectInstanceUsageAccounts", () => {
+  const account = (
+    instanceId: string,
+    usedPercent: number,
+    auth: ServerProvider["auth"],
+    credentialFingerprint?: string,
+  ) =>
+    provider({
+      instanceId: ProviderInstanceId.make(instanceId),
+      auth,
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        ...(credentialFingerprint ? { credentialFingerprint } : {}),
+        windows: [{ ...window, usedPercent }],
+      },
+    });
+  const usedBy = (instanceId: string, providers: ServerProvider[]) =>
+    collectInstanceUsageAccounts(ProviderInstanceId.make(instanceId), providers, [], now).map(
+      (entry) => entry.limits.windows[0]?.usedPercent,
+    );
+
+  it("reads only the selected account's balance", () => {
+    const providers = [
+      account("codex", 22, { status: "authenticated", email: "a@example.com" }),
+      account("codex_2", 16, { status: "authenticated", email: "b@example.com" }),
+    ];
+    expect(usedBy("codex_2", providers)).toEqual([16]);
+  });
+
+  it("keeps one email in two workspaces apart", () => {
+    const providers = [
+      account("codex", 100, { status: "authenticated", email: "a@example.com", workspaceId: "w1" }),
+      account("codex_2", 10, {
+        status: "authenticated",
+        email: "a@example.com",
+        workspaceId: "w2",
+      }),
+    ];
+    expect(usedBy("codex_2", providers)).toEqual([10]);
+  });
+
+  it("finds the balance of a twin the report merged into another instance", () => {
+    const auth = { status: "authenticated" } as const;
+    const providers = [
+      account("codex", 20, auth, "same-key"),
+      account("codex_2", 20, auth, "same-key"),
+    ];
+    expect(usedBy("codex", providers)).toEqual([20]);
+    expect(usedBy("codex_2", providers)).toEqual([20]);
   });
 });

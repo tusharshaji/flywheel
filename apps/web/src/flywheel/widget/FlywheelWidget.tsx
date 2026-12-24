@@ -7,7 +7,7 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { BLOCKED_EVENT_TITLE } from "@t3tools/shared/flywheel/run";
+import { blockedByLead } from "@t3tools/shared/flywheel/desktopMarker";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT } from "gt-react";
@@ -31,7 +31,7 @@ import { instanceUsageAccounts } from "../flywheelQuota";
 import { Button } from "../../components/ui/button";
 import { barColor } from "../../components/usage/UsageLimits";
 import { useTheme } from "../../hooks/useTheme";
-import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../providerInstances";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironmentProviders } from "../../state/environments";
 import { environmentPresentations } from "../../state/presentation";
@@ -92,8 +92,7 @@ export const widgetSessionsAtom = Atom.make((get) => {
 
 function categoryOf(session: FlywheelSession): Category {
   if (session.status === "awaitingApproval") return "needsApproval";
-  if (session.status === "paused" && session.events[0]?.title === BLOCKED_EVENT_TITLE)
-    return "needsYou";
+  if (blockedByLead(session)) return "needsYou";
   if (session.awaitingAcceptance === true) return "acceptance";
   if (session.status === "running") return "working";
   if (session.quotaWait === true) return "quota";
@@ -164,7 +163,8 @@ export function FlywheelWidget() {
   const quotaRows = [...configs.entries()]
     .flatMap(([environmentId, config]) => {
       const providers = (providersByEnvironment.get(environmentId) ?? []) as ServerProvider[];
-      return deriveProviderInstanceEntries(providers).flatMap((entry) => {
+      const entries = deriveProviderInstanceEntries(providers);
+      return entries.flatMap((entry) => {
         const account = instanceUsageAccounts(
           entry.instanceId,
           providers,
@@ -177,6 +177,7 @@ export function FlywheelWidget() {
           {
             key: `${environmentId}/${entry.instanceId}`,
             entry,
+            showBadge: shouldShowInstanceBadge(entry, entries),
             left: remainingPercent(window),
             color: normalizeProviderAccentColor(account.accentColor) ?? barColor(account.driver),
           },
@@ -482,6 +483,7 @@ export function FlywheelWidget() {
                     displayName={row.entry.displayName}
                     accentColor={row.entry.accentColor}
                     acpRegistryIconUrl={row.entry.acpRegistryIconUrl}
+                    showBadge={row.showBadge}
                     size="compact"
                   />
                   <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">

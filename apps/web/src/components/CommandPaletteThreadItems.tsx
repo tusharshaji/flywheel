@@ -202,7 +202,7 @@ function useThreadActionItems(input: {
             }
             driverKind={providerEntry?.driverKind ?? null}
             providerDisplayName={
-              thread.runtime?.providerName ?? providerEntry?.displayName ?? modelInstanceId
+              providerEntry?.displayName ?? thread.runtime?.providerName ?? modelInstanceId
             }
             acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
             acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}

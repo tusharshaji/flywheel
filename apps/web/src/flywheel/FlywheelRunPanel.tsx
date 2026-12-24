@@ -55,7 +55,11 @@ import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
 import { Textarea } from "../components/ui/textarea";
 import { barColor } from "../components/usage/UsageLimits";
-import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
+import {
+  deriveProviderInstanceEntries,
+  shouldShowInstanceBadge,
+  type ProviderInstanceEntry,
+} from "../providerInstances";
 import {
   useServerConfigs,
   useThreadProjection,
@@ -77,8 +81,8 @@ import {
   sendAction,
   acceptanceCriteria,
   activeRunMs,
-  BLOCKED_EVENT_TITLE,
   flywheelThreadKey,
+  isBlockedByLead,
   useFlywheelRun,
   useFlywheelStore,
   useFlywheelConfig,
@@ -126,7 +130,7 @@ function runStatusCategory(run: FlywheelRun): RunStatusCategory {
   if (run.status === "running") return "working";
   if (run.status === "awaitingApproval") return "needsApproval";
   if (run.status === "ended") return "finished";
-  if (run.events[0]?.title === BLOCKED_EVENT_TITLE) return "needsYou";
+  if (isBlockedByLead(run)) return "needsYou";
   return "paused";
 }
 
@@ -369,6 +373,7 @@ function ModelBadge(props: {
           driverKind={entry.driverKind}
           displayName={entry.displayName}
           accentColor={entry.accentColor}
+          showBadge={shouldShowInstanceBadge(entry, props.entries)}
           size="compact"
         />
       ) : null}
