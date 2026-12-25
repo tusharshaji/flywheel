@@ -1,0 +1,36 @@
+name: Flywheel release retry
+
+# GitHub cancels the macOS build when no Apple silicon runner frees up in time, which leaves a
+# release with only the Windows installer. Re-run it a few times, spaced out, so the installer
+# lands without anyone pressing "Re-run failed jobs". Real build failures are not retried.
+
+on:
+  workflow_run:
+    workflows: [Flywheel release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry-mac:
+    name: Retry the macOS build
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Re-run a macOS build that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          cancelled=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '[.jobs[] | select((.name | startswith("build-mac")) and .conclusion == "cancelled")] | length')
+          if [ "$cancelled" = "0" ]; then
+            echo "The macOS build was not cancelled waiting for a runner; not retrying."
+            exit 0
+          fi
+          sleep 600
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
