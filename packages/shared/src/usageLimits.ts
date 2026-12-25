@@ -265,7 +265,9 @@ export function collectExternalUsageLinks(
       const external = provider.usageLimits?.externalUsage;
       if (external && provider.auth.status === "authenticated") {
         const account = accountLabel(
-          provider.displayName ?? provider.instanceId,
+          numberedProviderInstanceName(provider, presentation.serverConfig?.providers ?? []) ??
+            provider.displayName ??
+            provider.instanceId,
           presentation.entry.target.label,
         );
         const key = `${provider.driver}\0${external.url}`;

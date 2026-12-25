@@ -5,6 +5,7 @@ import type {
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
+import { numberedProviderInstanceName } from "./providerInstanceName.ts";
 import type { M } from "gt-i18n";
 
 import {
@@ -97,7 +98,9 @@ export function collectLimitNotices(
         continue;
       }
       const notice = limits ? limitsNotice(limits, resolve) : null;
-      const name = provider.displayName?.trim() || String(provider.driver);
+      const name =
+        numberedProviderInstanceName(provider, presentation.serverConfig?.providers ?? []) ??
+        (provider.displayName?.trim() || String(provider.driver));
       if (notice) notices.add(`${label(environmentLabel, name)}: ${notice}`);
     }
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {

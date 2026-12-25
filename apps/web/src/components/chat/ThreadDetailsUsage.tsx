@@ -1,3 +1,4 @@
+import { numberedProviderInstanceName } from "@t3tools/shared/providerInstanceName";
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthProvidersManageScope,
@@ -191,7 +192,11 @@ export function ThreadDetailsUsage({
           const { driver, accountLabel, window: first } = group[0];
           const pool = "members" in first ? first : null;
           const label =
-            (driver === provider?.driver && !pool && provider?.displayName?.trim()) ||
+            (driver === provider?.driver &&
+              !pool &&
+              provider &&
+              (numberedProviderInstanceName(provider, providers) ??
+                provider.displayName?.trim())) ||
             (driver ? (providerClients.get(driver)?.label ?? driver) : gt`Usage limits`);
           const count = pool?.columns.length ?? 1;
           const [weekly] = weeklyLimits;
