@@ -3756,7 +3756,7 @@ it.effect(
         .pipe(Effect.flip);
       assert.equal(agentRejected._tag, "OrchestratorDispatchError");
 
-      // User-initiated delegation on the settled follow-up owner run succeeds.
+      // User-initiated delegation on the settled follow-up owner run succeeds with explicit never-wake.
       yield* orchestrator.dispatch({
         type: "delegated_task.request",
         commandId: CommandId.make("user-settled-accept"),
@@ -3764,7 +3764,7 @@ it.effect(
         parentRunId: parentRun.id,
         parentNodeId: parentRun.rootNodeId!,
         task: "User-attached review",
-        completionWake: "settled_only",
+        completionWake: "never",
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
@@ -3774,6 +3774,7 @@ it.effect(
       const afterUser = yield* projections.getThreadRecords(parentThreadId, ["subagents"]);
       assert.equal(afterUser.subagents.length, 1);
       assert.equal(afterUser.subagents[0]?.createdBy, "user");
+      assert.equal(afterUser.subagents[0]?.completionWake, "never");
 
       // User-initiated delegation while the parent run is still preparing is rejected.
       const preparingRunId = RunId.make("run:user-settled:preparing");

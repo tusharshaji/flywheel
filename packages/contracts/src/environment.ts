@@ -199,6 +199,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   commandOutputStreaming: Schema.optionalKey(Schema.Boolean),
   /** Server resolves and prepares isolated worktrees for client-dispatched `delegated_task.request`. */
   clientDelegatedTaskWorktree: Schema.optionalKey(Schema.Boolean),
+  /** Server supports `completionWake: "never"` on delegated tasks so manual lanes never wake the parent. */
+  delegatedTaskNoWake: Schema.optionalKey(Schema.Boolean),
   /** Hosts headless Chromium tabs streamed over /api/preview-stream for clients without a local runtime. */
   serverBrowser: Schema.optionalKey(Schema.Boolean),
   /** Server links to other environments (`PeerLink`) and its agents can work

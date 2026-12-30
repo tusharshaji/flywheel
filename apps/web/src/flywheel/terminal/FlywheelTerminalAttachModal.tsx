@@ -10,7 +10,10 @@ import {
   type ThreadId,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import {
+  latestExecutedRun,
+  orchestrationV2WorktreePending,
+} from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 import * as Cause from "effect/Cause";
@@ -106,6 +109,7 @@ export function FlywheelTerminalAttachModal(props: {
   const sources = serverConfig?.usageLimitSources ?? EMPTY_SOURCES;
   const supportsWorktreeDelegation =
     serverConfig?.environment.capabilities.clientDelegatedTaskWorktree === true;
+  const supportsNoWake = serverConfig?.environment.capabilities.delegatedTaskNoWake === true;
   const allProjects = useProjects();
   const envProjects = allProjects.filter((project) => project.environmentId === environmentId);
 
@@ -127,15 +131,24 @@ export function FlywheelTerminalAttachModal(props: {
       : null;
   const initialSubsection = props.mode.kind === "delegate" ? (props.mode.subsection ?? null) : null;
   const preferredModel = props.mode.kind === "delegate" ? (props.mode.initialModel ?? null) : null;
+  const controllerModelMissing =
+    strictProvider &&
+    activeEntry !== null &&
+    preferredModel !== null &&
+    !activeEntry.models.some((model) => model.slug === preferredModel);
   const [selectedModel, setSelectedModel] = useState<string>(
-    preferredModel ?? (activeEntry ? defaultModelFor(activeEntry) : ""),
+    controllerModelMissing
+      ? ""
+      : (preferredModel ?? (activeEntry ? defaultModelFor(activeEntry) : "")),
   );
   const effectiveModel =
     activeEntry?.models.some((model) => model.slug === selectedModel) === true
       ? selectedModel
-      : activeEntry
-        ? defaultModelFor(activeEntry)
-        : "";
+      : controllerModelMissing && selectedModel === ""
+        ? ""
+        : activeEntry
+          ? defaultModelFor(activeEntry)
+          : "";
 
   const [role, setRole] = useState<string>(initialSubsection?.name ?? "");
   const [taskPrompt, setTaskPrompt] = useState("");
@@ -144,10 +157,14 @@ export function FlywheelTerminalAttachModal(props: {
   const [projectId, setProjectId] = useState<ProjectId | null>(envProjects[0]?.id ?? null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Capture previously focused element before React applies autoFocus to modal inputs.
+  const previousFocusRef = useRef<HTMLElement | null>(
+    typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null,
+  );
   // Trap Tab focus within the modal and restore prior focus on close.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- traps keyboard focus inside modal and restores on unmount
   useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previouslyFocused = previousFocusRef.current;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const root = dialogRef.current;
@@ -181,7 +198,9 @@ export function FlywheelTerminalAttachModal(props: {
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
   const targetRuns = targetProjection?.runs ?? [];
-  const parentPreparing = targetRuns.some((run) => run.status === "preparing");
+  const parentPreparing =
+    targetRuns.some((run) => run.status === "preparing") ||
+    orchestrationV2WorktreePending(targetProjection?.thread.worktreePath ?? null, targetRuns);
   const activeRun =
     [...targetRuns]
       .filter(
@@ -190,12 +209,15 @@ export function FlywheelTerminalAttachModal(props: {
           (run.status === "starting" || run.status === "running" || run.status === "waiting"),
       )
       .toSorted((left, right) => right.ordinal - left.ordinal)[0] ?? null;
-  const settledOwner = latestExecutedRun(
-    targetRuns.filter(
-      (run) => run.rootNodeId !== null && run.status !== "rolled_back" && run.status !== "queued",
-    ),
-  );
-  const activeParentRun = parentPreparing ? null : (activeRun ?? settledOwner ?? null);
+  const settledOwner = latestExecutedRun(targetRuns);
+  const eligibleSettledOwner =
+    settledOwner !== null &&
+    settledOwner.rootNodeId !== null &&
+    settledOwner.status !== "rolled_back" &&
+    settledOwner.status !== "queued"
+      ? settledOwner
+      : null;
+  const activeParentRun = parentPreparing ? null : (activeRun ?? eligibleSettledOwner ?? null);
 
   const handleSelectProvider = (entry: ProviderInstanceEntry) => {
     setSelectedInstanceId(entry.instanceId);
@@ -324,7 +346,7 @@ export function FlywheelTerminalAttachModal(props: {
               },
             }
           : {}),
-        completionWake: isManualLane ? "settled_only" : "always",
+        completionWake: isManualLane ? (supportsNoWake ? "never" : "settled_only") : "always",
       },
     });
     setSubmitting(false);
@@ -385,6 +407,10 @@ export function FlywheelTerminalAttachModal(props: {
             <div className="text-2xs text-term-rose">
               <T>Controller provider unavailable. Pick a provider below.</T>
             </div>
+          ) : controllerModelMissing && selectedModel === "" ? (
+            <div className="text-2xs text-term-rose">
+              <T>Controller model unavailable. Pick a model below.</T>
+            </div>
           ) : null}
 
           {/* Provider row */}
@@ -435,6 +461,7 @@ export function FlywheelTerminalAttachModal(props: {
                 onChange={(event) => setSelectedModel(event.currentTarget.value)}
                 className="min-w-0 flex-1 border border-term-border bg-term-bg px-2 py-1 text-2xs text-term-ink focus:border-term-ink focus:outline-none"
               >
+                {effectiveModel === "" ? <option value="">{gt`Select model…`}</option> : null}
                 {activeEntry.models.map((model) => (
                   <option key={model.slug} value={model.slug}>
                     {model.name}

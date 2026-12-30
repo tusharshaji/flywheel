@@ -22,12 +22,15 @@ import { deriveProviderInstanceEntries } from "~/providerInstances";
 import {
   useDescendantSubagentShells,
   useQuietThreadProjection,
+  useQuietThreadShell,
   useQuietThreadShells,
 } from "~/state/entities";
 import { useEnvironmentProviders, useEnvironments } from "~/state/environments";
 import { useEnvironmentScope } from "~/state/session";
 import { environmentThreadShells } from "~/state/threads";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
+import { cn } from "~/lib/utils";
 import { flywheelThreadKey, useFlywheelStore, type FlywheelRun } from "../flywheelStore";
 import { FlywheelTerminalAttachModal } from "./FlywheelTerminalAttachModal";
 import { FlywheelTerminalCanvas } from "./FlywheelTerminalCanvas";
@@ -35,6 +38,7 @@ import {
   buildTaskTree,
   layoutTerminalForest,
   layoutWorkflowHome,
+  pruneCompletedSubagents,
   threadNodeId,
   type TerminalMapNode,
 } from "./flywheelTerminalGraph";
@@ -78,11 +82,10 @@ type SubsectionModalState =
   | { readonly kind: "create" }
   | { readonly kind: "edit"; readonly subsection: TerminalWorkflowSubsection };
 
-/** Collects true subagent descendants for one root without including forks or unrelated trees. */
-function collectSubagentDescendants(
-  rootId: ThreadId,
+/** Builds a parentThreadId -> direct subagent children index once per environment snapshot. */
+function indexSubagentsByParent(
   allShells: ReadonlyArray<OrchestrationV2ThreadShell>,
-): ReadonlyArray<OrchestrationV2ThreadShell> {
+): ReadonlyMap<ThreadId, ReadonlyArray<OrchestrationV2ThreadShell>> {
   const byParent = new Map<ThreadId, OrchestrationV2ThreadShell[]>();
   for (const shell of allShells) {
     if (shell.lineage.relationshipToParent !== "subagent") continue;
@@ -92,6 +95,14 @@ function collectSubagentDescendants(
     if (list) list.push(shell);
     else byParent.set(parentId, [shell]);
   }
+  return byParent;
+}
+
+/** Collects true subagent descendants for one root from a shared parent index. */
+function collectSubagentDescendants(
+  rootId: ThreadId,
+  byParent: ReadonlyMap<ThreadId, ReadonlyArray<OrchestrationV2ThreadShell>>,
+): ReadonlyArray<OrchestrationV2ThreadShell> {
   const result: OrchestrationV2ThreadShell[] = [];
   const seen = new Set<ThreadId>([rootId]);
   const queue: ThreadId[] = [rootId];
@@ -130,6 +141,7 @@ export function FlywheelTerminalPage() {
   );
 
   const [viewMode, setViewMode] = useState<"focused" | "all">("focused");
+  const [showFinished, setShowFinished] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [inspectorMaximized, setInspectorMaximized] = useState(false);
   const [attachModal, setAttachModal] = useState<AttachModalState | null>(null);
@@ -157,35 +169,42 @@ export function FlywheelTerminalPage() {
       );
     });
 
-  const initialEnvId =
-    (search.env as EnvironmentId | undefined) ??
-    topLevelShells[0]?.environmentId ??
-    environments[0]?.environmentId ??
-    null;
+  const requestedEnvId = (search.env as EnvironmentId | undefined) ?? null;
+  const requestedThreadId = (search.thread as ThreadId | undefined) ?? null;
+  const requestedShellRef =
+    requestedEnvId !== null && requestedThreadId !== null
+      ? scopeThreadRef(requestedEnvId, requestedThreadId)
+      : null;
+  const requestedShell = useQuietThreadShell(requestedShellRef);
+  const requestedRootThreadId =
+    requestedShell?.source.lineage.relationshipToParent === "subagent"
+      ? (requestedShell.source.lineage.rootThreadId ?? requestedThreadId)
+      : requestedThreadId;
+  const requestedSubagentNodeId =
+    requestedEnvId !== null &&
+    requestedThreadId !== null &&
+    requestedShell?.source.lineage.relationshipToParent === "subagent"
+      ? threadNodeId(requestedEnvId, requestedThreadId)
+      : null;
 
-  const [selectedEnvId, setSelectedEnvId] = useState<EnvironmentId | null>(initialEnvId);
   const activeEnvironmentId =
-    selectedEnvId ?? topLevelShells[0]?.environmentId ?? environments[0]?.environmentId ?? null;
+    requestedEnvId ?? topLevelShells[0]?.environmentId ?? environments[0]?.environmentId ?? null;
 
   const envTopLevelShells = topLevelShells.filter(
     (shell) => activeEnvironmentId === null || shell.environmentId === activeEnvironmentId,
   );
-  const requestedThreadMissing =
-    typeof search.thread === "string" &&
-    search.thread.length > 0 &&
-    !envTopLevelShells.some((shell) => shell.id === search.thread);
   const defaultRootShell =
-    (search.thread ? envTopLevelShells.find((shell) => shell.id === search.thread) : undefined) ??
+    (requestedRootThreadId !== null
+      ? envTopLevelShells.find((shell) => shell.id === requestedRootThreadId)
+      : undefined) ??
     envTopLevelShells[0] ??
     null;
 
-  const [focusedThreadId, setFocusedThreadId] = useState<ThreadId | null>(
-    defaultRootShell?.id ?? null,
-  );
-  const effectiveRootShell =
-    (focusedThreadId !== null
-      ? envTopLevelShells.find((shell) => shell.id === focusedThreadId)
-      : undefined) ?? defaultRootShell;
+  const requestedThreadMissing =
+    requestedRootThreadId !== null &&
+    !envTopLevelShells.some((shell) => shell.id === requestedRootThreadId);
+  const effectiveRootShell = defaultRootShell;
+  const effectiveSelectedNodeId = selectedNodeId ?? requestedSubagentNodeId;
 
   const focusedRef =
     effectiveRootShell !== null
@@ -229,7 +248,7 @@ export function FlywheelTerminalPage() {
       ? (workflowConfigs[focusedThreadKey] ?? createDefaultWorkflowConfig(inferredStyle))
       : null;
 
-  const focusedTree =
+  const focusedTreeFull =
     effectiveRootShell !== null
       ? buildTaskTree({
           environmentId: effectiveRootShell.environmentId,
@@ -239,23 +258,29 @@ export function FlywheelTerminalPage() {
           descendantShells: focusedDescendants,
         })
       : null;
+  const focusedPruned =
+    focusedTreeFull !== null ? pruneCompletedSubagents(focusedTreeFull, !showFinished) : null;
+  const focusedTree = focusedPruned?.tree ?? null;
+  const hiddenFinishedCount = focusedPruned?.hiddenCount ?? 0;
 
+  const subagentsByParent = viewMode === "all" ? indexSubagentsByParent(allEnvShells) : null;
   const allTrees =
-    viewMode === "all"
+    viewMode === "all" && subagentsByParent !== null
       ? envTopLevelShells.map((root) => {
           const isFocused = effectiveRootShell?.id === root.id;
           const run: FlywheelRun | null =
             flywheelRuns[flywheelThreadKey(root.environmentId, root.id)] ?? null;
           const descendants: ReadonlyArray<OrchestrationV2ThreadShell> = isFocused
             ? focusedDescendants
-            : collectSubagentDescendants(root.id, allEnvShells);
-          return buildTaskTree({
+            : collectSubagentDescendants(root.id, subagentsByParent);
+          const rawTree = buildTaskTree({
             environmentId: root.environmentId,
             rootShell: root.source,
             rootProjection: isFocused ? focusedProjection : null,
             flywheelRun: run,
             descendantShells: descendants,
           });
+          return pruneCompletedSubagents(rawTree, !showFinished).tree;
         })
       : [];
 
@@ -265,11 +290,17 @@ export function FlywheelTerminalPage() {
       : layoutTerminalForest(allTrees);
 
   const selectedLayoutNode =
-    selectedNodeId !== null ? (layout.nodeById.get(selectedNodeId) ?? null) : null;
-  const selectedNode = selectedLayoutNode?.node ?? null;
+    effectiveSelectedNodeId !== null
+      ? (layout.nodeById.get(effectiveSelectedNodeId) ?? null)
+      : null;
+  const selectedNode =
+    selectedLayoutNode?.node ??
+    (effectiveSelectedNodeId !== null
+      ? (focusedTreeFull?.nodes.find((node) => node.id === effectiveSelectedNodeId) ?? null)
+      : null);
   const effectiveMaximized = inspectorMaximized && selectedNode !== null;
-  const focusedLeadNode = focusedTree?.roots[0] ?? null;
-  const focusedAgents = (focusedTree?.nodes ?? []).filter((node) => node.kind === "subagent");
+  const focusedLeadNode = focusedTreeFull?.roots[0] ?? null;
+  const focusedAgents = (focusedTreeFull?.nodes ?? []).filter((node) => node.kind === "subagent");
 
   const workflowStyleLabel = (styleId: WorkflowStyleId) => {
     switch (styleId) {
@@ -360,8 +391,15 @@ export function FlywheelTerminalPage() {
           setInspectorMaximized(false);
           return;
         }
-        if (selectedNodeId !== null) {
+        if (effectiveSelectedNodeId !== null) {
           setSelectedNodeId(null);
+          if (requestedSubagentNodeId !== null && effectiveRootShell !== null) {
+            void navigate({
+              to: "/flywheel-terminal",
+              search: { env: effectiveRootShell.environmentId, thread: effectiveRootShell.id },
+              replace: true,
+            });
+          }
         }
         return;
       }
@@ -400,9 +438,12 @@ export function FlywheelTerminalPage() {
     activeEnvironmentId,
     attachModal,
     canOperate,
+    effectiveRootShell,
+    effectiveSelectedNodeId,
     inspectorMaximized,
+    navigate,
+    requestedSubagentNodeId,
     selectedNode,
-    selectedNodeId,
     subsectionModal,
   ]);
 
@@ -420,7 +461,10 @@ export function FlywheelTerminalPage() {
         {!effectiveMaximized ? (
           <div
             data-terminal-control=""
-            className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-term-dim"
+            className={cn(
+              "absolute top-3 right-3 left-3 z-20 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-term-dim wco:pr-(--workspace-native-controls-inset)",
+              COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+            )}
           >
             <button
               type="button"
@@ -437,10 +481,13 @@ export function FlywheelTerminalPage() {
                   value={activeEnvironmentId ?? ""}
                   onChange={(event) => {
                     const nextEnv = event.currentTarget.value as EnvironmentId;
-                    setSelectedEnvId(nextEnv);
-                    setFocusedThreadId(null);
                     setSelectedNodeId(null);
                     setFitRequestKey((count) => count + 1);
+                    void navigate({
+                      to: "/flywheel-terminal",
+                      search: { env: nextEnv, thread: undefined },
+                      replace: true,
+                    });
                   }}
                   className="max-w-36 truncate bg-term-bg text-2xs text-term-dim hover:text-term-ink focus:outline-none"
                 >
@@ -465,8 +512,13 @@ export function FlywheelTerminalPage() {
                     return;
                   }
                   setViewMode("focused");
-                  setFocusedThreadId(value as ThreadId);
+                  setSelectedNodeId(null);
                   setFitRequestKey((count) => count + 1);
+                  void navigate({
+                    to: "/flywheel-terminal",
+                    search: { env: activeEnvironmentId ?? undefined, thread: value },
+                    replace: true,
+                  });
                 }}
                 className="max-w-xs truncate bg-term-bg text-2xs text-term-muted hover:text-term-ink focus:outline-none"
               >
@@ -508,6 +560,22 @@ export function FlywheelTerminalPage() {
                 >
                   <T>+ subsection</T>
                 </button>
+                {hiddenFinishedCount > 0 || showFinished ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowFinished((current) => !current);
+                      setFitRequestKey((count) => count + 1);
+                    }}
+                    className={
+                      showFinished
+                        ? "text-term-ink hover:text-term-muted"
+                        : "text-term-dim hover:text-term-ink"
+                    }
+                  >
+                    {showFinished ? gt`hide done` : gt`${{ count: hiddenFinishedCount }} done`}
+                  </button>
+                ) : null}
               </>
             ) : null}
             {activeEnvironmentId !== null && canOperate ? (
@@ -602,6 +670,13 @@ export function FlywheelTerminalPage() {
             onClose={() => {
               setSelectedNodeId(null);
               setInspectorMaximized(false);
+              if (requestedSubagentNodeId !== null && effectiveRootShell !== null) {
+                void navigate({
+                  to: "/flywheel-terminal",
+                  search: { env: effectiveRootShell.environmentId, thread: effectiveRootShell.id },
+                  replace: true,
+                });
+              }
             }}
             onSelectNodeId={(nextId) => {
               if (layout.nodeById.has(nextId)) setSelectedNodeId(nextId);
@@ -622,11 +697,14 @@ export function FlywheelTerminalPage() {
             mode={attachModal}
             onClose={() => setAttachModal(null)}
             onCreatedThread={(envId, threadId) => {
-              setSelectedEnvId(envId);
-              setFocusedThreadId(threadId);
               setViewMode("focused");
               setSelectedNodeId(threadNodeId(envId, threadId));
               setFitRequestKey((count) => count + 1);
+              void navigate({
+                to: "/flywheel-terminal",
+                search: { env: envId, thread: threadId },
+                replace: true,
+              });
             }}
             onDelegatedToSubsection={
               focusedThreadKey !== null
@@ -672,7 +750,12 @@ export function FlywheelTerminalPage() {
             }
             onAttachAgent={
               subsectionModal.kind === "edit"
-                ? () => openAttachForSubsection(subsectionModal.subsection)
+                ? (updated) =>
+                    openAttachForSubsection({
+                      ...subsectionModal.subsection,
+                      name: updated.name,
+                      controller: updated.controller,
+                    })
                 : undefined
             }
           />

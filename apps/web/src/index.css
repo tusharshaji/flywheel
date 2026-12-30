@@ -2927,3 +2927,16 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+@keyframes flywheel-wire-flow {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@utility animate-flywheel-wire-flow {
+  animation: flywheel-wire-flow 2.2s linear infinite;
+}

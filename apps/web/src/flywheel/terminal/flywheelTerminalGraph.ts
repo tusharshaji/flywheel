@@ -128,7 +128,7 @@ const TERMINAL_NODE_HEIGHT =
 const TERMINAL_NODE_PORT_OFFSET_Y = TERMINAL_NODE_SUMMARY_HEIGHT + TERMINAL_NODE_BOX_HEIGHT / 2;
 
 const COMPACT_LEAD_WIDTH = 224;
-const COMPACT_LEAD_SUMMARY_H = 20;
+const COMPACT_LEAD_SUMMARY_H = 18;
 const COMPACT_LEAD_BOX_H = 76;
 const COMPACT_LEAD_FOOTER_H = 16;
 const COMPACT_LEAD_HEIGHT = COMPACT_LEAD_SUMMARY_H + COMPACT_LEAD_BOX_H + COMPACT_LEAD_FOOTER_H;
@@ -143,19 +143,20 @@ const COMPACT_AGENT_PORT_Y = COMPACT_AGENT_SUMMARY_H + COMPACT_AGENT_BOX_H / 2;
 
 const SUBSECTION_HEADER_H = 30;
 const SUBSECTION_EMPTY_H = 34;
-const SUBSECTION_PAD_X = 14;
+const SUBSECTION_PAD_X = 12;
 const SUBSECTION_PAD_TOP = 10;
 const SUBSECTION_PAD_BOTTOM = 12;
-const SUBSECTION_MIN_WIDTH = 468;
-const SUBSECTION_STACK_GAP = 10;
-const AGENT_H_GAP = 18;
-const CHILD_H_GAP = 28;
+const SUBSECTION_MIN_WIDTH = 248;
+const SUBSECTION_STACK_GAP = 12;
+const COLUMN_RAIL_OFFSET = 16;
+const SUBSECTION_COL_GAP = 32;
+const AGENT_H_GAP = 16;
+const CHILD_H_GAP = 24;
 const AGENT_V_GAP = 12;
-const MAX_ROW_SLOTS = 3;
+const MAX_ROW_SLOTS = 1;
 
 const COLUMN_GAP = 76;
-const LEAD_TO_SUB_V_GAP = 28;
-const SUB_RAIL_OFFSET = 22;
+const LEAD_TO_SUB_V_GAP = 32;
 const SIBLING_GAP = 28;
 const TREE_GAP = 64;
 const CANVAS_PADDING = 36;
@@ -215,6 +216,7 @@ function deriveShellNodeStatus(
     if (flywheelRun.status === "paused") return "paused";
   }
   if (shell.status === "failed") return "failed";
+  if (shell.status === "interrupted" || shell.status === "cancelled") return "paused";
   if (shell.latestRunId !== null) return "completed";
   return "idle";
 }
@@ -510,8 +512,8 @@ export function buildTaskTree(input: TaskTreeInput): {
       depth: 1,
       parentId: null,
       childIds: [],
-      canDelegate: !native,
-      canMessage: !native,
+      canDelegate: false,
+      canMessage: false,
       stopTarget: resolveOverviewSubagentStopTarget({
         subagent,
         childThreadId: childTid,
@@ -590,22 +592,104 @@ export function buildTaskTree(input: TaskTreeInput): {
   };
 }
 
-/** Smooth rounded trunk from top Lead's bottom port down a left rail into each stacked subsection. */
-function verticalRailEdgePath(
+/**
+ * Removes completed subagent subtrees from a task tree when hiding finished work.
+ * Keeps any completed parent that still has a non-completed descendant so active children stay wired.
+ */
+export function pruneCompletedSubagents(
+  tree: {
+    readonly roots: ReadonlyArray<TerminalMapNode>;
+    readonly nodes: ReadonlyArray<TerminalMapNode>;
+    readonly edges: ReadonlyArray<TerminalMapEdge>;
+  },
+  hideCompleted: boolean,
+): {
+  readonly tree: {
+    readonly roots: ReadonlyArray<TerminalMapNode>;
+    readonly nodes: ReadonlyArray<TerminalMapNode>;
+    readonly edges: ReadonlyArray<TerminalMapEdge>;
+  };
+  readonly hiddenCount: number;
+} {
+  if (!hideCompleted) return { tree, hiddenCount: 0 };
+
+  const nodeById = new Map<string, TerminalMapNode>();
+  for (const node of tree.nodes) nodeById.set(node.id, node);
+
+  const keepCache = new Map<string, boolean>();
+  const shouldKeep = (nodeId: string, visited: Set<string>): boolean => {
+    const cached = keepCache.get(nodeId);
+    if (cached !== undefined) return cached;
+    if (visited.has(nodeId)) return false;
+    visited.add(nodeId);
+    const node = nodeById.get(nodeId);
+    if (!node) return false;
+    if (node.kind === "task") {
+      keepCache.set(nodeId, true);
+      return true;
+    }
+    const anyChildKept = node.childIds.some((childId) => shouldKeep(childId, visited));
+    const keep = node.status !== "completed" || anyChildKept;
+    keepCache.set(nodeId, keep);
+    return keep;
+  };
+
+  let hiddenCount = 0;
+  const keptNodes: TerminalMapNode[] = [];
+  const keptIds = new Set<string>();
+  for (const node of tree.nodes) {
+    if (shouldKeep(node.id, new Set())) {
+      keptIds.add(node.id);
+    } else if (node.kind === "subagent") {
+      hiddenCount += 1;
+    }
+  }
+  for (const node of tree.nodes) {
+    if (!keptIds.has(node.id)) continue;
+    keptNodes.push({
+      ...node,
+      childIds: node.childIds.filter((childId) => keptIds.has(childId)),
+    });
+  }
+  const keptById = new Map(keptNodes.map((node) => [node.id, node]));
+  const keptRoots = tree.roots
+    .map((root) => keptById.get(root.id))
+    .filter((root): root is TerminalMapNode => root !== undefined);
+  const keptEdges = tree.edges.filter((edge) => keptIds.has(edge.fromId) && keptIds.has(edge.toId));
+
+  return {
+    tree: { roots: keptRoots, nodes: keptNodes, edges: keptEdges },
+    hiddenCount,
+  };
+}
+
+/** Smooth rounded trunk from top Lead's bottom port across a horizontal bus into each column's left rail. */
+function columnRailEdgePath(
   fromX: number,
   fromY: number,
+  busY: number,
   railX: number,
-  dropY: number,
   toX: number,
   toY: number,
 ): string {
-  const r = 10;
+  const r = 8;
+  const dx = railX - fromX;
+  if (Math.abs(dx) < r * 2) {
+    return [
+      `M ${fromX} ${fromY}`,
+      `C ${fromX} ${busY}, ${railX} ${fromY}, ${railX} ${busY + r}`,
+      `L ${railX} ${toY - r}`,
+      `Q ${railX} ${toY}, ${railX + r} ${toY}`,
+      `L ${toX} ${toY}`,
+    ].join(" ");
+  }
+  const dir = dx > 0 ? 1 : -1;
   return [
     `M ${fromX} ${fromY}`,
-    `L ${fromX} ${dropY - r}`,
-    `Q ${fromX} ${dropY}, ${fromX - r} ${dropY}`,
-    `L ${railX + r} ${dropY}`,
-    `Q ${railX} ${dropY}, ${railX} ${dropY + r}`,
+    `L ${fromX} ${busY - r}`,
+    `Q ${fromX} ${busY}, ${fromX + dir * r} ${busY}`,
+    `L ${railX - dir * r} ${busY}`,
+    `Q ${railX} ${busY}, ${railX} ${busY + r}`,
     `L ${railX} ${toY - r}`,
     `Q ${railX} ${toY}, ${railX + r} ${toY}`,
     `L ${toX} ${toY}`,
@@ -778,11 +862,12 @@ export function layoutWorkflowHome(
 
   if (config.subsections.length === 0) {
     const fallback = layoutTerminalForest([tree]);
+    const leadPos = fallback.nodeById.get(root.id);
     return {
       ...fallback,
       addSubsectionAnchor: {
-        x: CANVAS_PADDING,
-        y: CANVAS_PADDING + TERMINAL_NODE_HEIGHT + LEAD_TO_SUB_V_GAP,
+        x: leadPos?.x ?? CANVAS_PADDING,
+        y: (leadPos ? leadPos.y + leadPos.height : CANVAS_PADDING + TERMINAL_NODE_HEIGHT) + 16,
       },
     };
   }
@@ -851,8 +936,7 @@ export function layoutWorkflowHome(
     readonly status: TerminalNodeStatus;
   }
 
-  const measured: MeasuredSubsection[] = [];
-  let maxContentWidth = SUBSECTION_MIN_WIDTH - SUBSECTION_PAD_X * 2;
+  const measured: Array<MeasuredSubsection & { readonly contentWidth: number }> = [];
 
   for (const subsection of config.subsections) {
     const assigned = agentsBySubsection.get(subsection.id) ?? [];
@@ -865,6 +949,7 @@ export function layoutWorkflowHome(
         assigned,
         collapsed,
         rows: [],
+        contentWidth: 0,
         height: SUBSECTION_EMPTY_H,
         status,
       });
@@ -884,7 +969,6 @@ export function layoutWorkflowHome(
     const flushRow = () => {
       if (currentItems.length === 0) return;
       rows.push({ items: currentItems, width: currentWidth, height: currentHeight });
-      maxContentWidth = Math.max(maxContentWidth, currentWidth);
       currentItems = [];
       currentSlots = 0;
       currentWidth = 0;
@@ -905,9 +989,11 @@ export function layoutWorkflowHome(
     flushRow();
 
     let rowsTotalH = 0;
+    let widestRow = 0;
     for (let i = 0; i < rows.length; i += 1) {
       if (i > 0) rowsTotalH += AGENT_V_GAP;
       rowsTotalH += rows[i]!.height;
+      widestRow = Math.max(widestRow, rows[i]!.width);
     }
     const totalHeight =
       SUBSECTION_HEADER_H + SUBSECTION_PAD_TOP + rowsTotalH + SUBSECTION_PAD_BOTTOM;
@@ -917,20 +1003,48 @@ export function layoutWorkflowHome(
       assigned,
       collapsed,
       rows,
+      contentWidth: widestRow,
       height: totalHeight,
       status,
     });
   }
 
-  const uniformSubWidth = maxContentWidth + SUBSECTION_PAD_X * 2;
-  const subColX = CANVAS_PADDING + SUB_RAIL_OFFSET;
-  const leadWidth = Math.min(280, uniformSubWidth);
-  const leadX = subColX + Math.round((uniformSubWidth - leadWidth) / 2);
+  // Arrange subsections into 1, 2, or 3 parallel vertical stacks underneath the top Lead.
+  const colCount = measured.length <= 1 ? 1 : measured.length === 2 ? 2 : 3;
+  const columns: Array<Array<MeasuredSubsection & { readonly contentWidth: number }>> = Array.from(
+    { length: colCount },
+    () => [],
+  );
+  for (let i = 0; i < measured.length; i += 1) {
+    columns[i % colCount]!.push(measured[i]!);
+  }
+
+  const colWidths = columns.map((colItems) => {
+    let widest = SUBSECTION_MIN_WIDTH - SUBSECTION_PAD_X * 2;
+    for (const item of colItems) {
+      widest = Math.max(widest, item.contentWidth);
+    }
+    return widest + SUBSECTION_PAD_X * 2;
+  });
+
+  const colXPositions: number[] = [];
+  let cursorX = CANVAS_PADDING + COLUMN_RAIL_OFFSET;
+  for (let col = 0; col < colCount; col += 1) {
+    colXPositions.push(cursorX);
+    cursorX += colWidths[col]! + SUBSECTION_COL_GAP;
+  }
+  const gridLeft = colXPositions[0]!;
+  const gridRight = colXPositions[colCount - 1]! + colWidths[colCount - 1]!;
+  const totalGridWidth = gridRight - gridLeft;
+
+  const leadWidth = Math.min(280, Math.max(COMPACT_LEAD_WIDTH, totalGridWidth));
+  const leadX = gridLeft + Math.round((totalGridWidth - leadWidth) / 2);
   const leadY = CANVAS_PADDING;
 
   const positioned = new Map<string, TerminalLayoutNode>();
   const layoutSubsections: TerminalLayoutSubsection[] = [];
   const layoutEdges: TerminalLayoutEdge[] = [];
+  const subsectionColumnMap = new Map<string, number>();
 
   const placeCompactSubtree = (
     nodeId: string,
@@ -991,47 +1105,73 @@ export function layoutWorkflowHome(
   };
   positioned.set(root.id, leadLayout);
 
-  let cursorY = leadY + COMPACT_LEAD_HEIGHT + LEAD_TO_SUB_V_GAP;
-  for (let i = 0; i < measured.length; i += 1) {
-    const item = measured[i]!;
-    if (i > 0) cursorY += SUBSECTION_STACK_GAP;
+  const stackStartY = leadY + COMPACT_LEAD_HEIGHT + LEAD_TO_SUB_V_GAP;
+  const colBottomYs: number[] = [];
 
-    layoutSubsections.push({
-      subsection: item.subsection,
-      x: subColX,
-      y: cursorY,
-      width: uniformSubWidth,
-      height: item.height,
-      headerHeight:
-        item.assigned.length === 0 || item.collapsed ? item.height : SUBSECTION_HEADER_H,
-      agentCount: item.assigned.length,
-      status: item.status,
-      collapsed: item.collapsed,
-    });
+  for (let col = 0; col < colCount; col += 1) {
+    const colItems = columns[col]!;
+    const colX = colXPositions[col]!;
+    const colW = colWidths[col]!;
+    let cursorY = stackStartY;
 
-    if (!item.collapsed && item.rows.length > 0) {
-      let rowY = cursorY + SUBSECTION_HEADER_H + SUBSECTION_PAD_TOP;
-      for (const row of item.rows) {
-        let cellX = subColX + SUBSECTION_PAD_X;
-        for (const cell of row.items) {
-          const cellTopY = rowY + Math.max(0, (row.height - cell.height) / 2);
-          placeCompactSubtree(cell.agent.id, cellX, cellTopY, item.subsection.id, false, new Set());
-          cellX += cell.width + AGENT_H_GAP;
+    for (let i = 0; i < colItems.length; i += 1) {
+      const item = colItems[i]!;
+      if (i > 0) cursorY += SUBSECTION_STACK_GAP;
+
+      subsectionColumnMap.set(item.subsection.id, col);
+      layoutSubsections.push({
+        subsection: item.subsection,
+        x: colX,
+        y: cursorY,
+        width: colW,
+        height: item.height,
+        headerHeight:
+          item.assigned.length === 0 || item.collapsed ? item.height : SUBSECTION_HEADER_H,
+        agentCount: item.assigned.length,
+        status: item.status,
+        collapsed: item.collapsed,
+      });
+
+      if (!item.collapsed && item.rows.length > 0) {
+        let rowY = cursorY + SUBSECTION_HEADER_H + SUBSECTION_PAD_TOP;
+        for (const row of item.rows) {
+          let cellX = colX + SUBSECTION_PAD_X;
+          for (const cell of row.items) {
+            const cellTopY = rowY + Math.max(0, (row.height - cell.height) / 2);
+            placeCompactSubtree(
+              cell.agent.id,
+              cellX,
+              cellTopY,
+              item.subsection.id,
+              false,
+              new Set(),
+            );
+            cellX += cell.width + AGENT_H_GAP;
+          }
+          rowY += row.height + AGENT_V_GAP;
         }
-        rowY += row.height + AGENT_V_GAP;
       }
-    }
 
-    cursorY += item.height;
+      cursorY += item.height;
+    }
+    colBottomYs.push(cursorY);
   }
+
+  const subsectionOrder = new Map(config.subsections.map((sub, index) => [sub.id, index] as const));
+  layoutSubsections.sort(
+    (left, right) =>
+      (subsectionOrder.get(left.subsection.id) ?? 0) -
+      (subsectionOrder.get(right.subsection.id) ?? 0),
+  );
 
   const leadFromX = leadLayout.x + leadLayout.width / 2;
   const leadFromY = leadLayout.y + COMPACT_LEAD_SUMMARY_H + COMPACT_LEAD_BOX_H;
-  const railX = subColX - SUB_RAIL_OFFSET;
-  const dropY = leadLayout.y + COMPACT_LEAD_HEIGHT + 12;
+  const busY = leadLayout.y + COMPACT_LEAD_HEIGHT + 14;
 
-  // Flowing lines: top Lead -> down left rail -> into every stacked subsection underneath
+  // Flowing lines: top Lead -> horizontal bus -> each column's left rail -> every stacked subsection
   for (const subItem of layoutSubsections) {
+    const col = subsectionColumnMap.get(subItem.subsection.id) ?? 0;
+    const railX = colXPositions[col]! - COLUMN_RAIL_OFFSET;
     const subInX = subItem.x;
     const subPortY = subItem.y + subItem.height / 2;
     layoutEdges.push({
@@ -1042,7 +1182,7 @@ export function layoutWorkflowHome(
         status: subItem.status,
         label: subItem.subsection.controller.kind === "user" ? "manual" : null,
       },
-      path: verticalRailEdgePath(leadFromX, leadFromY, railX, dropY, subInX, subPortY),
+      path: columnRailEdgePath(leadFromX, leadFromY, busY, railX, subInX, subPortY),
       fromX: leadFromX,
       fromY: leadFromY,
       toX: subInX,
@@ -1070,14 +1210,22 @@ export function layoutWorkflowHome(
     });
   }
 
+  // Place "+ subsection" cleanly at the bottom of the shortest column.
+  let shortestCol = 0;
+  for (let col = 1; col < colCount; col += 1) {
+    if (colBottomYs[col]! < colBottomYs[shortestCol]!) {
+      shortestCol = col;
+    }
+  }
   const addSubsectionAnchor = {
-    x: subColX,
-    y: cursorY + 14,
+    x: colXPositions[shortestCol]!,
+    y: colBottomYs[shortestCol]! + 12,
   };
 
   const layoutNodes = [...positioned.values()];
-  const maxX = subColX + uniformSubWidth + CANVAS_PADDING;
-  const maxY = addSubsectionAnchor.y + 28 + CANVAS_PADDING;
+  const maxColBottom = Math.max(...colBottomYs, addSubsectionAnchor.y + 28);
+  const maxX = Math.max(gridRight, leadX + leadWidth) + CANVAS_PADDING;
+  const maxY = maxColBottom + CANVAS_PADDING;
 
   return {
     nodes: layoutNodes,
@@ -1101,8 +1249,8 @@ export function fitTerminalLayout(
   const scaleX = (viewportWidth - 32) / layout.width;
   const scaleY = (viewportHeight - 32) / layout.height;
   const scale = Math.max(MIN_ZOOM, Math.min(1, Math.min(scaleX, scaleY)));
-  const x = Math.round((viewportWidth - layout.width * scale) / 2);
-  const y = Math.round((viewportHeight - layout.height * scale) / 2);
+  const x = Math.max(16, Math.round((viewportWidth - layout.width * scale) / 2));
+  const y = Math.max(16, Math.round((viewportHeight - layout.height * scale) / 2));
   return { x, y, scale };
 }
 

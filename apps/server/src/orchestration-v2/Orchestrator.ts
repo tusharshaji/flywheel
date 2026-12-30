@@ -11269,6 +11269,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
           ),
         );
+      yield* refuseMovedThread(
+        { commandId: command.commandId, threadId: command.parentThreadId },
+        parentProjection.thread.handoff,
+      );
+      if (
+        parentProjection.thread.archivedAt !== null ||
+        parentProjection.thread.deletedAt !== null
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Cannot delegate on an archived or deleted thread.",
+        });
+      }
       const parentRun = parentProjection.runs.find(
         (candidate) => candidate.id === command.parentRunId,
       );
@@ -11280,14 +11294,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
       let userCanDelegateOnSettledRun = false;
-      if (
-        command.createdBy === "user" &&
-        parentRun !== undefined &&
-        !isActiveRun(parentRun) &&
-        parentRun.status !== "rolled_back" &&
-        parentProjection.thread.archivedAt === null &&
-        parentProjection.thread.deletedAt === null
-      ) {
+      if (command.createdBy === "user" && parentRun !== undefined) {
         const ownerRecords = yield* projectionStore
           .getThreadRecords(command.parentThreadId, ["runs"], {
             runStatuses: ["preparing", "starting", "running", "waiting"],
@@ -11299,14 +11306,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
             ),
           );
-        if (ownerRecords.runs.some((candidate) => candidate.status === "preparing")) {
+        if (
+          ownerRecords.runs.some((candidate) => candidate.status === "preparing") ||
+          orchestrationV2WorktreePending(parentProjection.thread.worktreePath, ownerRecords.runs)
+        ) {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
             commandType: command.type,
-            cause: "Parent workspace is still preparing. Wait for it to finish before attaching.",
+            cause:
+              "Parent workspace setup has not completed. Retry workspace preparation before attaching.",
           });
         }
-        userCanDelegateOnSettledRun = followUpOwnerRun(ownerRecords.runs)?.id === parentRun.id;
+        if (!isActiveRun(parentRun) && parentRun.status !== "rolled_back") {
+          userCanDelegateOnSettledRun = followUpOwnerRun(ownerRecords.runs)?.id === parentRun.id;
+        }
       }
       if (
         parentRun === undefined ||
@@ -17178,6 +17191,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       input.parentProjection.thread.deletedAt !== null ||
       (cohort !== undefined && cohort.disposition !== "open")
     ) {
+      return {
+        task: {
+          ...input.updatedTask,
+          completionDelivery: {
+            state: "disposed" as const,
+            observedByRunId: null,
+          },
+        },
+        parentRun: undefined,
+        message: undefined,
+        offer: false,
+      };
+    }
+    // Explicit no-wake policy for manual lanes: dispose delivery and never wake the parent.
+    if (input.task.completionWake === "never") {
       return {
         task: {
           ...input.updatedTask,

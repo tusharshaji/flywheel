@@ -20,6 +20,7 @@ import {
   layoutTerminalForest,
   layoutWorkflowHome,
   parseRoleAndTitle,
+  pruneCompletedSubagents,
   threadNodeId,
   zoomTerminalTransform,
 } from "./flywheelTerminalGraph";
@@ -347,24 +348,39 @@ describe("flywheelTerminalWorkflow", () => {
     const uiPos = layout.nodeById.get(threadNodeId(ENV, T_CHILD_1))!;
     const reviewPos = layout.nodeById.get(threadNodeId(ENV, T_CHILD_2))!;
     const leadPos = layout.nodeById.get(threadNodeId(ENV, T_ROOT))!;
-    const designSub = layout.subsections[0]!;
-    const reviewSub = layout.subsections[4]!;
+    const designSub = layout.subsections.find((s) => s.subsection.id === "sub:design")!;
+    const backendSub = layout.subsections.find((s) => s.subsection.id === "sub:backend")!;
+    const frontendSub = layout.subsections.find((s) => s.subsection.id === "sub:frontend")!;
+    const verifySub = layout.subsections.find((s) => s.subsection.id === "sub:verify")!;
+    const reviewSub = layout.subsections.find((s) => s.subsection.id === "sub:review")!;
 
     expect(uiPos.subsectionId).toBe("sub:design");
     expect(reviewPos.subsectionId).toBe("sub:review");
-    // Lead sits at the top above the stacked subsections.
+    // Lead sits at the top above the 3 parallel subsection columns.
     expect(leadPos.y + leadPos.height).toBeLessThan(designSub.y);
-    // Agents sit cleanly inside their stacked subsection rooms.
+    expect(designSub.x).toBeLessThan(backendSub.x);
+    expect(backendSub.x).toBeLessThan(frontendSub.x);
+    // Column 0 stacks design -> verify; Column 1 stacks backend -> review.
+    expect(verifySub.x).toBe(designSub.x);
+    expect(verifySub.y).toBeGreaterThan(designSub.y + designSub.height);
+    expect(reviewSub.x).toBe(backendSub.x);
+    expect(reviewSub.y).toBeGreaterThan(backendSub.y + backendSub.height);
+    // Agents sit cleanly inside their subsection rooms.
     expect(uiPos.x).toBeGreaterThan(designSub.x);
     expect(uiPos.x + uiPos.width).toBeLessThan(designSub.x + designSub.width);
     expect(uiPos.y).toBeGreaterThan(designSub.y);
     expect(reviewPos.y).toBeGreaterThan(reviewSub.y);
-    // Subsections stack tightly one below the next with uniform width.
-    expect(designSub.width).toBe(reviewSub.width);
-    expect(layout.subsections[1]!.y).toBeGreaterThan(designSub.y + designSub.height);
 
-    // Lead connects to all 5 stacked subsections.
+    // Lead connects to all 5 subsections across the 3 columns.
     expect(layout.edges).toHaveLength(5);
+
+    // Completed subagents are removed from the live tree when pruning finished work.
+    const pruned = pruneCompletedSubagents(tree, true);
+    expect(pruned.hiddenCount).toBe(1);
+    expect(pruned.tree.nodes.map((n) => n.id)).toEqual([
+      threadNodeId(ENV, T_ROOT),
+      threadNodeId(ENV, T_CHILD_1),
+    ]);
 
     // Explicit assignment overrides keyword matching.
     const reassigned = resolveAgentSubsectionId(

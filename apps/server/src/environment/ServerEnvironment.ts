@@ -278,6 +278,7 @@ export const make = Effect.gen(function* () {
       threadTitleRegeneration: true,
       commandOutputStreaming: true,
       clientDelegatedTaskWorktree: true,
+      delegatedTaskNoWake: true,
       threadVisitedTracking: true,
       threadPullRequests: true,
       threadPullRequestWatch: true,

@@ -406,7 +406,8 @@ export function FlywheelTerminalCanvas(props: {
   }, []);
 
   const widthBucket = Math.round(viewport.width / 80);
-  const autoFitKey = `${props.fitRequestKey}:${props.layout.nodes.length}:${props.layout.subsections.length}:${props.layout.width}x${props.layout.height}:${widthBucket}`;
+  const heightBucket = Math.round(viewport.height / 80);
+  const autoFitKey = `${props.fitRequestKey}:${props.layout.nodes.length}:${props.layout.subsections.length}:${props.layout.width}x${props.layout.height}:${widthBucket}x${heightBucket}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- re-fits canvas when topology or split pane size changes
   useEffect(() => {
     if (viewport.width <= 0 || viewport.height <= 0) return;
@@ -553,15 +554,29 @@ export function FlywheelTerminalCanvas(props: {
               item.edge.label === "manual" ||
               item.edge.label === "native" ||
               item.edge.status === "waiting";
+            const activeFlow = item.edge.status === "running";
             return (
-              <path
-                key={item.edge.id}
-                d={item.path}
-                fill="none"
-                stroke={stroke}
-                strokeWidth={highlighted || item.edge.status === "running" ? 1.5 : 1}
-                strokeDasharray={dashed ? "3 3" : undefined}
-              />
+              <g key={item.edge.id}>
+                <path
+                  d={item.path}
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={highlighted || activeFlow ? 1.5 : 1}
+                  strokeDasharray={dashed ? "3 3" : undefined}
+                />
+                {activeFlow ? (
+                  <path
+                    d={item.path}
+                    fill="none"
+                    pathLength={100}
+                    stroke="var(--color-term-ink)"
+                    strokeWidth={1.5}
+                    strokeLinecap="round"
+                    strokeDasharray="12 88"
+                    className="motion-safe:animate-flywheel-wire-flow"
+                  />
+                ) : null}
+              </g>
             );
           })}
         </svg>

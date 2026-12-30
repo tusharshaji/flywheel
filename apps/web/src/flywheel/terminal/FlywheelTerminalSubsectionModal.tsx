@@ -24,7 +24,9 @@ export function FlywheelTerminalSubsectionModal(props: {
   readonly canOperate: boolean;
   readonly onSave: (name: string, controller: SubsectionController) => void;
   readonly onDelete?: (() => void) | undefined;
-  readonly onAttachAgent?: (() => void) | undefined;
+  readonly onAttachAgent?:
+    | ((updated: { readonly name: string; readonly controller: SubsectionController }) => void)
+    | undefined;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
@@ -53,15 +55,23 @@ export function FlywheelTerminalSubsectionModal(props: {
     providerInstanceId !== null
       ? (selectableEntries.find((entry) => entry.instanceId === providerInstanceId) ?? null)
       : null;
+  const initialModelMissing =
+    initialController.kind === "provider" &&
+    activeEntry !== null &&
+    !activeEntry.models.some((model) => model.slug === initialController.modelSelection.model);
   const [modelSlug, setModelSlug] = useState<string>(
     initialController.kind === "provider"
-      ? initialController.modelSelection.model
+      ? initialModelMissing
+        ? ""
+        : initialController.modelSelection.model
       : (activeEntry?.models[0]?.slug ?? ""),
   );
   const effectiveModelSlug =
     activeEntry?.models.some((model) => model.slug === modelSlug) === true
       ? modelSlug
-      : (activeEntry?.models[0]?.slug ?? "");
+      : modelSlug === ""
+        ? ""
+        : (activeEntry?.models[0]?.slug ?? "");
 
   const initialAgentExists =
     initialController.kind === "agent" &&
@@ -74,10 +84,13 @@ export function FlywheelTerminalSubsectionModal(props: {
       : (delegatableAgents[0]?.id ?? ""),
   );
 
+  const previousFocusRef = useRef<HTMLElement | null>(
+    typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null,
+  );
   // Trap Tab focus inside modal and restore previous focus on close.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- traps keyboard focus inside modal and restores on unmount
   useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previouslyFocused = previousFocusRef.current;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       const root = dialogRef.current;
@@ -256,6 +269,9 @@ export function FlywheelTerminalSubsectionModal(props: {
                       onChange={(event) => setModelSlug(event.currentTarget.value)}
                       className="w-full border border-term-border bg-term-bg px-2 py-1 text-2xs text-term-ink focus:border-term-ink focus:outline-none"
                     >
+                      {effectiveModelSlug === "" ? (
+                        <option value="">{gt`Select model…`}</option>
+                      ) : null}
                       {activeEntry.models.map((model) => (
                         <option key={model.slug} value={model.slug}>
                           {model.name}
@@ -304,11 +320,16 @@ export function FlywheelTerminalSubsectionModal(props: {
               {isEdit && props.onAttachAgent && props.canOperate ? (
                 <button
                   type="button"
+                  disabled={!name.trim() || !controllerValid}
                   onClick={() => {
+                    const clean = name.trim();
+                    const controller = buildController();
+                    if (!clean || controller === null) return;
+                    props.onSave(clean, controller);
                     props.onClose();
-                    props.onAttachAgent?.();
+                    props.onAttachAgent?.({ name: clean, controller });
                   }}
-                  className="text-term-muted hover:text-term-ink"
+                  className="text-term-muted hover:text-term-ink disabled:text-term-dim"
                 >
                   <T>+ agent</T>
                 </button>

@@ -3161,6 +3161,7 @@ export const layerOrchestrationDispatchWsRpc = (options: {
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
       const projectService = yield* ProjectService.ProjectService;
       const gitDriver = yield* GitVcsDriver.GitVcsDriver;
+      const taskFolders = yield* TaskFolders.TaskFolders;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const analytics = yield* AnalyticsService.AnalyticsService;
       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
@@ -3204,11 +3205,17 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                 ? Effect.uninterruptible(
                     Effect.gen(function* () {
                       let resolvedCommand = command;
-                      if (command.workspaceStrategy?.type === "worktree") {
+                      const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(
+                        command.commandId,
+                      );
+                      if (
+                        command.workspaceStrategy?.type === "worktree" &&
+                        !isRetryOfAcceptedDelegation
+                      ) {
                         const parentRecords = yield* threadManagement.getThreadRecords(
                           command.parentThreadId,
                           ["runs"],
-                          { runStatuses: ["preparing"] },
+                          { runStatuses: ["preparing"], includeLatestExecutedRun: true },
                         );
                         if (parentRecords.runs.some((run) => run.status === "preparing")) {
                           return yield* new Orchestrator.OrchestratorDispatchError({
@@ -3227,21 +3234,43 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                             })
                             .pipe(
                               Effect.map((repositories) =>
-                                repositories === undefined ? {} : { repositories },
+                                repositories === undefined
+                                  ? {}
+                                  : parentThread.worktreePath === null
+                                    ? { repositories, discoveredOptional: true }
+                                    : { repositories },
+                              ),
+                              Effect.mapError(
+                                (error) =>
+                                  new Orchestrator.OrchestratorDispatchError({
+                                    commandId: command.commandId,
+                                    commandType: command.type,
+                                    cause: `${error.detail} Switch to shared workspace to attach here.`,
+                                  }),
                               ),
                             );
                         if (yield* threadLaunch.isNonGitProject(parentThread.projectId)) {
-                          const repositories = yield* childRepositories().pipe(
-                            Effect.mapError(
-                              () =>
-                                new Orchestrator.OrchestratorDispatchError({
-                                  commandId: command.commandId,
-                                  commandType: command.type,
-                                  cause:
-                                    "Worktree isolation requires a Git repository. Switch to shared workspace to attach here.",
-                                }),
-                            ),
-                          );
+                          const plan = yield* taskFolders
+                            .plan({ projectId: parentThread.projectId, uncapped: true })
+                            .pipe(
+                              Effect.mapError(
+                                (error) =>
+                                  new Orchestrator.OrchestratorDispatchError({
+                                    commandId: command.commandId,
+                                    commandType: command.type,
+                                    cause: `${error.detail} Switch to shared workspace to attach here.`,
+                                  }),
+                              ),
+                            );
+                          if (plan === null) {
+                            return yield* new Orchestrator.OrchestratorDispatchError({
+                              commandId: command.commandId,
+                              commandType: command.type,
+                              cause:
+                                "Worktree isolation requires a Git repository. Switch to shared workspace to attach here.",
+                            });
+                          }
+                          const repositories = yield* childRepositories();
                           resolvedCommand = {
                             ...command,
                             workspaceStrategy: {
@@ -3293,8 +3322,14 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                                 ),
                               );
                           }
+                          const nestedRepos =
+                            parentThread.worktreePath === null ? yield* childRepositories() : {};
+                          const hasNestedRepos =
+                            "repositories" in nestedRepos &&
+                            (nestedRepos.repositories?.length ?? 0) > 0;
                           const branch = parentThread.branch;
                           const branchAtBase =
+                            hasNestedRepos &&
                             branch !== null &&
                             (yield* gitDriver
                               .resolveCommit({
@@ -3305,10 +3340,6 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                                 Effect.map((resolved) => resolved.commitSha === base.commitSha),
                                 Effect.orElseSucceed(() => false),
                               ));
-                          const nestedRepos =
-                            parentThread.worktreePath === null
-                              ? yield* childRepositories().pipe(Effect.orElseSucceed(() => ({})))
-                              : {};
                           resolvedCommand = {
                             ...command,
                             workspaceStrategy: {

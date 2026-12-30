@@ -1,8 +1,11 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { APP_BASE_NAME } from "~/branding";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ChartNoAxesColumnIcon,
+  MessageSquareIcon,
   SettingsIcon,
   TerminalIcon,
 } from "lucide-react";
@@ -12,6 +15,7 @@ import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
+import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -44,7 +48,12 @@ import {
 import { readPullRequestListPreferences } from "../pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "../issue/issueListPreferences";
 import { IssueGlyph } from "../issue/issuePresentation";
-import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
+import {
+  isFlywheelTerminalPage,
+  isSidebarUtilityPage,
+  useNavigateToMainApp,
+} from "./mainAppLocation";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
@@ -237,10 +246,25 @@ function SidebarUtilityItem({
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
+  const activeThreadRef = useThreadRouteRef();
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
+  });
+  const terminalLocation = useLocation({
+    select: (location) => {
+      const active = isFlywheelTerminalPage(location.pathname);
+      const search = location.search as { env?: unknown; thread?: unknown } | undefined;
+      return {
+        active,
+        env: typeof search?.env === "string" && search.env.length > 0 ? search.env : undefined,
+        thread:
+          typeof search?.thread === "string" && search.thread.length > 0
+            ? search.thread
+            : undefined,
+      };
+    },
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const pullRequestsSupported = usePullRequestsSupported();
@@ -274,9 +298,31 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/usage" });
   };
 
-  const handleFlywheelTerminalClick = () => {
+  const handleFlywheelTerminalToggle = () => {
     closeMobileSidebar();
-    void navigate({ to: "/flywheel-terminal", search: { env: undefined, thread: undefined } });
+    if (terminalLocation.active) {
+      if (terminalLocation.env && terminalLocation.thread) {
+        void navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(
+            scopeThreadRef(
+              terminalLocation.env as EnvironmentId,
+              terminalLocation.thread as ThreadId,
+            ),
+          ),
+        });
+        return;
+      }
+      void navigateToMainApp();
+      return;
+    }
+    void navigate({
+      to: "/flywheel-terminal",
+      search: {
+        env: activeThreadRef?.environmentId,
+        thread: activeThreadRef?.threadId,
+      },
+    });
   };
 
   const handleBackClick = () => {
@@ -335,9 +381,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             />
           ) : null}
           <SidebarUtilityItem
-            icon={<TerminalIcon />}
-            label={gt`Flywheel Terminal (Experimental)`}
-            onClick={handleFlywheelTerminalClick}
+            icon={terminalLocation.active ? <MessageSquareIcon /> : <TerminalIcon />}
+            label={terminalLocation.active ? gt`Chat view` : gt`Flywheel Terminal (Experimental)`}
+            onClick={handleFlywheelTerminalToggle}
           />
         </>
       )}

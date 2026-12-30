@@ -17,9 +17,12 @@ export function isAppModalPage(pathname: string) {
 
 export function isSidebarUtilityPage(pathname: string) {
   return (
-    pathname.startsWith("/projects/") ||
-    /^\/(pull-requests|issues|workflows|flywheel-terminal)\/?$/.test(pathname)
+    pathname.startsWith("/projects/") || /^\/(pull-requests|issues|workflows)\/?$/.test(pathname)
   );
+}
+
+export function isFlywheelTerminalPage(pathname: string) {
+  return /^\/flywheel-terminal\/?$/.test(pathname);
 }
 
 // Pages the root route always renders without the app shell, so they are never
@@ -126,7 +129,7 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
       threadTarget: resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {}),
       isImporterOverAppModal: isOverAppModal && isImporterPage(pathname),
     });
-    if (!isSidebarUtilityPage(pathname)) mainAppHref = href;
+    if (!isSidebarUtilityPage(pathname) && !isFlywheelTerminalPage(pathname)) mainAppHref = href;
   };
   record();
   // Forward onto a dismissed modal returns to the page it closed to instead of reopening it.

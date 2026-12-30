@@ -23,6 +23,7 @@ import { useTurnItemDetail } from "~/state/queries";
 import { useEnvironmentScope } from "~/state/session";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
+import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { describeSelection } from "../flywheelSend";
 import { subagentNodeId, threadNodeId, type TerminalMapNode } from "./flywheelTerminalGraph";
 import type { TerminalWorkflowSubsection } from "./flywheelTerminalWorkflow";
@@ -438,8 +439,19 @@ export function FlywheelTerminalInspector(props: {
         props.maximized ? "w-full flex-1" : "w-full shrink-0 sm:w-96 xl:w-lg",
       )}
     >
+      {/* Keep inspector controls clear of Windows/Linux Electron titlebar overlay (minimize/maximize/close) */}
+      <div
+        aria-hidden
+        className="drag-region hidden h-(--workspace-topbar-height) shrink-0 wco:block"
+      />
+
       {/* Single quiet top line */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-term-border px-4 py-2 text-2xs text-term-dim">
+      <div
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-2 border-b border-term-border px-4 py-2 text-2xs text-term-dim",
+          props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+        )}
+      >
         <div className="flex min-w-0 items-center gap-2 truncate">
           <span className="truncate font-semibold text-term-ink">
             {props.node.role.toLowerCase()}
