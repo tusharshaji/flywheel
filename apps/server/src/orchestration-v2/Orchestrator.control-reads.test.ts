@@ -3685,3 +3685,143 @@ it.effect(
     }).pipe(Effect.provide(layer));
   },
 );
+
+it.effect(
+  "allows user-initiated delegated_task.request on a settled owner run while rejecting agents and preparing parents",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const parentThreadId = ThreadId.make("thread:user-settled-delegate");
+      const now = yield* DateTime.now;
+
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-user-settled-delegate"),
+        threadId: parentThreadId,
+        projectId: ProjectId.make("project:user-settled-delegate"),
+        title: "Settled Parent",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("start-user-settled-delegate"),
+        threadId: parentThreadId,
+        messageId: MessageId.make("message:user-settled-delegate"),
+        text: "Initial turn",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const initial = yield* projections.getThreadRecords(parentThreadId, ["runs"]);
+      const parentRun = initial.runs[0]!;
+      // Settle the parent run.
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("event:user-settled:complete"),
+            type: "run.updated",
+            threadId: parentThreadId,
+            runId: parentRun.id,
+            occurredAt: now,
+            payload: { ...parentRun, status: "completed", completedAt: now },
+          },
+        ],
+      });
+
+      // Agent-initiated delegation on a settled run stays rejected.
+      const agentRejected = yield* orchestrator
+        .dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make("agent-settled-reject"),
+          parentThreadId,
+          parentRunId: parentRun.id,
+          parentNodeId: parentRun.rootNodeId!,
+          task: "Agent attempt",
+          completionWake: "always",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "agent",
+          creationSource: "mcp",
+        })
+        .pipe(Effect.flip);
+      assert.equal(agentRejected._tag, "OrchestratorDispatchError");
+
+      // User-initiated delegation on the settled follow-up owner run succeeds.
+      yield* orchestrator.dispatch({
+        type: "delegated_task.request",
+        commandId: CommandId.make("user-settled-accept"),
+        parentThreadId,
+        parentRunId: parentRun.id,
+        parentNodeId: parentRun.rootNodeId!,
+        task: "User-attached review",
+        completionWake: "settled_only",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const afterUser = yield* projections.getThreadRecords(parentThreadId, ["subagents"]);
+      assert.equal(afterUser.subagents.length, 1);
+      assert.equal(afterUser.subagents[0]?.createdBy, "user");
+
+      // User-initiated delegation while the parent run is still preparing is rejected.
+      const preparingRunId = RunId.make("run:user-settled:preparing");
+      const preparingNodeId = NodeId.make("node:user-settled:preparing");
+      yield* eventSink.write({
+        events: [
+          {
+            id: EventId.make("event:user-settled:preparing"),
+            type: "run.created",
+            threadId: parentThreadId,
+            runId: preparingRunId,
+            occurredAt: now,
+            payload: {
+              id: preparingRunId,
+              threadId: parentThreadId,
+              ordinal: 2,
+              providerInstanceId: instanceId,
+              modelSelection,
+              providerThreadId: null,
+              userMessageId: MessageId.make("message:user-settled:preparing"),
+              rootNodeId: preparingNodeId,
+              activeAttemptId: null,
+              status: "preparing",
+              requestedAt: now,
+              startedAt: null,
+              completedAt: null,
+              checkpointId: null,
+              contextHandoffId: null,
+            },
+          },
+        ],
+      });
+      const preparingRejected = yield* orchestrator
+        .dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make("user-preparing-reject"),
+          parentThreadId,
+          parentRunId: preparingRunId,
+          parentNodeId: preparingNodeId,
+          task: "Attach during prepare",
+          completionWake: "always",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          createdBy: "user",
+          creationSource: "web",
+        })
+        .pipe(Effect.flip);
+      assert.equal(preparingRejected._tag, "OrchestratorDispatchError");
+    }).pipe(Effect.provide(layerTest)),
+);

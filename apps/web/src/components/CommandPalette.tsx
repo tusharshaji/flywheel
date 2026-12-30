@@ -86,6 +86,7 @@ import {
   PinOffIcon,
   PlugIcon,
   SquarePenIcon,
+  TerminalIcon,
   TextSearchIcon,
   UserPlusIcon,
   WorkflowIcon,
@@ -2117,6 +2118,31 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:flywheel-terminal",
+    searchTerms: [
+      "flywheel",
+      "terminal",
+      "map",
+      "orchestration",
+      "subagents",
+      "experimental",
+      "tui",
+    ],
+    title: gt`Open Flywheel Terminal (Experimental)`,
+    icon: <TerminalIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({
+        to: "/flywheel-terminal",
+        search: {
+          env: activeThread?.environmentId,
+          thread: activeThread?.id,
+        },
+      });
+    },
+  });
 
   actionItems.push({
     kind: "action",

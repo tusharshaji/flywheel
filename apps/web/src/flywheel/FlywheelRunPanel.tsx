@@ -34,9 +34,11 @@ import {
   ScaleIcon,
   SlidersHorizontalIcon,
   SquareIcon,
+  TerminalIcon,
   Undo2Icon,
   type LucideIcon,
 } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -825,6 +827,7 @@ export function FlywheelRunPanel(props: {
   readonly threadId: ThreadId;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const outcomes = {
     passed: gt`Passed`,
     failed: gt`Failed`,
@@ -899,6 +902,20 @@ export function FlywheelRunPanel(props: {
       title="Flywheel"
       actions={
         <span className="flex items-center gap-0.5">
+          <Button
+            size="icon-micro"
+            variant="ghost-muted"
+            aria-label={gt`Open Flywheel Terminal`}
+            title={gt`Open in Flywheel Terminal Map (Experimental)`}
+            onClick={() =>
+              void navigate({
+                to: "/flywheel-terminal",
+                search: { env: props.environmentId, thread: props.threadId },
+              })
+            }
+          >
+            <TerminalIcon />
+          </Button>
           <Button
             size="icon-micro"
             variant="ghost-muted"

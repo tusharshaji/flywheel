@@ -3158,6 +3158,9 @@ export const layerOrchestrationDispatchWsRpc = (options: {
         | DocumentText.DocumentText
       >();
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
+      const threadManagement = yield* ThreadManagementService.ThreadManagementService;
+      const projectService = yield* ProjectService.ProjectService;
+      const gitDriver = yield* GitVcsDriver.GitVcsDriver;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const analytics = yield* AnalyticsService.AnalyticsService;
       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
@@ -3197,47 +3200,215 @@ export const layerOrchestrationDispatchWsRpc = (options: {
               : {}),
           }).pipe(
             Effect.andThen(
-              startup
-                .enqueueCommand(
-                  (command.type === "prepared-run.retry"
-                    ? threadLaunch.retryPreparation(command)
-                    : ThreadMessageIntake.dispatchCommand(
-                        ThreadManagementService.withCreationProvenance(command, {
-                          createdBy: "user",
-                          creationSource:
-                            ("creationSource" in command ? command.creationSource : undefined) ??
-                            "web",
-                        }),
-                        {
-                          managesProviders:
-                            currentSession.scopes.includes(AuthProvidersManageScope),
-                        },
-                      )
-                  ).pipe(
-                    Effect.provide(intakeContext),
-                    Effect.provideService(
-                      CanRememberProjectApproval,
-                      currentSession.scopes.includes(AuthSettingsWriteScope),
+              (command.type === "delegated_task.request"
+                ? Effect.uninterruptible(
+                    Effect.gen(function* () {
+                      let resolvedCommand = command;
+                      if (command.workspaceStrategy?.type === "worktree") {
+                        const parentRecords = yield* threadManagement.getThreadRecords(
+                          command.parentThreadId,
+                          ["runs"],
+                          { runStatuses: ["preparing"] },
+                        );
+                        if (parentRecords.runs.some((run) => run.status === "preparing")) {
+                          return yield* new Orchestrator.OrchestratorDispatchError({
+                            commandId: command.commandId,
+                            commandType: command.type,
+                            cause:
+                              "Parent workspace is still preparing. Wait for it to finish before attaching.",
+                          });
+                        }
+                        const parentThread = parentRecords.thread;
+                        const childRepositories = () =>
+                          threadLaunch
+                            .childWorktreeRepositories({
+                              projectId: parentThread.projectId,
+                              parentWorktreePath: parentThread.worktreePath,
+                            })
+                            .pipe(
+                              Effect.map((repositories) =>
+                                repositories === undefined ? {} : { repositories },
+                              ),
+                            );
+                        if (yield* threadLaunch.isNonGitProject(parentThread.projectId)) {
+                          const repositories = yield* childRepositories().pipe(
+                            Effect.mapError(
+                              () =>
+                                new Orchestrator.OrchestratorDispatchError({
+                                  commandId: command.commandId,
+                                  commandType: command.type,
+                                  cause:
+                                    "Worktree isolation requires a Git repository. Switch to shared workspace to attach here.",
+                                }),
+                            ),
+                          );
+                          resolvedCommand = {
+                            ...command,
+                            workspaceStrategy: {
+                              type: "worktree",
+                              baseRef: parentThread.branch ?? "HEAD",
+                              ...repositories,
+                            },
+                          };
+                        } else {
+                          const projectOpt = yield* projectService.getById(parentThread.projectId);
+                          if (Option.isNone(projectOpt)) {
+                            return yield* new Orchestrator.OrchestratorDispatchError({
+                              commandId: command.commandId,
+                              commandType: command.type,
+                              cause: "Parent project could not be found.",
+                            });
+                          }
+                          const project = projectOpt.value;
+                          const base = yield* gitDriver
+                            .resolveCommit({
+                              cwd: parentThread.worktreePath ?? project.workspaceRoot,
+                              revision: "HEAD",
+                            })
+                            .pipe(
+                              Effect.mapError(
+                                () =>
+                                  new Orchestrator.OrchestratorDispatchError({
+                                    commandId: command.commandId,
+                                    commandType: command.type,
+                                    cause: "Unable to resolve the parent checkout commit.",
+                                  }),
+                              ),
+                            );
+                          if (parentThread.worktreePath !== null) {
+                            yield* gitDriver
+                              .resolveCommit({
+                                cwd: project.workspaceRoot,
+                                revision: base.commitSha,
+                              })
+                              .pipe(
+                                Effect.mapError(
+                                  () =>
+                                    new Orchestrator.OrchestratorDispatchError({
+                                      commandId: command.commandId,
+                                      commandType: command.type,
+                                      cause:
+                                        "Worktree isolation creates the child checkout from the project root, which does not contain the parent checkout's commit. Switch to shared workspace instead.",
+                                    }),
+                                ),
+                              );
+                          }
+                          const branch = parentThread.branch;
+                          const branchAtBase =
+                            branch !== null &&
+                            (yield* gitDriver
+                              .resolveCommit({
+                                cwd: project.workspaceRoot,
+                                revision: `refs/heads/${branch}`,
+                              })
+                              .pipe(
+                                Effect.map((resolved) => resolved.commitSha === base.commitSha),
+                                Effect.orElseSucceed(() => false),
+                              ));
+                          const nestedRepos =
+                            parentThread.worktreePath === null
+                              ? yield* childRepositories().pipe(Effect.orElseSucceed(() => ({})))
+                              : {};
+                          resolvedCommand = {
+                            ...command,
+                            workspaceStrategy: {
+                              type: "worktree",
+                              baseRef: branchAtBase ? branch : base.commitSha,
+                              startFromOrigin: false,
+                              ...nestedRepos,
+                            },
+                          };
+                        }
+                      }
+                      const result = yield* startup.enqueueCommand(
+                        ThreadMessageIntake.dispatchCommand(
+                          ThreadManagementService.withCreationProvenance(resolvedCommand, {
+                            createdBy: "user",
+                            creationSource: resolvedCommand.creationSource ?? "web",
+                          }),
+                          {
+                            managesProviders:
+                              currentSession.scopes.includes(AuthProvidersManageScope),
+                          },
+                        ).pipe(
+                          Effect.provide(intakeContext),
+                          Effect.provideService(
+                            CanRememberProjectApproval,
+                            currentSession.scopes.includes(AuthSettingsWriteScope),
+                          ),
+                        ),
+                      );
+                      const taskEvent = result.storedEvents.find(
+                        (stored) =>
+                          stored.event.type === "subagent.updated" &&
+                          stored.event.payload.origin === "app_owned",
+                      );
+                      const childThreadId =
+                        taskEvent?.event.type === "subagent.updated"
+                          ? taskEvent.event.payload.childThreadId
+                          : null;
+                      const childRunEvent =
+                        childThreadId === null
+                          ? undefined
+                          : result.storedEvents.find(
+                              (stored) =>
+                                stored.event.type === "run.created" &&
+                                stored.event.threadId === childThreadId,
+                            );
+                      if (
+                        childThreadId !== null &&
+                        childRunEvent?.event.type === "run.created" &&
+                        childRunEvent.event.payload.workspacePreparation !== undefined
+                      ) {
+                        yield* threadLaunch.prepareRun({
+                          commandId: command.commandId,
+                          threadId: childThreadId,
+                          runId: childRunEvent.event.payload.id,
+                        });
+                      }
+                      return result;
+                    }),
+                  )
+                : startup.enqueueCommand(
+                    (command.type === "prepared-run.retry"
+                      ? threadLaunch.retryPreparation(command)
+                      : ThreadMessageIntake.dispatchCommand(
+                          ThreadManagementService.withCreationProvenance(command, {
+                            createdBy: "user",
+                            creationSource:
+                              ("creationSource" in command ? command.creationSource : undefined) ??
+                              "web",
+                          }),
+                          {
+                            managesProviders:
+                              currentSession.scopes.includes(AuthProvidersManageScope),
+                          },
+                        )
+                    ).pipe(
+                      Effect.provide(intakeContext),
+                      Effect.provideService(
+                        CanRememberProjectApproval,
+                        currentSession.scopes.includes(AuthSettingsWriteScope),
+                      ),
                     ),
-                  ),
-                )
-                .pipe(
-                  Effect.tap((result) =>
-                    result.replayed ? Effect.void : recordClientCommandAnalytics(command),
-                  ),
-                  Effect.map((result) => ({ sequence: result.sequence })),
-                  Effect.mapError((cause) => {
-                    if (cause._tag === "EnvironmentAuthorizationError") return cause;
-                    const detail = userFacingDispatchErrorMessage(cause);
-                    return new OrchestrationV2DispatchCommandError({
-                      commandId: command.commandId,
-                      commandType: command.type,
-                      message: detail ?? "Failed to dispatch orchestration V2 command",
-                      ...(detail === undefined ? {} : { detail }),
-                      cause,
-                    });
-                  }),
+                  )
+              ).pipe(
+                Effect.tap((result) =>
+                  result.replayed ? Effect.void : recordClientCommandAnalytics(command),
                 ),
+                Effect.map((result) => ({ sequence: result.sequence })),
+                Effect.mapError((cause) => {
+                  if (cause._tag === "EnvironmentAuthorizationError") return cause;
+                  const detail = userFacingDispatchErrorMessage(cause);
+                  return new OrchestrationV2DispatchCommandError({
+                    commandId: command.commandId,
+                    commandType: command.type,
+                    message: detail ?? "Failed to dispatch orchestration V2 command",
+                    ...(detail === undefined ? {} : { detail }),
+                    cause,
+                  });
+                }),
+              ),
             ),
           ),
       });

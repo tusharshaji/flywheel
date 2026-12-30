@@ -11272,9 +11272,49 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const parentRun = parentProjection.runs.find(
         (candidate) => candidate.id === command.parentRunId,
       );
+      if (command.createdBy === "user" && parentRun?.status === "preparing") {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Parent workspace is still preparing. Wait for it to finish before attaching.",
+        });
+      }
+      let userCanDelegateOnSettledRun = false;
+      if (
+        command.createdBy === "user" &&
+        parentRun !== undefined &&
+        !isActiveRun(parentRun) &&
+        parentRun.status !== "rolled_back" &&
+        parentProjection.thread.archivedAt === null &&
+        parentProjection.thread.deletedAt === null
+      ) {
+        const ownerRecords = yield* projectionStore
+          .getThreadRecords(command.parentThreadId, ["runs"], {
+            runStatuses: ["preparing", "starting", "running", "waiting"],
+            includeLatestExecutedRun: true,
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+            ),
+          );
+        if (ownerRecords.runs.some((candidate) => candidate.status === "preparing")) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "Parent workspace is still preparing. Wait for it to finish before attaching.",
+          });
+        }
+        userCanDelegateOnSettledRun = followUpOwnerRun(ownerRecords.runs)?.id === parentRun.id;
+      }
       if (
         parentRun === undefined ||
-        !(isActiveRun(parentRun) || (yield* backgroundSubagentOutlivesRun(parentRun)))
+        !(
+          isActiveRun(parentRun) ||
+          userCanDelegateOnSettledRun ||
+          (yield* backgroundSubagentOutlivesRun(parentRun))
+        )
       ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,

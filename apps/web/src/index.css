@@ -296,6 +296,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-code: var(--code-background);
   --color-foreground: var(--contrast-foreground);
   --color-background: var(--background);
+  --color-term-bg: #000000;
+  --color-term-border: #242424;
+  --color-term-ink: #e5e5e5;
+  --color-term-muted: #8c8c8c;
+  --color-term-dim: #666666;
+  --color-term-rose: #c96868;
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
   --color-message-action: var(--message-action);
